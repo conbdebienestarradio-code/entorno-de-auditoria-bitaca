@@ -5,7 +5,7 @@ import { createAgentNativeQueryClient } from "@agent-native/core/client/hooks";
 import { getThemeInitScript } from "@agent-native/core/client/ui";
 import { AppProviders } from "@agent-native/toolkit/app/providers";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 import type { LinksFunction } from "react-router";
 
@@ -77,9 +77,13 @@ function DbSyncSetup() {
 
 export default function Root() {
   const [queryClient] = useState(() => createAgentNativeQueryClient());
+  const [isDemoRoute, setIsDemoRoute] = useState(false);
+  useEffect(() => {
+    setIsDemoRoute(window.location.pathname === "/dashboard");
+  }, []);
   return (
     <AppToolkitProvider>
-      <AppProviders queryClient={queryClient}>
+      <AppProviders queryClient={queryClient} isPublicPath={isDemoRoute}>
         <DbSyncSetup />
         <AppLayout>
           <Outlet />

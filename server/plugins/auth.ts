@@ -3,6 +3,8 @@ import { createAuthPlugin } from "@agent-native/core/server";
 
 export default createAuthPlugin({
   rootAuth: false,
+  publicPaths: ["/dashboard"],
+  workspaceAppPublicPaths: ["/dashboard"],
   loginHtml: `<!doctype html>
 <html lang="es">
 <head>
