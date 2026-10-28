@@ -119,6 +119,7 @@ export default function DashboardRoute() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [activeArea, setActiveArea] = useState<Area>("Gobernanza");
+  const [expandedArea, setExpandedArea] = useState<Area | null>("Gobernanza");
   const [selectedFilesByEvidence, setSelectedFilesByEvidence] = useState<Record<string, LocalEvidence[]>>({});
   const [reviewStatusByEvidence, setReviewStatusByEvidence] = useState<Record<string, ReviewStatus | undefined>>({});
   const [reviewNotesByEvidence, setReviewNotesByEvidence] = useState<Record<string, string>>({});
@@ -139,7 +140,6 @@ export default function DashboardRoute() {
   const evidenceSlotsWithFiles = Object.values(selectedFilesByEvidence).filter((files) => files.length > 0).length;
   const filteredRequirements = requirements.filter((item) => `${item.title} ${item.area} ${item.code}`.toLowerCase().includes(search.toLowerCase()));
   const requirementGroups = groupsFor(filteredRequirements);
-  const expandedArea = requirementGroups.some((group) => group.area === activeArea) ? activeArea : requirementGroups[0]?.area;
   const companyNavigation = activeRole === "Auditor" ? ["Revisión auditor"] as Section[] : companySections;
 
   const selectSection = (section: Section) => {
@@ -275,8 +275,8 @@ export default function DashboardRoute() {
 
           {activeSection === "Expediente" && activeRole === "Empresa" && <>
             <div className="dossier-summary"><div><span className="eyebrow">ORGANIZACIÓN</span><strong>Empresa de ejemplo</strong></div><div><span className="eyebrow">ESTADO</span><strong className="neutral-status"><IconClock size={16} /> Borrador</strong></div><div><span className="eyebrow">CHECKLIST</span><strong>{totalSelectedFiles} archivos <span className="muted">en {requirementsWithFiles} de {requirements.length} requisitos</span></strong></div></div>
-            <div className="catalog-toolbar"><div className="search-box"><IconSearch size={17} /><input aria-label="Buscar requisito" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por título, área o código…" /></div><div className="select-wrap"><select aria-label="Área desplegada" value={expandedArea ?? "Gobernanza"} onChange={(event) => setActiveArea(event.target.value as Area)}>{areas.slice(1).map((area) => <option key={area}>{area}</option>)}</select><IconChevronDown size={15} /></div></div>
-            <div className="area-requirement-groups">{requirementGroups.map((group) => <section className="area-requirement-group" key={group.area}><button type="button" className="area-accordion-heading" aria-expanded={expandedArea === group.area} onClick={() => setActiveArea(group.area)}><span className={`area-badge ${areaColors[group.area]}`}>{group.area}</span><span>{group.items.length} requisito(s)</span><IconChevronDown className={expandedArea === group.area ? "area-accordion-chevron is-open" : "area-accordion-chevron"} size={16} /></button>{expandedArea === group.area && <div className="area-group-requirements">{group.items.map((item) => {
+            <div className="catalog-toolbar"><div className="search-box"><IconSearch size={17} /><input aria-label="Buscar requisito" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por título, área o código…" /></div><div className="select-wrap"><select aria-label="Área desplegada" value={expandedArea ?? "Gobernanza"} onChange={(event) => { const area = event.target.value as Area; setActiveArea(area); setExpandedArea(area); }}>{areas.slice(1).map((area) => <option key={area}>{area}</option>)}</select><IconChevronDown size={15} /></div></div>
+            <div className="area-requirement-groups">{requirementGroups.map((group) => <section className="area-requirement-group" key={group.area}><button type="button" className="area-accordion-heading" aria-expanded={expandedArea === group.area} onClick={() => { setActiveArea(group.area); setExpandedArea((current) => current === group.area ? null : group.area); }}><span className={`area-badge ${areaColors[group.area]}`}>{group.area}</span><span>{group.items.length} requisito(s)</span><IconChevronDown className={expandedArea === group.area ? "area-accordion-chevron is-open" : "area-accordion-chevron"} size={16} /></button>{expandedArea === group.area && <div className="area-group-requirements">{group.items.map((item) => {
               const additionalSupportCount = additionalSupportCountFor(item);
               const slots = evidenceSlotsFor(item, additionalSupportCount);
               const filesInRequirement = slots.reduce((total, slot) => total + (selectedFilesByEvidence[slot.id] ?? []).length, 0);
