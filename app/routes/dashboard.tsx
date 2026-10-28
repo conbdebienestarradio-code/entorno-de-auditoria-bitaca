@@ -1,9 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router";
 import { IconArrowRight, IconBuilding, IconChevronDown, IconChevronRight, IconClock, IconCreditCard, IconFileCheck, IconFileText, IconLayoutDashboard, IconLock, IconMenu2, IconSearch, IconShieldCheck, IconX } from "@tabler/icons-react";
 
-const sections = ["Inicio", "Expediente", "Revisión auditor", "Pagos", "Certificación", "Perfil institucional"] as const;
+const sections = ["Inicio", "Expediente", "Revisión auditor", "Baremos", "Pagos", "Certificación", "Perfil institucional"] as const;
 type Section = (typeof sections)[number];
-type DemoRole = "Empresa" | "Auditor";
+type DemoRole = "Empresa" | "Auditor" | "Administración";
+type TariffRange = { id: string; minimumRevenue: number; maximumRevenue: number | null; applicationFee: number; annualCertificationFee: number };
+type TariffRangeDraft = { minimumRevenue: string; maximumRevenue: string; applicationFee: string; annualCertificationFee: string };
+const emptyTariffRangeDraft: TariffRangeDraft = { minimumRevenue: "", maximumRevenue: "", applicationFee: "", annualCertificationFee: "" };
 type Area = "Todas" | "Gobernanza" | "Trabajadores" | "Comunidad" | "Medio Ambiente" | "Clientes";
 type ReviewStatus = "Aprobado" | "Observado";
 type LocalEvidence = { file: File; url: string };
@@ -21,6 +25,7 @@ const sectionIcons = {
   Inicio: IconLayoutDashboard,
   Expediente: IconFileText,
   "Revisión auditor": IconShieldCheck,
+  Baremos: IconCreditCard,
   Pagos: IconCreditCard,
   Certificación: IconShieldCheck,
   "Perfil institucional": IconBuilding,
@@ -106,16 +111,9 @@ export function meta() {
 }
 
 export default function DashboardRoute() {
-  const [activeRole, setActiveRole] = useState<DemoRole>(() => {
-    if (typeof window === "undefined") return "Empresa";
-    const params = new URLSearchParams(window.location.search);
-    return params.get("role") === "Auditor" || params.get("area") === "Revisión auditor" ? "Auditor" : "Empresa";
-  });
-  const [activeSection, setActiveSection] = useState<Section>(() => {
-    if (typeof window === "undefined") return "Expediente";
-    const requestedSection = new URLSearchParams(window.location.search).get("area");
-    return sections.find((section) => section === requestedSection) ?? "Expediente";
-  });
+  const location = useLocation();
+  const [activeRole, setActiveRole] = useState<DemoRole>("Empresa");
+  const [activeSection, setActiveSection] = useState<Section>("Expediente");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [activeArea, setActiveArea] = useState<Area>("Gobernanza");
@@ -128,11 +126,24 @@ export default function DashboardRoute() {
   const [supportRequestsByArea, setSupportRequestsByArea] = useState<Record<string, number>>({});
   const [messagesByEvidence, setMessagesByEvidence] = useState<Record<string, EvidenceMessage[]>>({});
   const [messageDraftsByEvidence, setMessageDraftsByEvidence] = useState<Record<string, string>>({});
+  const [tariffCurrency, setTariffCurrency] = useState("");
+  const [tariffRanges, setTariffRanges] = useState<TariffRange[]>([]);
+  const [tariffRangeDraft, setTariffRangeDraft] = useState<TariffRangeDraft>(emptyTariffRangeDraft);
+  const [tariffError, setTariffError] = useState("");
   const fileUrls = useRef(new Set<string>());
   useEffect(() => () => {
     fileUrls.current.forEach((url) => URL.revokeObjectURL(url));
     fileUrls.current.clear();
   }, []);
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const requestedRole = params.get("role");
+    if (requestedRole === "Empresa" || requestedRole === "Auditor" || requestedRole === "Administración") setActiveRole(requestedRole);
+    else if (params.get("area") === "Revisión auditor") setActiveRole("Auditor");
+    else setActiveRole("Empresa");
+    const requestedSection = params.get("area");
+    if (sections.some((section) => section === requestedSection)) setActiveSection(requestedSection as Section);
+  }, [location.search]);
 
   const additionalSupportCountFor = (item: (typeof requirements)[number]) => (additionalSupportsByRequirement[item.code] ?? 0) + (supportRequestsByArea[item.area] ?? 0);
   const requirementsWithFiles = requirements.filter((item) => evidenceSlotsFor(item, additionalSupportCountFor(item)).some((slot) => (selectedFilesByEvidence[slot.id] ?? []).length > 0)).length;
@@ -140,7 +151,7 @@ export default function DashboardRoute() {
   const evidenceSlotsWithFiles = Object.values(selectedFilesByEvidence).filter((files) => files.length > 0).length;
   const filteredRequirements = requirements.filter((item) => `${item.title} ${item.area} ${item.code}`.toLowerCase().includes(search.toLowerCase()));
   const requirementGroups = groupsFor(filteredRequirements);
-  const companyNavigation = activeRole === "Auditor" ? ["Revisión auditor"] as Section[] : companySections;
+  const companyNavigation = activeRole === "Auditor" ? ["Revisión auditor"] as Section[] : activeRole === "Administración" ? ["Baremos"] as Section[] : companySections;
 
   const selectSection = (section: Section) => {
     setActiveSection(section);
@@ -151,12 +162,12 @@ export default function DashboardRoute() {
     setMobileOpen(false);
   };
   const switchRole = (role: DemoRole) => {
-    const section = role === "Auditor" ? "Revisión auditor" : "Expediente";
+    const section = role === "Auditor" ? "Revisión auditor" : role === "Administración" ? "Baremos" : "Expediente";
     setActiveRole(role);
     setActiveSection(section);
     const params = new URLSearchParams();
     params.set("area", section);
-    if (role === "Auditor") params.set("role", role);
+    if (role !== "Empresa") params.set("role", role);
     window.history.replaceState(null, "", `/dashboard?${params.toString()}`);
     setMobileOpen(false);
   };
@@ -209,6 +220,31 @@ export default function DashboardRoute() {
     setReviewStatusByEvidence((current) => ({ ...current, [evidenceId]: undefined }));
   };
   const evidenceStatus = (evidenceId: string) => reviewStatusByEvidence[evidenceId] ?? ((selectedFilesByEvidence[evidenceId] ?? []).length ? "En revisión" : "Pendiente");
+  const addTariffRange = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const minimumRevenue = Number(tariffRangeDraft.minimumRevenue);
+    const maximumRevenue = tariffRangeDraft.maximumRevenue === "" ? null : Number(tariffRangeDraft.maximumRevenue);
+    if (maximumRevenue !== null && maximumRevenue <= minimumRevenue) {
+      setTariffError("El límite superior debe ser mayor que el inferior.");
+      return;
+    }
+    const overlaps = tariffRanges.some((range) => minimumRevenue <= (range.maximumRevenue ?? Infinity) && (maximumRevenue ?? Infinity) >= range.minimumRevenue);
+    if (overlaps) {
+      setTariffError("Este rango se cruza con otro tramo configurado.");
+      return;
+    }
+    const range: TariffRange = {
+      id: crypto.randomUUID(),
+      minimumRevenue,
+      maximumRevenue,
+      applicationFee: Number(tariffRangeDraft.applicationFee),
+      annualCertificationFee: Number(tariffRangeDraft.annualCertificationFee),
+    };
+    setTariffRanges((current) => [...current, range].sort((a, b) => a.minimumRevenue - b.minimumRevenue));
+    setTariffRangeDraft(emptyTariffRangeDraft);
+    setTariffError("");
+  };
+  const formatTariffAmount = (amount: number) => `${new Intl.NumberFormat("es").format(amount)} ${tariffCurrency}`;
   const sendEvidenceMessage = (evidenceId: string) => {
     const text = (messageDraftsByEvidence[evidenceId] ?? "").trim();
     if (!text) return;
@@ -241,9 +277,9 @@ export default function DashboardRoute() {
           <button className="icon-button sidebar-close" aria-label="Cerrar menú" onClick={() => setMobileOpen(false)}><IconX size={18} /></button>
         </div>
         <div className="workspace-label">ESPACIO DE DEMOSTRACIÓN</div>
-        <div className="org-switcher"><span className="org-avatar">E</span><span className="org-switcher-copy"><strong>Empresa de ejemplo</strong><small>{activeRole === "Auditor" ? "Vista de auditor" : "Expediente demostrativo"}</small></span><IconChevronRight size={15} /></div>
-        <div className="demo-role-switcher"><label htmlFor="demo-role">Simular perfil</label><select id="demo-role" value={activeRole} onChange={(event) => switchRole(event.target.value as DemoRole)}><option>Empresa</option><option>Auditor</option></select></div>
-        <div className="nav-section-label">{activeRole === "Auditor" ? "REVISIÓN" : "PORTAL DE EMPRESA"}</div>
+        <div className="org-switcher"><span className="org-avatar">E</span><span className="org-switcher-copy"><strong>Empresa de ejemplo</strong><small>{activeRole === "Auditor" ? "Vista de auditor" : activeRole === "Administración" ? "Configuración de baremos" : "Expediente demostrativo"}</small></span><IconChevronRight size={15} /></div>
+        <div className="demo-role-switcher"><label htmlFor="demo-role">Simular perfil</label><select id="demo-role" value={activeRole} onChange={(event) => switchRole(event.target.value as DemoRole)}><option>Empresa</option><option>Auditor</option><option>Administración</option></select></div>
+        <div className="nav-section-label">{activeRole === "Auditor" ? "REVISIÓN" : activeRole === "Administración" ? "ADMINISTRACIÓN" : "PORTAL DE EMPRESA"}</div>
         <nav className="side-nav" aria-label="Navegación de demostración">
           {companyNavigation.map((section) => {
             const Icon = sectionIcons[section];
@@ -260,7 +296,7 @@ export default function DashboardRoute() {
           <div className="topbar-actions"><span className="updated-pill">DATOS FICTICIOS</span><a className="topbar-account" href="/sign-in">Ir al acceso</a></div>
         </header>
         <div className="page-content">
-          <div className="welcome-row"><div><div className="eyebrow">VISTA DE DEMOSTRACIÓN · PERFIL {activeRole.toUpperCase()}</div><h1>{activeSection === "Inicio" ? "Bienvenida a tu espacio" : activeSection}<span className="title-period">.</span></h1><p className="page-intro">Explora cómo se organiza y revisa el expediente de la empresa.</p></div><div className="updated-pill"><span className="live-dot" /> {evidenceSlotsWithFiles} espacios con archivos locales</div></div>
+          <div className="welcome-row"><div><div className="eyebrow">VISTA DE DEMOSTRACIÓN · PERFIL {activeRole.toUpperCase()}</div><h1>{activeSection === "Inicio" ? "Bienvenida a tu espacio" : activeSection}<span className="title-period">.</span></h1><p className="page-intro">{activeSection === "Baremos" ? "Configura moneda y rangos de ingresos antes de publicar los importes oficiales." : "Explora cómo se organiza y revisa el expediente de la empresa."}</p></div><div className="updated-pill"><span className="live-dot" /> {evidenceSlotsWithFiles} espacios con archivos locales</div></div>
 
           {activeSection === "Inicio" && <>
             <section className="status-banner"><div className="status-icon"><IconClock size={21} /></div><div className="status-copy"><div className="status-heading">Expediente en preparación <span className="status-tag">Borrador</span></div><p>El reconocimiento aún no ha sido otorgado. La decisión corresponde al proceso de evaluación de CBDB.</p></div><button className="text-action" onClick={() => selectSection("Expediente")}>Ver expediente <IconArrowRight size={16} /></button></section>
@@ -297,6 +333,29 @@ export default function DashboardRoute() {
               const status = evidenceStatus(slot.id);
               return <div className="auditor-evidence-slot" key={slot.id}><div className="evidence-slot-heading"><div><span className="evidence-type">{slot.type}</span><strong>{slot.title}</strong></div><span className={`review-status ${status === "Aprobado" ? "review-approved" : status === "Observado" ? "review-observed" : files.length ? "review-inbox" : ""}`}>{status}</span></div>{files.length ? <ul className="auditor-file-list">{files.map((evidence, index) => <li key={`${evidence.file.name}-${index}`}><IconFileText size={17} /><div><strong>{evidence.file.name}</strong><small>{(evidence.file.size / (1024 * 1024)).toFixed(2)} MB</small></div><a href={evidence.url} target="_blank" rel="noreferrer">Abrir archivo</a></li>)}</ul> : <p className="auditor-empty">Sin archivo para este espacio.</p>}<label className="review-note-label" htmlFor={`review-note-${slot.id}`}>Comentario del auditor</label><textarea id={`review-note-${slot.id}`} className="review-note-input" value={reviewNotesByEvidence[slot.id] ?? ""} onChange={(event) => setReviewNotesByEvidence((current) => ({ ...current, [slot.id]: event.target.value }))} placeholder="Escribe una observación para este documento…" /><div className="review-actions"><button type="button" className="primary-button small" disabled={!files.length} onClick={() => reviewEvidence(slot.id, "Aprobado")}>Aprobar documento</button><button type="button" className="outline-button small" disabled={!files.length} onClick={() => reviewEvidence(slot.id, "Observado")}>Solicitar corrección</button>{reviewStatusByEvidence[slot.id] && <button type="button" className="panel-footer-link" onClick={() => reopenEvidence(slot.id)}>Reabrir revisión</button>}</div>{evidenceConversation(slot.id)}</div>;
             })}</div></article>)}</section>)}</div>
+          </>}
+
+          {activeSection === "Baremos" && activeRole === "Administración" && <>
+            <section className="status-banner"><div className="status-icon"><IconCreditCard size={21} /></div><div className="status-copy"><div className="status-heading">Configuración de baremos <span className="status-tag">Demo local</span></div><p>Los importes se mantendrán como borrador en esta sesión. No se mostrarán a las empresas ni se guardarán en la base de datos.</p></div></section>
+            <div className="tariff-settings-grid">
+              <section className="panel tariff-configuration-panel"><div className="panel-heading"><div><div className="eyebrow">CRITERIO DE CLASIFICACIÓN</div><h2>Ingresos anuales</h2><p>Define la moneda y los tramos que aprobará CBDB.</p></div></div>
+                <form className="tariff-form" onSubmit={addTariffRange}>
+                  <label>Moneda (código ISO 4217)<input disabled={tariffRanges.length > 0} required minLength={3} maxLength={3} pattern="[A-Za-z]{3}" value={tariffCurrency} onChange={(event) => setTariffCurrency(event.target.value.toUpperCase())} placeholder="Código de moneda" /></label>
+                  {tariffRanges.length > 0 && <p className="tariff-field-hint">Para cambiar la moneda, elimina primero los tramos existentes.</p>}
+                  <div className="tariff-field-grid">
+                    <label>Ingreso anual desde<input type="number" min="0" step="0.01" required value={tariffRangeDraft.minimumRevenue} onChange={(event) => setTariffRangeDraft((current) => ({ ...current, minimumRevenue: event.target.value }))} placeholder="Mínimo del tramo" /></label>
+                    <label>Ingreso anual hasta<input type="number" min={tariffRangeDraft.minimumRevenue || "0"} step="0.01" value={tariffRangeDraft.maximumRevenue} onChange={(event) => setTariffRangeDraft((current) => ({ ...current, maximumRevenue: event.target.value }))} placeholder="Sin límite superior" /></label>
+                    <label>Arancel de aplicación<input type="number" min="0" step="0.01" required value={tariffRangeDraft.applicationFee} onChange={(event) => setTariffRangeDraft((current) => ({ ...current, applicationFee: event.target.value }))} placeholder="Importe por definir" /></label>
+                    <label>Certificación anual<input type="number" min="0" step="0.01" required value={tariffRangeDraft.annualCertificationFee} onChange={(event) => setTariffRangeDraft((current) => ({ ...current, annualCertificationFee: event.target.value }))} placeholder="Importe por definir" /></label>
+                  </div>
+                  {tariffError && <p className="file-error" role="alert">{tariffError}</p>}
+                  <button type="submit" className="primary-button small" disabled={!tariffCurrency}>Agregar tramo</button>
+                </form>
+              </section>
+              <section className="panel tariff-ranges-panel"><div className="panel-heading"><div><div className="eyebrow">BORRADOR ACTUAL</div><h2>Tramos de ingresos <span className="muted">{tariffRanges.length}</span></h2></div></div>
+                {tariffRanges.length ? <ul className="tariff-range-list">{tariffRanges.map((range) => <li className="tariff-range-card" key={range.id}><div><strong>{formatTariffAmount(range.minimumRevenue)} — {range.maximumRevenue === null ? "Sin límite superior" : formatTariffAmount(range.maximumRevenue)}</strong><span>Aplicación: {formatTariffAmount(range.applicationFee)}</span><span>Certificación anual: {formatTariffAmount(range.annualCertificationFee)}</span></div><button type="button" className="file-remove-button" aria-label="Eliminar tramo" onClick={() => setTariffRanges((current) => current.filter((item) => item.id !== range.id))}>Eliminar</button></li>)}</ul> : <div className="tariff-empty-state"><IconCreditCard size={24} /><strong>Aún no hay tramos configurados</strong><p>Agrega aquí los rangos e importes cuando CBDB defina el baremo oficial.</p></div>}
+              </section>
+            </div>
           </>}
 
           {activeSection === "Pagos" && activeRole === "Empresa" && <><div className="payment-flow-card"><div className="payment-flow-head"><div className="metric-icon metric-amber"><IconCreditCard size={20} /></div><div><h2>Comprobantes y revisión manual</h2><p>El personal autorizado de CBDB verificaría cada comprobante antes de cambiar el estado.</p></div></div><div className="human-review-note"><IconLock size={17} /><p><strong>La recepción del comprobante no confirma el pago.</strong><br />La carga real requiere almacenamiento privado y correo institucional; no se reciben comprobantes en esta demo.</p></div><div className="payment-steps"><div><span>01</span><strong>Arancel de aplicación</strong><small>Importe definido por el baremo vigente.</small></div><div><span>02</span><strong>Comprobante privado</strong><small>Pendiente de conexión segura.</small></div><div><span>03</span><strong>Revisión CBDB</strong><small>Decisión humana con historial.</small></div></div></div><div className="dossier-summary payment-status-row"><div><span className="eyebrow">APLICACIÓN</span><strong>No habilitado</strong></div><div><span className="eyebrow">CERTIFICACIÓN ANUAL</span><strong>No habilitado</strong></div><div><span className="eyebrow">VERIFICACIÓN</span><strong>Pendiente de configuración</strong></div></div></>}
