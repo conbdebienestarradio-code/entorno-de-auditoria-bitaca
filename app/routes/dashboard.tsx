@@ -98,7 +98,7 @@ const evidenceSlotsFor = (item: (typeof requirements)[number]) => [
   { id: `${item.code}:requirement`, title: item.title, type: "Evidencia del requisito" },
   { id: `${item.code}:support`, title: "Otros soportes", type: "Soportes adicionales" },
 ];
-const groupsFor = (items: typeof requirements) => areas.slice(1).map((area) => ({ area, items: items.filter((item) => item.area === area) })).filter((group) => group.items.length > 0);
+const groupsFor = (items: typeof requirements) => areas.slice(1).map((area) => ({ area, items: items.filter((item) => item.area === area).sort((a, b) => a.code.localeCompare(b.code, "es", { numeric: true })) })).filter((group) => group.items.length > 0);
 
 export function meta() {
   return [{ title: "Demostración · Empresa Con B de Bienestar" }];
