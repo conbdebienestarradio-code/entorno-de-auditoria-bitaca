@@ -118,7 +118,7 @@ export default function DashboardRoute() {
   });
   const [mobileOpen, setMobileOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const [activeArea, setActiveArea] = useState<Area>("Todas");
+  const [activeArea, setActiveArea] = useState<Area>("Gobernanza");
   const [selectedFilesByEvidence, setSelectedFilesByEvidence] = useState<Record<string, LocalEvidence[]>>({});
   const [reviewStatusByEvidence, setReviewStatusByEvidence] = useState<Record<string, ReviewStatus | undefined>>({});
   const [reviewNotesByEvidence, setReviewNotesByEvidence] = useState<Record<string, string>>({});
@@ -137,12 +137,9 @@ export default function DashboardRoute() {
   const requirementsWithFiles = requirements.filter((item) => evidenceSlotsFor(item, additionalSupportCountFor(item)).some((slot) => (selectedFilesByEvidence[slot.id] ?? []).length > 0)).length;
   const totalSelectedFiles = Object.values(selectedFilesByEvidence).reduce((total, files) => total + files.length, 0);
   const evidenceSlotsWithFiles = Object.values(selectedFilesByEvidence).filter((files) => files.length > 0).length;
-  const filteredRequirements = requirements.filter((item) => {
-    const matchesArea = activeArea === "Todas" || item.area === activeArea;
-    const matchesSearch = `${item.title} ${item.area} ${item.code}`.toLowerCase().includes(search.toLowerCase());
-    return matchesArea && matchesSearch;
-  });
+  const filteredRequirements = requirements.filter((item) => `${item.title} ${item.area} ${item.code}`.toLowerCase().includes(search.toLowerCase()));
   const requirementGroups = groupsFor(filteredRequirements);
+  const expandedArea = requirementGroups.some((group) => group.area === activeArea) ? activeArea : requirementGroups[0]?.area;
   const companyNavigation = activeRole === "Auditor" ? ["Revisión auditor"] as Section[] : companySections;
 
   const selectSection = (section: Section) => {
@@ -278,8 +275,8 @@ export default function DashboardRoute() {
 
           {activeSection === "Expediente" && activeRole === "Empresa" && <>
             <div className="dossier-summary"><div><span className="eyebrow">ORGANIZACIÓN</span><strong>Empresa de ejemplo</strong></div><div><span className="eyebrow">ESTADO</span><strong className="neutral-status"><IconClock size={16} /> Borrador</strong></div><div><span className="eyebrow">CHECKLIST</span><strong>{totalSelectedFiles} archivos <span className="muted">en {requirementsWithFiles} de {requirements.length} requisitos</span></strong></div></div>
-            <div className="catalog-toolbar"><div className="search-box"><IconSearch size={17} /><input aria-label="Buscar requisito" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por título, área o código…" /></div><div className="select-wrap"><select aria-label="Filtrar ejemplos por área" value={activeArea} onChange={(event) => setActiveArea(event.target.value as Area)}>{areas.map((area) => <option key={area}>{area}</option>)}</select><IconChevronDown size={15} /></div></div>
-            <div className="area-requirement-groups">{requirementGroups.map((group) => <section className="area-requirement-group" key={group.area}><div className="area-group-heading"><span className={`area-badge ${areaColors[group.area]}`}>{group.area}</span><span>{group.items.length} requisito(s)</span></div>{group.items.map((item) => {
+            <div className="catalog-toolbar"><div className="search-box"><IconSearch size={17} /><input aria-label="Buscar requisito" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por título, área o código…" /></div><div className="select-wrap"><select aria-label="Área desplegada" value={expandedArea ?? "Gobernanza"} onChange={(event) => setActiveArea(event.target.value as Area)}>{areas.slice(1).map((area) => <option key={area}>{area}</option>)}</select><IconChevronDown size={15} /></div></div>
+            <div className="area-requirement-groups">{requirementGroups.map((group) => <section className="area-requirement-group" key={group.area}><button type="button" className="area-accordion-heading" aria-expanded={expandedArea === group.area} onClick={() => setActiveArea(group.area)}><span className={`area-badge ${areaColors[group.area]}`}>{group.area}</span><span>{group.items.length} requisito(s)</span><IconChevronDown className={expandedArea === group.area ? "area-accordion-chevron is-open" : "area-accordion-chevron"} size={16} /></button>{expandedArea === group.area && <div className="area-group-requirements">{group.items.map((item) => {
               const additionalSupportCount = additionalSupportCountFor(item);
               const slots = evidenceSlotsFor(item, additionalSupportCount);
               const filesInRequirement = slots.reduce((total, slot) => total + (selectedFilesByEvidence[slot.id] ?? []).length, 0);
@@ -289,7 +286,7 @@ export default function DashboardRoute() {
                 const slotStatus = evidenceStatus(slot.id);
                 return <article className="evidence-slot" key={slot.id}><div className="evidence-slot-heading"><div><span className="evidence-type">{slot.type}</span><strong>{slot.title}</strong></div><span className={`review-status ${slotStatus === "Aprobado" ? "review-approved" : slotStatus === "Observado" ? "review-observed" : files.length ? "review-inbox" : ""}`}>{slotStatus}</span></div><p className="evidence-slot-hint">{slot.type === "Evidencia del requisito" ? "Carga aquí la evidencia específica de este requisito." : supportRequestsByArea[item.area] > 0 ? "El auditor solicitó soportes complementarios para esta área." : "Carga aquí los archivos que complementan esta respuesta."}</p><label className="file-select-button" htmlFor={`files-${slot.id}`}>{files.length ? "Añadir archivo" : "Seleccionar archivo(s)"}</label><input className="file-picker-input" id={`files-${slot.id}`} type="file" accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png" multiple onChange={(event) => { addFiles(slot.id, event.currentTarget.files); event.currentTarget.value = ""; }} />{fileErrors[slot.id] && <p className="file-error" role="alert">{fileErrors[slot.id]}</p>}{files.length > 0 && <ul className="file-list">{files.map((evidence, fileIndex) => <li key={`${evidence.file.name}-${fileIndex}`}><span><a href={evidence.url} target="_blank" rel="noreferrer">{evidence.file.name}</a> · {(evidence.file.size / (1024 * 1024)).toFixed(2)} MB</span><button type="button" className="file-remove-button" onClick={() => removeFile(slot.id, fileIndex)}>Quitar</button></li>)}</ul>}{reviewStatusByEvidence[slot.id] && <div className={`review-feedback ${reviewStatusByEvidence[slot.id] === "Aprobado" ? "review-approved" : "review-observed"}`}><strong>{reviewStatusByEvidence[slot.id]}</strong><p>{reviewNotesByEvidence[slot.id] || "El auditor no añadió un comentario."}</p></div>}{evidenceConversation(slot.id)}</article>;
               })}</div><button type="button" className="additional-support-trigger" onClick={() => setAdditionalSupportsByRequirement((current) => ({ ...current, [item.code]: (current[item.code] ?? 0) + 1 }))}>Agregar otro soporte</button></div></details>;
-            })}</section>)}{requirementGroups.length === 0 && <div className="no-results">No hay requisitos que coincidan con la búsqueda.</div>}</div>
+            })}</div>}</section>)}{requirementGroups.length === 0 && <div className="no-results">No hay requisitos que coincidan con la búsqueda.</div>}</div>
           </>}
 
           {activeSection === "Revisión auditor" && activeRole === "Auditor" && <>
