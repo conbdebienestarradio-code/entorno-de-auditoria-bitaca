@@ -374,6 +374,9 @@
 .tariff-form label{display:grid;gap:6px;color:#0e2c55;font-size:10px;font-weight:700}
 .tariff-form input{width:100%;min-width:0;height:38px;padding:8px 10px;border:1px solid #dbe4dc;border-radius:7px;background:#fff;color:#203c32;font:inherit;font-size:11px;font-weight:400}
 .tariff-form input:focus{outline:2px solid #0e2c5533;border-color:#0e2c55}
+.tariff-amount-input{position:relative}
+.tariff-amount-input>span{position:absolute;top:50%;left:10px;transform:translateY(-50%);color:#718096;font-size:11px;font-weight:600}
+.tariff-amount-input input{padding-left:24px}
 .tariff-field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .tariff-field-hint{margin:-6px 0 0;color:#718096;font-size:9px}
 .tariff-empty-state{display:grid;justify-items:center;gap:8px;padding:34px 16px;text-align:center;color:#0e2c55}

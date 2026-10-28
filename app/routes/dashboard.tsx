@@ -244,7 +244,7 @@ export default function DashboardRoute() {
     setTariffRangeDraft(emptyTariffRangeDraft);
     setTariffError("");
   };
-  const formatTariffAmount = (amount: number) => `${new Intl.NumberFormat("es").format(amount)} ${tariffCurrency}`;
+  const formatTariffAmount = (amount: number) => `$ ${new Intl.NumberFormat("es").format(amount)} ${tariffCurrency}`;
   const sendEvidenceMessage = (evidenceId: string) => {
     const text = (messageDraftsByEvidence[evidenceId] ?? "").trim();
     if (!text) return;
@@ -343,10 +343,10 @@ export default function DashboardRoute() {
                   <label>Moneda (código ISO 4217)<input disabled={tariffRanges.length > 0} required minLength={3} maxLength={3} pattern="[A-Za-z]{3}" value={tariffCurrency} onChange={(event) => setTariffCurrency(event.target.value.toUpperCase())} placeholder="Código de moneda" /></label>
                   {tariffRanges.length > 0 && <p className="tariff-field-hint">Para cambiar la moneda, elimina primero los tramos existentes.</p>}
                   <div className="tariff-field-grid">
-                    <label>Ingreso anual desde<input type="number" min="0" step="0.01" required value={tariffRangeDraft.minimumRevenue} onChange={(event) => setTariffRangeDraft((current) => ({ ...current, minimumRevenue: event.target.value }))} placeholder="Mínimo del tramo" /></label>
-                    <label>Ingreso anual hasta<input type="number" min={tariffRangeDraft.minimumRevenue || "0"} step="0.01" value={tariffRangeDraft.maximumRevenue} onChange={(event) => setTariffRangeDraft((current) => ({ ...current, maximumRevenue: event.target.value }))} placeholder="Sin límite superior" /></label>
-                    <label>Arancel de aplicación<input type="number" min="0" step="0.01" required value={tariffRangeDraft.applicationFee} onChange={(event) => setTariffRangeDraft((current) => ({ ...current, applicationFee: event.target.value }))} placeholder="Importe por definir" /></label>
-                    <label>Certificación anual<input type="number" min="0" step="0.01" required value={tariffRangeDraft.annualCertificationFee} onChange={(event) => setTariffRangeDraft((current) => ({ ...current, annualCertificationFee: event.target.value }))} placeholder="Importe por definir" /></label>
+                    <label>Ingreso anual desde<div className="tariff-amount-input"><span aria-hidden="true">$</span><input type="number" min="0" step="0.01" required value={tariffRangeDraft.minimumRevenue} onChange={(event) => setTariffRangeDraft((current) => ({ ...current, minimumRevenue: event.target.value }))} placeholder="Mínimo del tramo" /></div></label>
+                    <label>Ingreso anual hasta<div className="tariff-amount-input"><span aria-hidden="true">$</span><input type="number" min={tariffRangeDraft.minimumRevenue || "0"} step="0.01" value={tariffRangeDraft.maximumRevenue} onChange={(event) => setTariffRangeDraft((current) => ({ ...current, maximumRevenue: event.target.value }))} placeholder="Sin límite superior" /></div></label>
+                    <label>Arancel de aplicación<div className="tariff-amount-input"><span aria-hidden="true">$</span><input type="number" min="0" step="0.01" required value={tariffRangeDraft.applicationFee} onChange={(event) => setTariffRangeDraft((current) => ({ ...current, applicationFee: event.target.value }))} placeholder="Importe por definir" /></div></label>
+                    <label>Certificación anual<div className="tariff-amount-input"><span aria-hidden="true">$</span><input type="number" min="0" step="0.01" required value={tariffRangeDraft.annualCertificationFee} onChange={(event) => setTariffRangeDraft((current) => ({ ...current, annualCertificationFee: event.target.value }))} placeholder="Importe por definir" /></div></label>
                   </div>
                   {tariffError && <p className="file-error" role="alert">{tariffError}</p>}
                   <button type="submit" className="primary-button small" disabled={!tariffCurrency}>Agregar tramo</button>
