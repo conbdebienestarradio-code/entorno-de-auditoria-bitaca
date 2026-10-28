@@ -33,10 +33,12 @@ export function meta() {
 }
 
 export default function DashboardRoute() {
-  const [activeSection, setActiveSection] = useState<Section>("Inicio");
+  const [activeSection, setActiveSection] = useState<Section>("Expediente");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [activeArea, setActiveArea] = useState<Area>("Todas");
+  const [selectedFilesByRequirement, setSelectedFilesByRequirement] = useState<Record<string, File[]>>({});
+  const [fileErrors, setFileErrors] = useState<Record<string, string>>({});
   const filteredRequirements = requirements.filter((item) => {
     const matchesArea = activeArea === "Todas" || item.area === activeArea;
     const matchesSearch = `${item.title} ${item.area} ${item.code}`.toLowerCase().includes(search.toLowerCase());
@@ -45,6 +47,30 @@ export default function DashboardRoute() {
   const selectSection = (section: Section) => {
     setActiveSection(section);
     setMobileOpen(false);
+  };
+  const addFiles = (code: string, fileList: FileList | null) => {
+    const currentFiles = selectedFilesByRequirement[code] ?? [];
+    const acceptedFiles: File[] = [];
+    let error = "";
+    for (const file of Array.from(fileList ?? [])) {
+      if (file.size > 20 * 1024 * 1024) {
+        error = `${file.name} supera el límite de 20 MB.`;
+        continue;
+      }
+      if (currentFiles.length + acceptedFiles.length >= 5) {
+        error = "Puedes seleccionar hasta 5 archivos por requisito.";
+        continue;
+      }
+      acceptedFiles.push(file);
+    }
+    if (acceptedFiles.length) {
+      setSelectedFilesByRequirement((current) => ({ ...current, [code]: [...(current[code] ?? []), ...acceptedFiles] }));
+    }
+    setFileErrors((current) => ({ ...current, [code]: error }));
+  };
+  const removeFile = (code: string, index: number) => {
+    setSelectedFilesByRequirement((current) => ({ ...current, [code]: (current[code] ?? []).filter((_, fileIndex) => fileIndex !== index) }));
+    setFileErrors((current) => ({ ...current, [code]: "" }));
   };
 
   return (
@@ -96,7 +122,7 @@ export default function DashboardRoute() {
           {activeSection === "Expediente" && <>
             <div className="dossier-summary"><div><span className="eyebrow">ORGANIZACIÓN</span><strong>Empresa de ejemplo</strong></div><div><span className="eyebrow">ESTADO</span><strong className="neutral-status"><IconClock size={16} /> Borrador</strong></div><div><span className="eyebrow">EVIDENCIAS</span><strong>0 enviadas <span className="muted">de 5 ejemplos</span></strong></div></div>
             <div className="catalog-toolbar"><div className="search-box"><IconSearch size={17} /><input aria-label="Buscar requisito de muestra" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por título, área o código…" /></div><div className="select-wrap"><select aria-label="Filtrar ejemplos por área" value={activeArea} onChange={(event) => setActiveArea(event.target.value as Area)}>{areas.map((area) => <option key={area}>{area}</option>)}</select><IconChevronDown size={15} /></div></div>
-            <div className="catalog-list">{filteredRequirements.map((item) => <details key={item.code} className="requirement-card"><summary><div className={`area-badge ${areaColors[item.area]}`}>{item.area}</div><div className="requirement-main"><strong>{item.title}</strong><span>{item.code} · Requisito de ejemplo</span></div><span className="requirement-pending"><span />Pendiente</span><IconChevronDown className="requirement-chevron" size={17} /></summary><div className="requirement-details"><p>La organización prepara esta evidencia para que el equipo evaluador pueda revisarla.</p><div className="detail-grid"><div><span>ÁREA</span><p>{item.area}</p></div><div><span>ESTADO</span><p>Pendiente de carga</p></div></div><div className="upload-placeholder"><IconLock size={16} /><div><strong>Carga de archivos pendiente de configuración</strong><p>Este control es solo demostrativo; no recibe ni guarda documentos.</p></div></div></div></details>)}{filteredRequirements.length === 0 && <div className="no-results">No hay ejemplos que coincidan con la búsqueda.</div>}</div>
+            <div className="catalog-list">{filteredRequirements.map((item, index) => <details key={item.code} className="requirement-card" open={index === 0}><summary><div className={`area-badge ${areaColors[item.area]}`}>{item.area}</div><div className="requirement-main"><strong>{item.title}</strong><span>{item.code} · Requisito de ejemplo</span></div><span className="requirement-pending"><span />Pendiente</span><IconChevronDown className="requirement-chevron" size={17} /></summary><div className="requirement-details"><p>La organización prepara esta evidencia para que el equipo evaluador pueda revisarla.</p><div className="detail-grid"><div><span>ÁREA</span><p>{item.area}</p></div><div><span>ESTADO</span><p>Pendiente de carga</p></div></div><div className="upload-placeholder"><IconFileCheck size={16} /><div className="upload-content"><strong>Archivos de prueba · no se envían</strong><p>PDF, DOCX, XLSX, JPG o PNG · máximo 5 archivos de 20 MB por requisito. La selección solo vive en esta sesión.</p><label className="file-select-button" htmlFor={`files-${item.code}`}>Seleccionar archivos</label><input className="file-picker-input" id={`files-${item.code}`} type="file" accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png" multiple onChange={(event) => { addFiles(item.code, event.currentTarget.files); event.currentTarget.value = ""; }} />{fileErrors[item.code] && <p className="file-error" role="alert">{fileErrors[item.code]}</p>}{(selectedFilesByRequirement[item.code] ?? []).length > 0 && <ul className="file-list">{selectedFilesByRequirement[item.code].map((file, index) => <li key={`${file.name}-${index}`}><span>{file.name} · {(file.size / (1024 * 1024)).toFixed(2)} MB</span><button type="button" className="file-remove-button" onClick={() => removeFile(item.code, index)}>Quitar</button></li>)}</ul>}</div></div></div></details>)}{filteredRequirements.length === 0 && <div className="no-results">No hay ejemplos que coincidan con la búsqueda.</div>}</div>
           </>}
 
           {activeSection === "Pagos" && <>
