@@ -26,14 +26,76 @@ const sectionIcons = {
 };
 const companySections: Section[] = ["Inicio", "Expediente", "Pagos", "Certificación", "Perfil institucional"];
 const requirements = [
-  { area: "Gobernanza", code: "GOB-01", title: "Política de bienestar organizacional", requestedDocuments: ["Política vigente", "Acta de aprobación"] },
-  { area: "Trabajadores", code: "TRA-01", title: "Programa de salud y bienestar", requestedDocuments: ["Programa anual", "Registro de actividades"] },
-  { area: "Comunidad", code: "COM-01", title: "Iniciativas de impacto comunitario", requestedDocuments: ["Plan de iniciativas", "Evidencia de ejecución"] },
-  { area: "Medio Ambiente", code: "AMB-01", title: "Gestión de impactos ambientales", requestedDocuments: ["Plan de gestión", "Indicadores de seguimiento"] },
-  { area: "Clientes", code: "CLI-01", title: "Información clara sobre productos y servicios", requestedDocuments: ["Protocolo de atención", "Registro de reclamos"] },
+  { area: "Gobernanza", code: "GOB-01", title: "Pensum de capacitación del personal sobre cuestiones sociales y ambientales relevantes para la empresa o su misión" },
+  { area: "Gobernanza", code: "GOB-02", title: "Código de Ética" },
+  { area: "Gobernanza", code: "GOB-03", title: "Pensum y materiales de capacitación para empleados recién contratados sobre el Código" },
+  { area: "Gobernanza", code: "GOB-04", title: "Política de denuncia" },
+  { area: "Gobernanza", code: "GOB-05", title: "Políticas de uso de normas de contabilidad locales" },
+  { area: "Gobernanza", code: "GOB-06", title: "Certificado de auditoría" },
+  { area: "Gobernanza", code: "GOB-07", title: "Balance financiero del último y penúltimo año fiscal" },
+  { area: "Gobernanza", code: "GOB-08", title: "Acta constitutiva" },
+  { area: "Gobernanza", code: "GOB-09", title: "Diagrama de la junta directiva" },
+  { area: "Gobernanza", code: "GOB-10", title: "Última divulgación financiera, excluyendo información sobre salarios" },
+  { area: "Gobernanza", code: "GOB-11", title: "Comprobantes de pagos realizados al gobierno, según el monto declarado en la herramienta" },
+  { area: "Gobernanza", code: "GOB-12", title: "Resolución mediante la cual la empresa se compromete a adoptar una forma jurídica que requiera considerar a todas las partes interesadas en la toma de decisiones" },
+  { area: "Trabajadores", code: "TRA-01", title: "Nómina que demuestre la cantidad de colaboradores declarada en la herramienta" },
+  { area: "Trabajadores", code: "TRA-02", title: "Recibo de pago que demuestre el salario y el porcentaje por encima del salario mínimo" },
+  { area: "Trabajadores", code: "TRA-03", title: "Documento del programa de pensión privada o fondos de previsión y del beneficio alimenticio descrito" },
+  { area: "Trabajadores", code: "TRA-04", title: "Políticas de salud y seguridad ocupacional" },
+  { area: "Trabajadores", code: "TRA-05", title: "Pensum y contenido de la capacitación anual sobre salud y seguridad, incluido al menos un simulacro de emergencia anual" },
+  { area: "Trabajadores", code: "TRA-06", title: "Sistema formal de denuncia de cuestiones de seguridad" },
+  { area: "Trabajadores", code: "TRA-07", title: "Procedimiento documentado para investigar las causas raíz de accidentes e incidentes importantes" },
+  { area: "Trabajadores", code: "TRA-08", title: "Resultados o certificados de la última evaluación anual del sistema de salud y seguridad, incluida la alta gerencia" },
+  { area: "Trabajadores", code: "TRA-09", title: "Política de manejo de materiales peligrosos" },
+  { area: "Trabajadores", code: "TRA-10", title: "Políticas de uso de equipos y maquinarias" },
+  { area: "Trabajadores", code: "TRA-11", title: "Certificado o documento que avale el monitoreo de la calidad ambiental interior" },
+  { area: "Trabajadores", code: "TRA-12", title: "Evaluaciones de los colaboradores" },
+  { area: "Trabajadores", code: "TRA-13", title: "Contrato de asociación con entidades para oportunidades de pasantías" },
+  { area: "Trabajadores", code: "TRA-14", title: "Evaluaciones de desempeño de pasantes" },
+  { area: "Trabajadores", code: "TRA-15", title: "Retroalimentación sobre la experiencia de los pasantes" },
+  { area: "Trabajadores", code: "TRA-16", title: "Política de no discriminación" },
+  { area: "Trabajadores", code: "TRA-17", title: "Modelo de contrato que especifique los beneficios, incluidas las licencias parentales" },
+  { area: "Trabajadores", code: "TRA-18", title: "Evidencias del proceso de comentarios y quejas, como correos o capturas de pantalla" },
+  { area: "Trabajadores", code: "TRA-19", title: "Encuesta de satisfacción del empleado" },
+  { area: "Comunidad", code: "COM-01", title: "Política formal, escrita y vigente de donaciones anuales a causas benéficas, con el 2 % destinado a donaciones según el criterio acordado por CBDB" },
+  { area: "Comunidad", code: "COM-02", title: "Políticas de contratación inclusiva" },
+  { area: "Comunidad", code: "COM-03", title: "Organigrama que permita constatar diversidad en la participación societaria y el liderazgo" },
+  { area: "Comunidad", code: "COM-04", title: "Evidencias de entornos laborales inclusivos, incluidas fotografías de espacios adaptados cuando corresponda" },
+  { area: "Comunidad", code: "COM-05", title: "Análisis de igualdad salarial por género, raza, etnia u otros factores demográficos, y políticas o planes de mejora cuando corresponda" },
+  { area: "Comunidad", code: "COM-06", title: "Políticas de contratación local y compras locales" },
+  { area: "Comunidad", code: "COM-07", title: "Listado de clientes locales" },
+  { area: "Comunidad", code: "COM-08", title: "Evidencias de donaciones financieras o de productos" },
+  { area: "Comunidad", code: "COM-09", title: "Carta de servicios pro bono" },
+  { area: "Comunidad", code: "COM-10", title: "Cartas o contratos de asociación cívica con organizaciones empresariales o sectoriales, cámaras de comercio, organismos gubernamentales e instituciones académicas locales" },
+  { area: "Comunidad", code: "COM-11", title: "Prácticas y políticas de servicio comunitario, incluidas las licencias para realizar estas actividades" },
+  { area: "Comunidad", code: "COM-12", title: "Investigaciones académicas sobre cuestiones sociales o ambientales realizadas o promovidas por la empresa" },
+  { area: "Comunidad", code: "COM-13", title: "Evaluación y monitoreo de prestadores de servicios, incluidas auditorías de cumplimiento legal y prevención del trabajo infantil, entre otros aspectos" },
+  { area: "Comunidad", code: "COM-14", title: "Certificaciones de proveedores y productos de reconocimiento internacional" },
+  { area: "Medio Ambiente", code: "AMB-01", title: "Estrategias de ahorro energético" },
+  { area: "Medio Ambiente", code: "AMB-02", title: "Documentos que avalen la medición del consumo energético declarado en la herramienta" },
+  { area: "Medio Ambiente", code: "AMB-03", title: "Evidencias de equipos energéticamente eficientes o ambientalmente preferibles cuando se haya seleccionado la opción del 50 % o más" },
+  { area: "Medio Ambiente", code: "AMB-04", title: "Política de envío o distribución" },
+  { area: "Medio Ambiente", code: "AMB-05", title: "Políticas de uso de vehículos y optimización de cargas" },
+  { area: "Medio Ambiente", code: "AMB-06", title: "Registro del consumo de agua" },
+  { area: "Medio Ambiente", code: "AMB-07", title: "Políticas de eliminación de aguas residuales y documentación del proceso de recuperación parcial in situ, incluidas fotografías cuando corresponda" },
+  { area: "Medio Ambiente", code: "AMB-08", title: "Políticas de eliminación de desechos y residuos peligrosos" },
+  { area: "Medio Ambiente", code: "AMB-09", title: "Políticas de reciclaje y reducción de residuos" },
+  { area: "Medio Ambiente", code: "AMB-10", title: "Procedimientos escritos, disponibles en el idioma local, para almacenar, usar y eliminar de forma segura cada tipo de material peligroso" },
+  { area: "Medio Ambiente", code: "AMB-11", title: "Políticas de gestión de sustancias químicas en la cadena de suministro" },
+  { area: "Clientes", code: "CLI-01", title: "Ejemplos de garantías contractuales o políticas de protección relativas a productos o servicios" },
+  { area: "Clientes", code: "CLI-02", title: "Certificados de calidad emitidos por terceros" },
+  { area: "Clientes", code: "CLI-03", title: "Mecanismos formales de control" },
+  { area: "Clientes", code: "CLI-04", title: "Diagrama de gestión de privacidad y seguridad de los datos de los clientes" },
+  { area: "Clientes", code: "CLI-05", title: "Acreditaciones y certificaciones de productos" },
+  { area: "Clientes", code: "CLI-06", title: "Evidencia del contacto del servicio al cliente, mediante captura y enlace cuando corresponda" },
+  { area: "Clientes", code: "CLI-07", title: "Opiniones públicas sobre productos o servicios, mediante capturas y enlaces" },
+  { area: "Clientes", code: "CLI-08", title: "Resultados del monitoreo del bienestar y los resultados de los clientes, incluidos los programas de grupos focales" },
+  { area: "Clientes", code: "CLI-09", title: "Política formal de privacidad y uso de datos disponible públicamente, junto con documentación de gestión de seguridad" },
+  { area: "Clientes", code: "CLI-10", title: "Presentación o catálogo de productos que respalde la contribución positiva a la salud y al bienestar" },
+  { area: "Clientes", code: "CLI-11", title: "Mediciones de resultados indirectos a largo plazo que permitan evaluar si los productos o servicios generan un impacto positivo duradero para sus beneficiarios" },
 ];
 const evidenceSlotsFor = (item: (typeof requirements)[number]) => [
-  ...item.requestedDocuments.map((title, index) => ({ id: `${item.code}:document:${index}`, title, type: "Documento solicitado" })),
+  { id: `${item.code}:requirement`, title: item.title, type: "Evidencia del requisito" },
   { id: `${item.code}:support`, title: "Otros soportes", type: "Soportes adicionales" },
 ];
 const groupsFor = (items: typeof requirements) => areas.slice(1).map((area) => ({ area, items: items.filter((item) => item.area === area) })).filter((group) => group.items.length > 0);
@@ -145,7 +207,7 @@ export default function DashboardRoute() {
   };
   const evidenceStatus = (evidenceId: string) => reviewStatusByEvidence[evidenceId] ?? ((selectedFilesByEvidence[evidenceId] ?? []).length ? "En revisión" : "Pendiente");
   const requirementStatus = (item: (typeof requirements)[number]) => {
-    const requiredSlots = evidenceSlotsFor(item).filter((slot) => slot.type === "Documento solicitado");
+    const requiredSlots = evidenceSlotsFor(item).filter((slot) => slot.type === "Evidencia del requisito");
     if (requiredSlots.every((slot) => (selectedFilesByEvidence[slot.id] ?? []).length > 0 && reviewStatusByEvidence[slot.id] === "Aprobado")) return "Aprobado";
     if (requiredSlots.some((slot) => reviewStatusByEvidence[slot.id] === "Observado")) return "Observado";
     if (evidenceSlotsFor(item).some((slot) => (selectedFilesByEvidence[slot.id] ?? []).length > 0)) return "En revisión";
@@ -167,7 +229,7 @@ export default function DashboardRoute() {
         <nav className="side-nav" aria-label="Navegación de demostración">
           {companyNavigation.map((section) => {
             const Icon = sectionIcons[section];
-            return <button key={section} className={`nav-item ${activeSection === section ? "active" : ""}`} aria-current={activeSection === section ? "page" : undefined} onClick={() => selectSection(section)}><Icon size={19} stroke={1.7} /><span>{section}</span>{section === "Expediente" && <span className="nav-badge">5</span>}</button>;
+            return <button key={section} className={`nav-item ${activeSection === section ? "active" : ""}`} aria-current={activeSection === section ? "page" : undefined} onClick={() => selectSection(section)}><Icon size={19} stroke={1.7} /><span>{section}</span>{section === "Expediente" && <span className="nav-badge">{requirements.length}</span>}</button>;
           })}
         </nav>
         <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><IconLock size={18} /></div><strong>Demostración local</strong><p>Los archivos y revisiones solo viven en esta sesión del navegador.</p></div></div>
@@ -185,7 +247,7 @@ export default function DashboardRoute() {
           {activeSection === "Inicio" && <>
             <section className="status-banner"><div className="status-icon"><IconClock size={21} /></div><div className="status-copy"><div className="status-heading">Expediente en preparación <span className="status-tag">Borrador</span></div><p>El reconocimiento aún no ha sido otorgado. La decisión corresponde al proceso de evaluación de CBDB.</p></div><button className="text-action" onClick={() => selectSection("Expediente")}>Ver expediente <IconArrowRight size={16} /></button></section>
             <div className="metrics-grid">
-              <article className="metric-card"><span className="metric-icon metric-green"><IconFileText size={19} /></span><span className="metric-label">REQUISITOS DE MUESTRA</span><strong>5</strong><small>Uno por cada área de impacto</small></article>
+              <article className="metric-card"><span className="metric-icon metric-green"><IconFileText size={19} /></span><span className="metric-label">REQUISITOS DEL CATÁLOGO</span><strong>{requirements.length}</strong><small>En {areas.length - 1} áreas de impacto</small></article>
               <article className="metric-card"><span className="metric-icon metric-amber"><IconFileCheck size={19} /></span><span className="metric-label">ARCHIVOS LOCALES</span><strong>{totalSelectedFiles}</strong><small>No enviados al servidor</small></article>
               <article className="metric-card"><span className="metric-icon metric-blue"><IconCreditCard size={19} /></span><span className="metric-label">PAGO DE APLICACIÓN</span><strong className="metric-state">No habilitado</strong><small>Verificación manual por CBDB</small></article>
               <article className="metric-card"><span className="metric-icon metric-violet"><IconShieldCheck size={19} /></span><span className="metric-label">RECONOCIMIENTO</span><strong className="metric-state">No otorgado</strong><small>Requiere evaluación y aprobación</small></article>
@@ -194,16 +256,16 @@ export default function DashboardRoute() {
           </>}
 
           {activeSection === "Expediente" && activeRole === "Empresa" && <>
-            <div className="dossier-summary"><div><span className="eyebrow">ORGANIZACIÓN</span><strong>Empresa de ejemplo</strong></div><div><span className="eyebrow">ESTADO</span><strong className="neutral-status"><IconClock size={16} /> Borrador</strong></div><div><span className="eyebrow">CHECKLIST</span><strong>{totalSelectedFiles} archivos <span className="muted">en {requirementsWithFiles} de 5 requisitos</span></strong></div></div>
-            <div className="catalog-toolbar"><div className="search-box"><IconSearch size={17} /><input aria-label="Buscar requisito de muestra" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por título, área o código…" /></div><div className="select-wrap"><select aria-label="Filtrar ejemplos por área" value={activeArea} onChange={(event) => setActiveArea(event.target.value as Area)}>{areas.map((area) => <option key={area}>{area}</option>)}</select><IconChevronDown size={15} /></div></div>
-            <div className="area-requirement-groups">{requirementGroups.map((group) => <section className="area-requirement-group" key={group.area}><div className="area-group-heading"><span className={`area-badge ${areaColors[group.area]}`}>{group.area}</span><span>{group.items.length} requisito(s)</span></div>{group.items.map((item, index) => {
+            <div className="dossier-summary"><div><span className="eyebrow">ORGANIZACIÓN</span><strong>Empresa de ejemplo</strong></div><div><span className="eyebrow">ESTADO</span><strong className="neutral-status"><IconClock size={16} /> Borrador</strong></div><div><span className="eyebrow">CHECKLIST</span><strong>{totalSelectedFiles} archivos <span className="muted">en {requirementsWithFiles} de {requirements.length} requisitos</span></strong></div></div>
+            <div className="catalog-toolbar"><div className="search-box"><IconSearch size={17} /><input aria-label="Buscar requisito" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por título, área o código…" /></div><div className="select-wrap"><select aria-label="Filtrar ejemplos por área" value={activeArea} onChange={(event) => setActiveArea(event.target.value as Area)}>{areas.map((area) => <option key={area}>{area}</option>)}</select><IconChevronDown size={15} /></div></div>
+            <div className="area-requirement-groups">{requirementGroups.map((group) => <section className="area-requirement-group" key={group.area}><div className="area-group-heading"><span className={`area-badge ${areaColors[group.area]}`}>{group.area}</span><span>{group.items.length} requisito(s)</span></div>{group.items.map((item) => {
               const slots = evidenceSlotsFor(item);
               const filesInRequirement = slots.reduce((total, slot) => total + (selectedFilesByEvidence[slot.id] ?? []).length, 0);
               const status = requirementStatus(item);
-              return <details key={item.code} className="requirement-card" open={index === 0}><summary><div className="requirement-main"><strong>{item.title}</strong><span>{item.code} · {filesInRequirement} archivo(s)</span></div><span className={`requirement-pending ${status === "Aprobado" ? "review-approved" : status === "Observado" ? "review-observed" : ""}`}><span />{status}</span><IconChevronDown className="requirement-chevron" size={17} /></summary><div className="requirement-details"><p>Completa cada documento solicitado por separado. Añade otros soportes si ayudan a sustentar este requisito.</p><div className="evidence-slots">{slots.map((slot) => {
+              return <details key={item.code} className="requirement-card" open><summary><div className="requirement-main"><strong>{item.title}</strong><span>{item.code} · {filesInRequirement} archivo(s)</span></div><span className={`requirement-pending ${status === "Aprobado" ? "review-approved" : status === "Observado" ? "review-observed" : ""}`}><span />{status}</span><IconChevronDown className="requirement-chevron" size={17} /></summary><div className="requirement-details"><p>Completa cada documento solicitado por separado. Añade otros soportes si ayudan a sustentar este requisito.</p><div className="evidence-slots">{slots.map((slot) => {
                 const files = selectedFilesByEvidence[slot.id] ?? [];
                 const slotStatus = evidenceStatus(slot.id);
-                return <article className="evidence-slot" key={slot.id}><div className="evidence-slot-heading"><div><span className="evidence-type">{slot.type}</span><strong>{slot.title}</strong></div><span className={`review-status ${slotStatus === "Aprobado" ? "review-approved" : slotStatus === "Observado" ? "review-observed" : files.length ? "review-inbox" : ""}`}>{slotStatus}</span></div><p className="evidence-slot-hint">{slot.type === "Documento solicitado" ? "Carga aquí este documento específico." : "Carga uno o varios soportes adicionales para este requisito."}</p><label className="file-select-button" htmlFor={`files-${slot.id}`}>{files.length ? "Añadir archivo" : "Seleccionar archivo(s)"}</label><input className="file-picker-input" id={`files-${slot.id}`} type="file" accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png" multiple onChange={(event) => { addFiles(slot.id, event.currentTarget.files); event.currentTarget.value = ""; }} />{fileErrors[slot.id] && <p className="file-error" role="alert">{fileErrors[slot.id]}</p>}{files.length > 0 && <ul className="file-list">{files.map((evidence, fileIndex) => <li key={`${evidence.file.name}-${fileIndex}`}><span><a href={evidence.url} target="_blank" rel="noreferrer">{evidence.file.name}</a> · {(evidence.file.size / (1024 * 1024)).toFixed(2)} MB</span><button type="button" className="file-remove-button" onClick={() => removeFile(slot.id, fileIndex)}>Quitar</button></li>)}</ul>}{reviewStatusByEvidence[slot.id] && <div className={`review-feedback ${reviewStatusByEvidence[slot.id] === "Aprobado" ? "review-approved" : "review-observed"}`}><strong>{reviewStatusByEvidence[slot.id]}</strong><p>{reviewNotesByEvidence[slot.id] || "El auditor no añadió un comentario."}</p></div>}</article>;
+                return <article className="evidence-slot" key={slot.id}><div className="evidence-slot-heading"><div><span className="evidence-type">{slot.type}</span><strong>{slot.title}</strong></div><span className={`review-status ${slotStatus === "Aprobado" ? "review-approved" : slotStatus === "Observado" ? "review-observed" : files.length ? "review-inbox" : ""}`}>{slotStatus}</span></div><p className="evidence-slot-hint">{slot.type === "Evidencia del requisito" ? "Carga aquí la evidencia específica de este requisito." : "Carga uno o varios soportes adicionales para este requisito."}</p><label className="file-select-button" htmlFor={`files-${slot.id}`}>{files.length ? "Añadir archivo" : "Seleccionar archivo(s)"}</label><input className="file-picker-input" id={`files-${slot.id}`} type="file" accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png" multiple onChange={(event) => { addFiles(slot.id, event.currentTarget.files); event.currentTarget.value = ""; }} />{fileErrors[slot.id] && <p className="file-error" role="alert">{fileErrors[slot.id]}</p>}{files.length > 0 && <ul className="file-list">{files.map((evidence, fileIndex) => <li key={`${evidence.file.name}-${fileIndex}`}><span><a href={evidence.url} target="_blank" rel="noreferrer">{evidence.file.name}</a> · {(evidence.file.size / (1024 * 1024)).toFixed(2)} MB</span><button type="button" className="file-remove-button" onClick={() => removeFile(slot.id, fileIndex)}>Quitar</button></li>)}</ul>}{reviewStatusByEvidence[slot.id] && <div className={`review-feedback ${reviewStatusByEvidence[slot.id] === "Aprobado" ? "review-approved" : "review-observed"}`}><strong>{reviewStatusByEvidence[slot.id]}</strong><p>{reviewNotesByEvidence[slot.id] || "El auditor no añadió un comentario."}</p></div>}</article>;
               })}</div></div></details>;
             })}</section>)}{requirementGroups.length === 0 && <div className="no-results">No hay requisitos que coincidan con la búsqueda.</div>}</div>
           </>}
