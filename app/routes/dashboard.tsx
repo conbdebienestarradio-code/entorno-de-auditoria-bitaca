@@ -1,9 +1,12 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconArrowRight, IconBuilding, IconChevronDown, IconChevronRight, IconClock, IconCreditCard, IconFileCheck, IconFileText, IconLayoutDashboard, IconLock, IconMenu2, IconSearch, IconShieldCheck, IconX } from "@tabler/icons-react";
 
-const sections = ["Inicio", "Expediente", "Pagos", "Certificación", "Perfil institucional"] as const;
+const sections = ["Inicio", "Expediente", "Revisión auditor", "Pagos", "Certificación", "Perfil institucional"] as const;
 type Section = (typeof sections)[number];
+type DemoRole = "Empresa" | "Auditor";
 type Area = "Todas" | "Gobernanza" | "Trabajadores" | "Comunidad" | "Medio Ambiente" | "Clientes";
+type ReviewStatus = "Aprobado" | "Observado";
+type LocalEvidence = { file: File; url: string };
 
 const areas: Area[] = ["Todas", "Gobernanza", "Trabajadores", "Comunidad", "Medio Ambiente", "Clientes"];
 const areaColors: Record<string, string> = {
@@ -16,61 +19,137 @@ const areaColors: Record<string, string> = {
 const sectionIcons = {
   Inicio: IconLayoutDashboard,
   Expediente: IconFileText,
+  "Revisión auditor": IconShieldCheck,
   Pagos: IconCreditCard,
   Certificación: IconShieldCheck,
   "Perfil institucional": IconBuilding,
 };
+const companySections: Section[] = ["Inicio", "Expediente", "Pagos", "Certificación", "Perfil institucional"];
 const requirements = [
-  { area: "Gobernanza", code: "GOB-01", title: "Política de bienestar organizacional" },
-  { area: "Trabajadores", code: "TRA-01", title: "Programa de salud y bienestar" },
-  { area: "Comunidad", code: "COM-01", title: "Iniciativas de impacto comunitario" },
-  { area: "Medio Ambiente", code: "AMB-01", title: "Gestión de impactos ambientales" },
-  { area: "Clientes", code: "CLI-01", title: "Información clara sobre productos y servicios" },
+  { area: "Gobernanza", code: "GOB-01", title: "Política de bienestar organizacional", requestedDocuments: ["Política vigente", "Acta de aprobación"] },
+  { area: "Trabajadores", code: "TRA-01", title: "Programa de salud y bienestar", requestedDocuments: ["Programa anual", "Registro de actividades"] },
+  { area: "Comunidad", code: "COM-01", title: "Iniciativas de impacto comunitario", requestedDocuments: ["Plan de iniciativas", "Evidencia de ejecución"] },
+  { area: "Medio Ambiente", code: "AMB-01", title: "Gestión de impactos ambientales", requestedDocuments: ["Plan de gestión", "Indicadores de seguimiento"] },
+  { area: "Clientes", code: "CLI-01", title: "Información clara sobre productos y servicios", requestedDocuments: ["Protocolo de atención", "Registro de reclamos"] },
 ];
+const evidenceSlotsFor = (item: (typeof requirements)[number]) => [
+  ...item.requestedDocuments.map((title, index) => ({ id: `${item.code}:document:${index}`, title, type: "Documento solicitado" })),
+  { id: `${item.code}:support`, title: "Otros soportes", type: "Soportes adicionales" },
+];
+const groupsFor = (items: typeof requirements) => areas.slice(1).map((area) => ({ area, items: items.filter((item) => item.area === area) })).filter((group) => group.items.length > 0);
 
 export function meta() {
   return [{ title: "Demostración · Empresa Con B de Bienestar" }];
 }
 
 export default function DashboardRoute() {
-  const [activeSection, setActiveSection] = useState<Section>("Expediente");
+  const [activeRole, setActiveRole] = useState<DemoRole>(() => {
+    if (typeof window === "undefined") return "Empresa";
+    const params = new URLSearchParams(window.location.search);
+    return params.get("role") === "Auditor" || params.get("area") === "Revisión auditor" ? "Auditor" : "Empresa";
+  });
+  const [activeSection, setActiveSection] = useState<Section>(() => {
+    if (typeof window === "undefined") return "Expediente";
+    const requestedSection = new URLSearchParams(window.location.search).get("area");
+    return sections.find((section) => section === requestedSection) ?? "Expediente";
+  });
   const [mobileOpen, setMobileOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [activeArea, setActiveArea] = useState<Area>("Todas");
-  const [selectedFilesByRequirement, setSelectedFilesByRequirement] = useState<Record<string, File[]>>({});
+  const [selectedFilesByEvidence, setSelectedFilesByEvidence] = useState<Record<string, LocalEvidence[]>>({});
+  const [reviewStatusByEvidence, setReviewStatusByEvidence] = useState<Record<string, ReviewStatus | undefined>>({});
+  const [reviewNotesByEvidence, setReviewNotesByEvidence] = useState<Record<string, string>>({});
   const [fileErrors, setFileErrors] = useState<Record<string, string>>({});
+  const fileUrls = useRef(new Set<string>());
+  useEffect(() => () => {
+    fileUrls.current.forEach((url) => URL.revokeObjectURL(url));
+    fileUrls.current.clear();
+  }, []);
+
+  const requirementsWithFiles = requirements.filter((item) => evidenceSlotsFor(item).some((slot) => (selectedFilesByEvidence[slot.id] ?? []).length > 0)).length;
+  const totalSelectedFiles = Object.values(selectedFilesByEvidence).reduce((total, files) => total + files.length, 0);
+  const evidenceSlotsWithFiles = Object.values(selectedFilesByEvidence).filter((files) => files.length > 0).length;
   const filteredRequirements = requirements.filter((item) => {
     const matchesArea = activeArea === "Todas" || item.area === activeArea;
     const matchesSearch = `${item.title} ${item.area} ${item.code}`.toLowerCase().includes(search.toLowerCase());
     return matchesArea && matchesSearch;
   });
+  const requirementGroups = groupsFor(filteredRequirements);
+  const companyNavigation = activeRole === "Auditor" ? ["Revisión auditor"] as Section[] : companySections;
+
   const selectSection = (section: Section) => {
     setActiveSection(section);
+    const params = new URLSearchParams(window.location.search);
+    if (section === "Expediente") params.delete("area");
+    else params.set("area", section);
+    window.history.replaceState(null, "", `/dashboard?${params.toString()}`);
     setMobileOpen(false);
   };
-  const addFiles = (code: string, fileList: FileList | null) => {
-    const currentFiles = selectedFilesByRequirement[code] ?? [];
+  const switchRole = (role: DemoRole) => {
+    const section = role === "Auditor" ? "Revisión auditor" : "Expediente";
+    setActiveRole(role);
+    setActiveSection(section);
+    const params = new URLSearchParams();
+    params.set("area", section);
+    if (role === "Auditor") params.set("role", role);
+    window.history.replaceState(null, "", `/dashboard?${params.toString()}`);
+    setMobileOpen(false);
+  };
+  const addFiles = (evidenceId: string, fileList: FileList | null) => {
+    const currentFiles = selectedFilesByEvidence[evidenceId] ?? [];
     const acceptedFiles: File[] = [];
     let error = "";
+    const acceptedExtensions = new Set(["pdf", "docx", "xlsx", "jpg", "jpeg", "png"]);
     for (const file of Array.from(fileList ?? [])) {
+      const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+      if (!acceptedExtensions.has(extension)) {
+        error = `${file.name} no tiene un formato permitido.`;
+        continue;
+      }
       if (file.size > 20 * 1024 * 1024) {
         error = `${file.name} supera el límite de 20 MB.`;
         continue;
       }
       if (currentFiles.length + acceptedFiles.length >= 5) {
-        error = "Puedes seleccionar hasta 5 archivos por requisito.";
+        error = "Puedes seleccionar hasta 5 archivos por espacio de evidencia.";
         continue;
       }
       acceptedFiles.push(file);
     }
     if (acceptedFiles.length) {
-      setSelectedFilesByRequirement((current) => ({ ...current, [code]: [...(current[code] ?? []), ...acceptedFiles] }));
+      const localFiles = acceptedFiles.map((file) => {
+        const url = URL.createObjectURL(file);
+        fileUrls.current.add(url);
+        return { file, url };
+      });
+      setSelectedFilesByEvidence((current) => ({ ...current, [evidenceId]: [...(current[evidenceId] ?? []), ...localFiles] }));
+      setReviewStatusByEvidence((current) => ({ ...current, [evidenceId]: undefined }));
     }
-    setFileErrors((current) => ({ ...current, [code]: error }));
+    setFileErrors((current) => ({ ...current, [evidenceId]: error }));
   };
-  const removeFile = (code: string, index: number) => {
-    setSelectedFilesByRequirement((current) => ({ ...current, [code]: (current[code] ?? []).filter((_, fileIndex) => fileIndex !== index) }));
-    setFileErrors((current) => ({ ...current, [code]: "" }));
+  const removeFile = (evidenceId: string, index: number) => {
+    const removedFile = selectedFilesByEvidence[evidenceId]?.[index];
+    if (removedFile) {
+      URL.revokeObjectURL(removedFile.url);
+      fileUrls.current.delete(removedFile.url);
+    }
+    setSelectedFilesByEvidence((current) => ({ ...current, [evidenceId]: (current[evidenceId] ?? []).filter((_, fileIndex) => fileIndex !== index) }));
+    setReviewStatusByEvidence((current) => ({ ...current, [evidenceId]: undefined }));
+    setFileErrors((current) => ({ ...current, [evidenceId]: "" }));
+  };
+  const reviewEvidence = (evidenceId: string, status: ReviewStatus) => {
+    setReviewStatusByEvidence((current) => ({ ...current, [evidenceId]: status }));
+  };
+  const reopenEvidence = (evidenceId: string) => {
+    setReviewStatusByEvidence((current) => ({ ...current, [evidenceId]: undefined }));
+  };
+  const evidenceStatus = (evidenceId: string) => reviewStatusByEvidence[evidenceId] ?? ((selectedFilesByEvidence[evidenceId] ?? []).length ? "En revisión" : "Pendiente");
+  const requirementStatus = (item: (typeof requirements)[number]) => {
+    const requiredSlots = evidenceSlotsFor(item).filter((slot) => slot.type === "Documento solicitado");
+    if (requiredSlots.every((slot) => (selectedFilesByEvidence[slot.id] ?? []).length > 0 && reviewStatusByEvidence[slot.id] === "Aprobado")) return "Aprobado";
+    if (requiredSlots.some((slot) => reviewStatusByEvidence[slot.id] === "Observado")) return "Observado";
+    if (evidenceSlotsFor(item).some((slot) => (selectedFilesByEvidence[slot.id] ?? []).length > 0)) return "En revisión";
+    return "Pendiente";
   };
 
   return (
@@ -81,16 +160,17 @@ export default function DashboardRoute() {
           <div><div className="brand-name">Con B de Bienestar</div><div className="brand-caption">Portal de certificación</div></div>
           <button className="icon-button sidebar-close" aria-label="Cerrar menú" onClick={() => setMobileOpen(false)}><IconX size={18} /></button>
         </div>
-        <div className="workspace-label">VISTA DE EJEMPLO</div>
-        <div className="org-switcher"><span className="org-avatar">E</span><span className="org-switcher-copy"><strong>Empresa de ejemplo</strong><small>Expediente demostrativo</small></span><IconChevronRight size={15} /></div>
-        <div className="nav-section-label">PORTAL</div>
+        <div className="workspace-label">ESPACIO DE DEMOSTRACIÓN</div>
+        <div className="org-switcher"><span className="org-avatar">E</span><span className="org-switcher-copy"><strong>Empresa de ejemplo</strong><small>{activeRole === "Auditor" ? "Vista de auditor" : "Expediente demostrativo"}</small></span><IconChevronRight size={15} /></div>
+        <div className="demo-role-switcher"><label htmlFor="demo-role">Simular perfil</label><select id="demo-role" value={activeRole} onChange={(event) => switchRole(event.target.value as DemoRole)}><option>Empresa</option><option>Auditor</option></select></div>
+        <div className="nav-section-label">{activeRole === "Auditor" ? "REVISIÓN" : "PORTAL DE EMPRESA"}</div>
         <nav className="side-nav" aria-label="Navegación de demostración">
-          {sections.map((section) => {
+          {companyNavigation.map((section) => {
             const Icon = sectionIcons[section];
             return <button key={section} className={`nav-item ${activeSection === section ? "active" : ""}`} aria-current={activeSection === section ? "page" : undefined} onClick={() => selectSection(section)}><Icon size={19} stroke={1.7} /><span>{section}</span>{section === "Expediente" && <span className="nav-badge">5</span>}</button>;
           })}
         </nav>
-        <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><IconLock size={18} /></div><strong>Demostración segura</strong><p>Datos ficticios; los cambios no se guardan.</p></div></div>
+        <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><IconLock size={18} /></div><strong>Demostración local</strong><p>Los archivos y revisiones solo viven en esta sesión del navegador.</p></div></div>
       </aside>
 
       <main className="portal-main">
@@ -100,52 +180,51 @@ export default function DashboardRoute() {
           <div className="topbar-actions"><span className="updated-pill">DATOS FICTICIOS</span><a className="topbar-account" href="/sign-in">Ir al acceso</a></div>
         </header>
         <div className="page-content">
-          <div className="welcome-row"><div><div className="eyebrow">VISTA DE DEMOSTRACIÓN</div><h1>{activeSection === "Inicio" ? "Bienvenida a tu espacio" : activeSection}<span className="title-period">.</span></h1><p className="page-intro">Explora cada sección del portal de Empresa Con B de Bienestar.</p></div><div className="updated-pill"><span className="live-dot" /> 5 requisitos de muestra</div></div>
+          <div className="welcome-row"><div><div className="eyebrow">VISTA DE DEMOSTRACIÓN · PERFIL {activeRole.toUpperCase()}</div><h1>{activeSection === "Inicio" ? "Bienvenida a tu espacio" : activeSection}<span className="title-period">.</span></h1><p className="page-intro">Explora cómo se organiza y revisa el expediente de la empresa.</p></div><div className="updated-pill"><span className="live-dot" /> {evidenceSlotsWithFiles} espacios con archivos locales</div></div>
 
           {activeSection === "Inicio" && <>
             <section className="status-banner"><div className="status-icon"><IconClock size={21} /></div><div className="status-copy"><div className="status-heading">Expediente en preparación <span className="status-tag">Borrador</span></div><p>El reconocimiento aún no ha sido otorgado. La decisión corresponde al proceso de evaluación de CBDB.</p></div><button className="text-action" onClick={() => selectSection("Expediente")}>Ver expediente <IconArrowRight size={16} /></button></section>
             <div className="metrics-grid">
               <article className="metric-card"><span className="metric-icon metric-green"><IconFileText size={19} /></span><span className="metric-label">REQUISITOS DE MUESTRA</span><strong>5</strong><small>Uno por cada área de impacto</small></article>
-              <article className="metric-card"><span className="metric-icon metric-amber"><IconFileCheck size={19} /></span><span className="metric-label">EVIDENCIAS ENVIADAS</span><strong>0</strong><small>La carga no está conectada</small></article>
+              <article className="metric-card"><span className="metric-icon metric-amber"><IconFileCheck size={19} /></span><span className="metric-label">ARCHIVOS LOCALES</span><strong>{totalSelectedFiles}</strong><small>No enviados al servidor</small></article>
               <article className="metric-card"><span className="metric-icon metric-blue"><IconCreditCard size={19} /></span><span className="metric-label">PAGO DE APLICACIÓN</span><strong className="metric-state">No habilitado</strong><small>Verificación manual por CBDB</small></article>
               <article className="metric-card"><span className="metric-icon metric-violet"><IconShieldCheck size={19} /></span><span className="metric-label">RECONOCIMIENTO</span><strong className="metric-state">No otorgado</strong><small>Requiere evaluación y aprobación</small></article>
             </div>
-            <section className="content-grid">
-              <div className="panel requirements-panel"><div className="panel-heading"><div><div className="eyebrow">PREPARA TU EXPEDIENTE</div><h2>Requisitos de evidencia</h2><p>Un ejemplo de cada área para recorrer la interfaz.</p></div><button className="outline-button" onClick={() => selectSection("Expediente")}>Ver expediente <IconArrowRight size={15} /></button></div>
-                <div className="checklist-preview">{requirements.slice(0, 3).map((item) => <div className="preview-row" key={item.code}><div className="file-icon"><IconFileText size={17} /></div><div className="preview-copy"><strong>{item.title}</strong><small>{item.area} · {item.code}</small></div><span className="pending-state">Pendiente</span></div>)}</div>
-                <button className="panel-footer-link" onClick={() => selectSection("Expediente")}>Explorar requisitos de muestra <IconArrowRight size={15} /></button>
-              </div>
-              <div className="right-column"><div className="panel next-panel"><div className="eyebrow">SIGUIENTE PASO</div><div className="next-icon"><IconFileText size={20} /></div><h2>Conoce tus requisitos</h2><p>Busca y filtra los ejemplos del expediente.</p><button className="primary-button small" onClick={() => selectSection("Expediente")}>Ir al expediente <IconArrowRight size={16} /></button></div><div className="privacy-note"><IconLock size={17} /><p><strong>Archivos no habilitados</strong><br />Esta demo no recibe documentos.</p></div></div>
-            </section>
+            <section className="content-grid"><div className="panel requirements-panel"><div className="panel-heading"><div><div className="eyebrow">EXPEDIENTE POR ÁREA</div><h2>Checklist de documentos</h2><p>Los requisitos y soportes se agrupan por área.</p></div><button className="outline-button" onClick={() => selectSection("Expediente")}>Ver expediente <IconArrowRight size={15} /></button></div><div className="checklist-preview">{requirements.slice(0, 3).map((item) => <div className="preview-row" key={item.code}><div className="file-icon"><IconFileText size={17} /></div><div className="preview-copy"><strong>{item.title}</strong><small>{item.area} · {item.code}</small></div><span className="pending-state">{requirementStatus(item)}</span></div>)}</div><button className="panel-footer-link" onClick={() => selectSection("Expediente")}>Explorar checklist <IconArrowRight size={15} /></button></div><div className="right-column"><div className="panel next-panel"><div className="eyebrow">SIGUIENTE PASO</div><div className="next-icon"><IconFileText size={20} /></div><h2>Prepara las evidencias</h2><p>Hay un espacio para cada documento solicitado y otro para soportes.</p><button className="primary-button small" onClick={() => selectSection("Expediente")}>Ir al expediente <IconArrowRight size={16} /></button></div><div className="privacy-note"><IconLock size={17} /><p><strong>Revisión de auditor</strong><br />Cambia el perfil de demostración para revisar estados.</p></div></div></section>
           </>}
 
-          {activeSection === "Expediente" && <>
-            <div className="dossier-summary"><div><span className="eyebrow">ORGANIZACIÓN</span><strong>Empresa de ejemplo</strong></div><div><span className="eyebrow">ESTADO</span><strong className="neutral-status"><IconClock size={16} /> Borrador</strong></div><div><span className="eyebrow">EVIDENCIAS</span><strong>0 enviadas <span className="muted">de 5 ejemplos</span></strong></div></div>
+          {activeSection === "Expediente" && activeRole === "Empresa" && <>
+            <div className="dossier-summary"><div><span className="eyebrow">ORGANIZACIÓN</span><strong>Empresa de ejemplo</strong></div><div><span className="eyebrow">ESTADO</span><strong className="neutral-status"><IconClock size={16} /> Borrador</strong></div><div><span className="eyebrow">CHECKLIST</span><strong>{totalSelectedFiles} archivos <span className="muted">en {requirementsWithFiles} de 5 requisitos</span></strong></div></div>
             <div className="catalog-toolbar"><div className="search-box"><IconSearch size={17} /><input aria-label="Buscar requisito de muestra" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por título, área o código…" /></div><div className="select-wrap"><select aria-label="Filtrar ejemplos por área" value={activeArea} onChange={(event) => setActiveArea(event.target.value as Area)}>{areas.map((area) => <option key={area}>{area}</option>)}</select><IconChevronDown size={15} /></div></div>
-            <div className="catalog-list">{filteredRequirements.map((item, index) => <details key={item.code} className="requirement-card" open={index === 0}><summary><div className={`area-badge ${areaColors[item.area]}`}>{item.area}</div><div className="requirement-main"><strong>{item.title}</strong><span>{item.code} · Requisito de ejemplo</span></div><span className="requirement-pending"><span />Pendiente</span><IconChevronDown className="requirement-chevron" size={17} /></summary><div className="requirement-details"><p>La organización prepara esta evidencia para que el equipo evaluador pueda revisarla.</p><div className="detail-grid"><div><span>ÁREA</span><p>{item.area}</p></div><div><span>ESTADO</span><p>Pendiente de carga</p></div></div><div className="upload-placeholder"><IconFileCheck size={16} /><div className="upload-content"><strong>Archivos de prueba · no se envían</strong><p>PDF, DOCX, XLSX, JPG o PNG · máximo 5 archivos de 20 MB por requisito. La selección solo vive en esta sesión.</p><label className="file-select-button" htmlFor={`files-${item.code}`}>Seleccionar archivos</label><input className="file-picker-input" id={`files-${item.code}`} type="file" accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png" multiple onChange={(event) => { addFiles(item.code, event.currentTarget.files); event.currentTarget.value = ""; }} />{fileErrors[item.code] && <p className="file-error" role="alert">{fileErrors[item.code]}</p>}{(selectedFilesByRequirement[item.code] ?? []).length > 0 && <ul className="file-list">{selectedFilesByRequirement[item.code].map((file, index) => <li key={`${file.name}-${index}`}><span>{file.name} · {(file.size / (1024 * 1024)).toFixed(2)} MB</span><button type="button" className="file-remove-button" onClick={() => removeFile(item.code, index)}>Quitar</button></li>)}</ul>}</div></div></div></details>)}{filteredRequirements.length === 0 && <div className="no-results">No hay ejemplos que coincidan con la búsqueda.</div>}</div>
+            <div className="area-requirement-groups">{requirementGroups.map((group) => <section className="area-requirement-group" key={group.area}><div className="area-group-heading"><span className={`area-badge ${areaColors[group.area]}`}>{group.area}</span><span>{group.items.length} requisito(s)</span></div>{group.items.map((item, index) => {
+              const slots = evidenceSlotsFor(item);
+              const filesInRequirement = slots.reduce((total, slot) => total + (selectedFilesByEvidence[slot.id] ?? []).length, 0);
+              const status = requirementStatus(item);
+              return <details key={item.code} className="requirement-card" open={index === 0}><summary><div className="requirement-main"><strong>{item.title}</strong><span>{item.code} · {filesInRequirement} archivo(s)</span></div><span className={`requirement-pending ${status === "Aprobado" ? "review-approved" : status === "Observado" ? "review-observed" : ""}`}><span />{status}</span><IconChevronDown className="requirement-chevron" size={17} /></summary><div className="requirement-details"><p>Completa cada documento solicitado por separado. Añade otros soportes si ayudan a sustentar este requisito.</p><div className="evidence-slots">{slots.map((slot) => {
+                const files = selectedFilesByEvidence[slot.id] ?? [];
+                const slotStatus = evidenceStatus(slot.id);
+                return <article className="evidence-slot" key={slot.id}><div className="evidence-slot-heading"><div><span className="evidence-type">{slot.type}</span><strong>{slot.title}</strong></div><span className={`review-status ${slotStatus === "Aprobado" ? "review-approved" : slotStatus === "Observado" ? "review-observed" : files.length ? "review-inbox" : ""}`}>{slotStatus}</span></div><p className="evidence-slot-hint">{slot.type === "Documento solicitado" ? "Carga aquí este documento específico." : "Carga uno o varios soportes adicionales para este requisito."}</p><label className="file-select-button" htmlFor={`files-${slot.id}`}>{files.length ? "Añadir archivo" : "Seleccionar archivo(s)"}</label><input className="file-picker-input" id={`files-${slot.id}`} type="file" accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png" multiple onChange={(event) => { addFiles(slot.id, event.currentTarget.files); event.currentTarget.value = ""; }} />{fileErrors[slot.id] && <p className="file-error" role="alert">{fileErrors[slot.id]}</p>}{files.length > 0 && <ul className="file-list">{files.map((evidence, fileIndex) => <li key={`${evidence.file.name}-${fileIndex}`}><span><a href={evidence.url} target="_blank" rel="noreferrer">{evidence.file.name}</a> · {(evidence.file.size / (1024 * 1024)).toFixed(2)} MB</span><button type="button" className="file-remove-button" onClick={() => removeFile(slot.id, fileIndex)}>Quitar</button></li>)}</ul>}{reviewStatusByEvidence[slot.id] && <div className={`review-feedback ${reviewStatusByEvidence[slot.id] === "Aprobado" ? "review-approved" : "review-observed"}`}><strong>{reviewStatusByEvidence[slot.id]}</strong><p>{reviewNotesByEvidence[slot.id] || "El auditor no añadió un comentario."}</p></div>}</article>;
+              })}</div></div></details>;
+            })}</section>)}{requirementGroups.length === 0 && <div className="no-results">No hay requisitos que coincidan con la búsqueda.</div>}</div>
           </>}
 
-          {activeSection === "Pagos" && <>
-            <div className="payment-flow-card"><div className="payment-flow-head"><div className="metric-icon metric-amber"><IconCreditCard size={20} /></div><div><h2>Comprobantes y revisión manual</h2><p>El personal autorizado de CBDB verificaría cada comprobante antes de cambiar el estado.</p></div></div>
-              <div className="human-review-note"><IconLock size={17} /><p><strong>La recepción del comprobante no confirma el pago.</strong><br />La validación y el cambio de estado requieren una decisión humana registrada.</p></div>
-              <div className="payment-steps"><div><span>01</span><strong>Arancel de aplicación</strong><small>Importe definido por el baremo vigente.</small></div><div><span>02</span><strong>Comprobante</strong><small>La carga privada todavía no está habilitada.</small></div><div><span>03</span><strong>Revisión CBDB</strong><small>La decisión se notificaría a la organización.</small></div></div>
-              <div className="storage-blocker"><IconFileCheck size={19} /><div><strong>Envío de comprobantes pendiente</strong><p>Faltan almacenamiento privado y correo institucional. No se envía ni se guarda ningún archivo desde esta vista.</p></div></div>
-            </div>
-            <div className="dossier-summary payment-status-row"><div><span className="eyebrow">APLICACIÓN</span><strong>No habilitado</strong></div><div><span className="eyebrow">CERTIFICACIÓN ANUAL</span><strong>No habilitado</strong></div><div><span className="eyebrow">VERIFICACIÓN</span><strong>Pendiente de configuración</strong></div></div>
+          {activeSection === "Revisión auditor" && activeRole === "Auditor" && <>
+            <section className="status-banner"><div className="status-icon"><IconShieldCheck size={21} /></div><div className="status-copy"><div className="status-heading">Bandeja de revisión <span className="status-tag">Demo local</span></div><p>Revisa cada documento y los soportes por separado. Las decisiones solo cambian el estado de esta demo en el navegador.</p></div><button className="text-action" onClick={() => switchRole("Empresa")}>Volver a empresa <IconArrowRight size={16} /></button></section>
+            <div className="dossier-summary"><div><span className="eyebrow">ORGANIZACIÓN</span><strong>Empresa de ejemplo</strong></div><div><span className="eyebrow">ARCHIVOS LOCALES</span><strong>{totalSelectedFiles}</strong></div><div><span className="eyebrow">ESPACIOS CON ARCHIVOS</span><strong>{evidenceSlotsWithFiles}</strong></div></div>
+            <div className="auditor-review-list">{groupsFor(requirements).map((group) => <section className="area-requirement-group" key={group.area}><div className="area-group-heading"><span className={`area-badge ${areaColors[group.area]}`}>{group.area}</span><span>{group.items.length} requisito(s)</span></div>{group.items.map((item) => <article className="panel auditor-review-card" key={item.code}><div className="auditor-card-heading"><div className="auditor-document-title"><strong>{item.title}</strong><small>{item.code} · Estado: {requirementStatus(item)}</small></div><span className={`review-status ${requirementStatus(item) === "Aprobado" ? "review-approved" : requirementStatus(item) === "Observado" ? "review-observed" : "review-inbox"}`}>{requirementStatus(item)}</span></div><div className="auditor-evidence-slots">{evidenceSlotsFor(item).map((slot) => {
+              const files = selectedFilesByEvidence[slot.id] ?? [];
+              const status = evidenceStatus(slot.id);
+              return <div className="auditor-evidence-slot" key={slot.id}><div className="evidence-slot-heading"><div><span className="evidence-type">{slot.type}</span><strong>{slot.title}</strong></div><span className={`review-status ${status === "Aprobado" ? "review-approved" : status === "Observado" ? "review-observed" : files.length ? "review-inbox" : ""}`}>{status}</span></div>{files.length ? <ul className="auditor-file-list">{files.map((evidence, index) => <li key={`${evidence.file.name}-${index}`}><IconFileText size={17} /><div><strong>{evidence.file.name}</strong><small>{(evidence.file.size / (1024 * 1024)).toFixed(2)} MB</small></div><a href={evidence.url} target="_blank" rel="noreferrer">Abrir archivo</a></li>)}</ul> : <p className="auditor-empty">Sin archivo para este espacio.</p>}<label className="review-note-label" htmlFor={`review-note-${slot.id}`}>Comentario del auditor</label><textarea id={`review-note-${slot.id}`} className="review-note-input" value={reviewNotesByEvidence[slot.id] ?? ""} onChange={(event) => setReviewNotesByEvidence((current) => ({ ...current, [slot.id]: event.target.value }))} placeholder="Escribe una observación para este documento…" /><div className="review-actions"><button type="button" className="primary-button small" disabled={!files.length} onClick={() => reviewEvidence(slot.id, "Aprobado")}>Aprobar documento</button><button type="button" className="outline-button small" disabled={!files.length} onClick={() => reviewEvidence(slot.id, "Observado")}>Solicitar corrección</button>{reviewStatusByEvidence[slot.id] && <button type="button" className="panel-footer-link" onClick={() => reopenEvidence(slot.id)}>Reabrir revisión</button>}</div></div>;
+            })}</div></article>)}</section>)}</div>
           </>}
 
-          {activeSection === "Certificación" && <>
-            <div className="empty-panel certification-empty"><div className="cert-seal"><IconShieldCheck size={27} /></div><span className="eyebrow">RECONOCIMIENTO AÚN NO OTORGADO</span><h2>El proceso todavía no ha finalizado</h2><p>La certificación requiere evaluación satisfactoria, evidencias aceptadas, clasificación económica, pagos verificados y aprobación formal de CBDB. La evaluación de Bítaca por sí sola no otorga el reconocimiento.</p><button className="outline-button" onClick={() => selectSection("Expediente")}>Revisar expediente <IconArrowRight size={15} /></button></div>
-            <div className="renewal-info"><IconClock size={18} /><span>La vigencia prevista es de tres años desde el otorgamiento formal. El pago anual de mantenimiento no renueva por sí solo esa vigencia.</span></div>
-            <div className="payment-steps"><div><span>01</span><strong>Evaluación</strong><small>Pendiente de completar</small></div><div><span>02</span><strong>Aprobación CBDB</strong><small>No otorgada</small></div><div><span>03</span><strong>Vigencia</strong><small>Comienza tras la aprobación formal</small></div></div>
-          </>}
+          {activeSection === "Pagos" && activeRole === "Empresa" && <><div className="payment-flow-card"><div className="payment-flow-head"><div className="metric-icon metric-amber"><IconCreditCard size={20} /></div><div><h2>Comprobantes y revisión manual</h2><p>El personal autorizado de CBDB verificaría cada comprobante antes de cambiar el estado.</p></div></div><div className="human-review-note"><IconLock size={17} /><p><strong>La recepción del comprobante no confirma el pago.</strong><br />La carga real requiere almacenamiento privado y correo institucional; no se reciben comprobantes en esta demo.</p></div><div className="payment-steps"><div><span>01</span><strong>Arancel de aplicación</strong><small>Importe definido por el baremo vigente.</small></div><div><span>02</span><strong>Comprobante privado</strong><small>Pendiente de conexión segura.</small></div><div><span>03</span><strong>Revisión CBDB</strong><small>Decisión humana con historial.</small></div></div></div><div className="dossier-summary payment-status-row"><div><span className="eyebrow">APLICACIÓN</span><strong>No habilitado</strong></div><div><span className="eyebrow">CERTIFICACIÓN ANUAL</span><strong>No habilitado</strong></div><div><span className="eyebrow">VERIFICACIÓN</span><strong>Pendiente de configuración</strong></div></div></>}
 
-          {activeSection === "Perfil institucional" && <>
-            <div className="empty-panel profile-empty"><div className="empty-icon"><IconBuilding size={23} /></div><span className="eyebrow">DIRECTORIO PÚBLICO</span><h2>Perfil aún no publicado</h2><p>La organización de ejemplo no aparece en ningún directorio. CBDB tendría que aprobar la publicación después de cumplir las condiciones del reconocimiento.</p><span className="locked-tag"><IconLock size={13} /> Publicación bloqueada</span></div>
-            <div className="dossier-summary"><div><span className="eyebrow">NOMBRE VISIBLE</span><strong>Empresa de ejemplo</strong></div><div><span className="eyebrow">ESTADO DE PUBLICACIÓN</span><strong>No publicado</strong></div><div><span className="eyebrow">EDICIÓN</span><strong>No disponible en esta demo</strong></div></div>
-          </>}
+          {activeSection === "Certificación" && activeRole === "Empresa" && <><div className="empty-panel certification-empty"><div className="cert-seal"><IconShieldCheck size={27} /></div><span className="eyebrow">RECONOCIMIENTO AÚN NO OTORGADO</span><h2>El proceso todavía no ha finalizado</h2><p>La certificación requiere evaluación satisfactoria, evidencias aceptadas, clasificación económica, pagos verificados y aprobación formal de CBDB. La evaluación de Bítaca por sí sola no otorga el reconocimiento.</p><button className="outline-button" onClick={() => selectSection("Expediente")}>Revisar expediente <IconArrowRight size={15} /></button></div><div className="renewal-info"><IconClock size={18} /><span>La vigencia prevista es de tres años desde el otorgamiento formal. El pago anual no renueva por sí solo esa vigencia.</span></div><div className="payment-steps"><div><span>01</span><strong>Evaluación</strong><small>Pendiente de completar</small></div><div><span>02</span><strong>Aprobación CBDB</strong><small>No otorgada</small></div><div><span>03</span><strong>Vigencia</strong><small>Comienza tras la aprobación formal</small></div></div></>}
 
-          <div className="footer-note">Demostración navegable <span>·</span> Datos de ejemplo; no consulta ni guarda información real.</div>
+          {activeSection === "Perfil institucional" && activeRole === "Empresa" && <><div className="empty-panel profile-empty"><div className="empty-icon"><IconBuilding size={23} /></div><span className="eyebrow">DIRECTORIO PÚBLICO</span><h2>Perfil aún no publicado</h2><p>La organización de ejemplo no aparece en ningún directorio. CBDB tendría que aprobar la publicación después de cumplir las condiciones del reconocimiento.</p><span className="locked-tag"><IconLock size={13} /> Publicación bloqueada</span></div><div className="dossier-summary"><div><span className="eyebrow">NOMBRE VISIBLE</span><strong>Empresa de ejemplo</strong></div><div><span className="eyebrow">ESTADO</span><strong>No publicado</strong></div><div><span className="eyebrow">EDICIÓN</span><strong>No disponible en esta demo</strong></div></div></>}
+
+          <div className="footer-note">Demo interactiva <span>·</span> Archivos y decisiones son locales; no se envían ni persisten.</div>
         </div>
       </main>
       {mobileOpen && <button className="mobile-backdrop" aria-label="Cerrar menú" onClick={() => setMobileOpen(false)} />}

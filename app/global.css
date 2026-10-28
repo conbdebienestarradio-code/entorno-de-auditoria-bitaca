@@ -299,3 +299,50 @@
 .file-list{display:grid;gap:6px;padding:0;margin:10px 0 0;list-style:none}
 .file-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 8px;background:#fff;border:1px solid #dfe7ef;border-radius:6px;color:#30465f;font-size:10px;overflow-wrap:anywhere}
 .file-remove-button{flex:none;border:0;background:transparent;color:#0e2c55;font:inherit;font-size:10px;font-weight:700;cursor:pointer}
+.file-list a{color:#0e2c55;font-weight:650;overflow-wrap:anywhere}
+.auditor-review-list{display:grid;gap:12px;max-width:980px}
+.auditor-review-card{padding:16px}
+.auditor-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.auditor-card-heading>div{display:flex;align-items:center;gap:10px;min-width:0}
+.auditor-document-title{display:grid;gap:4px;min-width:0}
+.auditor-document-title strong{color:#0e2c55;font-size:12px}
+.auditor-document-title small,.auditor-file-list small{color:#718096;font-size:9px}
+.review-status{flex:none;padding:5px 9px;border-radius:20px;background:#f2f3f0;color:#667085;font-size:9px;font-weight:700}
+.review-inbox{background:#e8eef6;color:#0e2c55}
+.review-approved{background:#e7edf5!important;color:#0e2c55!important}
+.review-observed{background:#fff3e0!important;color:#8a5600!important}
+.auditor-file-list{display:grid;gap:7px;padding:0;margin:14px 0;list-style:none}
+.auditor-file-list li{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid #e2e8f0;border-radius:8px;color:#0e2c55}
+.auditor-file-list li>div{display:grid;gap:4px;min-width:0;flex:1}
+.auditor-file-list li>div strong{overflow-wrap:anywhere;font-size:10px}
+.auditor-file-list a{color:#0e2c55;font-size:10px;font-weight:700}
+.auditor-empty{padding:11px 0;color:#718096;font-size:10px}
+.review-note-label{display:block;margin:12px 0 6px;color:#0e2c55;font-size:10px;font-weight:700}
+.review-note-input{width:100%;min-height:62px;padding:9px;border:1px solid #dbe4dc;border-radius:7px;font:inherit;font-size:10px;resize:vertical}
+.review-note-input:focus{outline:2px solid #0e2c5533;border-color:#0e2c55}
+.review-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.review-actions button:disabled{opacity:.45;cursor:not-allowed}
+.review-feedback{margin:12px 0;padding:10px 12px;border-radius:7px}
+.review-feedback strong{font-size:10px}
+.review-feedback p{margin:4px 0 0;color:#58677b;font-size:10px;line-height:1.5}
+.area-requirement-groups,.auditor-review-list{display:grid;gap:18px}
+.area-requirement-group{display:grid;gap:9px}
+.area-group-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 2px;color:#65758b;font-size:10px;font-weight:650}
+.area-group-heading .area-badge{font-size:10px}
+.area-requirement-group>.requirement-card{margin:0}
+.evidence-slots,.auditor-evidence-slots{display:grid;gap:10px;margin-top:12px}
+.evidence-slot,.auditor-evidence-slot{padding:12px;background:#fff;border:1px solid #e1e7ef;border-radius:8px}
+.auditor-evidence-slot{background:#f8fafc}
+.evidence-slot-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.evidence-slot-heading>div{display:grid;gap:4px;min-width:0}
+.evidence-slot-heading strong{color:#0e2c55;font-size:11px}
+.evidence-type{color:#748198;font-size:8px;font-weight:750;letter-spacing:.08em;text-transform:uppercase}
+.evidence-slot-hint{margin:6px 0 0;color:#768397;font-size:9px;line-height:1.5}
+.auditor-review-card{padding:16px}
+.auditor-review-card+.auditor-review-card{margin-top:10px}
+.demo-role-switcher{display:grid;gap:6px;margin:12px 4px 0}
+.demo-role-switcher label{color:#a8bbd3;font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.demo-role-switcher select{width:100%;height:34px;padding:0 9px;border:1px solid #355577;border-radius:7px;background:#15365e;color:#fff;font:inherit;font-size:10px;outline:none}
+.demo-role-switcher select:focus{border-color:#f8b333;box-shadow:0 0 0 2px #f8b33344}
+.demo-role-switcher option{background:#0e2c55;color:#fff}
+@media(max-width:760px){.auditor-card-heading{flex-direction:column}.auditor-file-list li{align-items:flex-start;flex-wrap:wrap}.review-actions{align-items:stretch}.area-group-heading{align-items:flex-start}.evidence-slot-heading{align-items:flex-start}}
