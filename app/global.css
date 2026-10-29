@@ -435,4 +435,21 @@
 .public-info-panel h2{margin:16px 0 8px;color:#0e2c55;font-size:20px}
 .public-info-panel p,.public-info-note{max-width:680px;margin:0;color:#607083;font-size:12px;line-height:1.7}
 .public-info-note{margin-top:16px}
-@media(max-width:640px){.public-info-header{align-items:flex-start;flex-direction:column}.public-info-nav{width:100%;align-items:flex-start;flex-direction:column;gap:12px}.public-info-content{padding:46px 0}.public-info-panel{padding:20px}}
+.public-directory-search{margin-top:30px;padding:20px;border:1px solid #e1e7ef;border-radius:14px;background:#fff;box-shadow:0 12px 36px #0e2c5508}
+.public-directory-search form{display:grid;gap:18px}
+.public-directory-fields{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.public-directory-field{display:grid;gap:7px;color:#0e2c55;font-size:11px;font-weight:700}
+.public-directory-field-search{grid-column:span 2}
+.public-directory-field input{width:100%;min-width:0;height:42px;padding:0 12px;border:1px solid #dbe4dc;border-radius:8px;background:#fff;color:#203c32;font:inherit;font-size:12px;font-weight:400}
+.public-directory-field input:focus{outline:2px solid #0e2c5533;border-color:#0e2c55}
+.public-directory-actions{display:flex;align-items:center;justify-content:space-between;gap:16px;color:#607083;font-size:11px}
+.public-directory-actions button{padding:8px 12px;border:1px solid #dbe4dc;border-radius:7px;background:#fff;color:#0e2c55;font:inherit;font-weight:700;cursor:pointer}
+.public-directory-actions button:disabled{opacity:.5;cursor:default}
+.public-directory-results{display:grid;gap:12px;padding:0;margin:20px 0 0;list-style:none}
+.public-directory-card{padding:20px;border:1px solid #e1e7ef;border-radius:12px;background:#fff}
+.public-directory-card h2{margin:0 0 8px;color:#0e2c55;font-size:18px}
+.public-directory-card p{margin:0 0 12px;color:#607083;font-size:12px}
+.public-directory-card>span{color:#526176;font-size:11px;font-weight:700}
+@media(max-width:760px){.public-directory-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.public-directory-field-search{grid-column:span 2}}
+@media(max-width:640px){.public-info-header{align-items:flex-start;flex-direction:column}.public-info-nav{width:100%;align-items:flex-start;flex-direction:column;gap:12px}.public-info-content{padding:46px 0}.public-info-panel{padding:20px}.public-directory-search{padding:16px}}
+@media(max-width:460px){.public-directory-fields{grid-template-columns:1fr}.public-directory-field-search{grid-column:auto}.public-directory-actions{align-items:flex-start;flex-direction:column}}
