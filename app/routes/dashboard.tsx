@@ -8,9 +8,15 @@ type DemoRole = "Empresa" | "Auditor" | "Administración";
 type TariffRange = { id: string; minimumRevenue: number; maximumRevenue: number | null; applicationFee: number; annualCertificationFee: number };
 type TariffRangeDraft = { minimumRevenue: string; maximumRevenue: string; applicationFee: string; annualCertificationFee: string };
 const emptyTariffRangeDraft: TariffRangeDraft = { minimumRevenue: "", maximumRevenue: "", applicationFee: "", annualCertificationFee: "" };
+const paymentTypes: { id: PaymentKind; label: string }[] = [
+  { id: "application", label: "Arancel de aplicación" },
+  { id: "annualCertification", label: "Certificación anual" },
+];
+const paymentEvidenceId = (payment: PaymentKind) => `payment:${payment}`;
 type Area = "Todas" | "Gobernanza" | "Trabajadores" | "Comunidad" | "Medio Ambiente" | "Clientes";
 type ReviewStatus = "Aprobado" | "Observado";
 type LocalEvidence = { file: File; url: string };
+type PaymentKind = "application" | "annualCertification";
 type EvidenceMessage = { id: string; author: DemoRole; sentAt: string; text: string };
 
 const areas: Area[] = ["Todas", "Gobernanza", "Trabajadores", "Comunidad", "Medio Ambiente", "Clientes"];
@@ -130,6 +136,7 @@ export default function DashboardRoute() {
   const [tariffRanges, setTariffRanges] = useState<TariffRange[]>([]);
   const [tariffRangeDraft, setTariffRangeDraft] = useState<TariffRangeDraft>(emptyTariffRangeDraft);
   const [tariffError, setTariffError] = useState("");
+  const [paymentSubmittedByKind, setPaymentSubmittedByKind] = useState<Record<PaymentKind, boolean>>({ application: false, annualCertification: false });
   const fileUrls = useRef(new Set<string>());
   useEffect(() => () => {
     fileUrls.current.forEach((url) => URL.revokeObjectURL(url));
@@ -151,7 +158,7 @@ export default function DashboardRoute() {
   const evidenceSlotsWithFiles = Object.values(selectedFilesByEvidence).filter((files) => files.length > 0).length;
   const filteredRequirements = requirements.filter((item) => `${item.title} ${item.area} ${item.code}`.toLowerCase().includes(search.toLowerCase()));
   const requirementGroups = groupsFor(filteredRequirements);
-  const companyNavigation = activeRole === "Auditor" ? ["Revisión auditor"] as Section[] : activeRole === "Administración" ? ["Baremos"] as Section[] : companySections;
+  const companyNavigation = activeRole === "Auditor" ? ["Revisión auditor"] as Section[] : activeRole === "Administración" ? ["Baremos", "Pagos"] as Section[] : companySections;
 
   const selectSection = (section: Section) => {
     setActiveSection(section);
@@ -216,10 +223,23 @@ export default function DashboardRoute() {
   const reviewEvidence = (evidenceId: string, status: ReviewStatus) => {
     setReviewStatusByEvidence((current) => ({ ...current, [evidenceId]: status }));
   };
+  const submitPaymentProof = (payment: PaymentKind) => {
+    const evidenceId = paymentEvidenceId(payment);
+    if (!(selectedFilesByEvidence[evidenceId] ?? []).length) return;
+    setPaymentSubmittedByKind((current) => ({ ...current, [payment]: true }));
+    setReviewStatusByEvidence((current) => ({ ...current, [evidenceId]: undefined }));
+    setReviewNotesByEvidence((current) => ({ ...current, [evidenceId]: "" }));
+  };
   const reopenEvidence = (evidenceId: string) => {
     setReviewStatusByEvidence((current) => ({ ...current, [evidenceId]: undefined }));
   };
   const evidenceStatus = (evidenceId: string) => reviewStatusByEvidence[evidenceId] ?? ((selectedFilesByEvidence[evidenceId] ?? []).length ? "En revisión" : "Pendiente");
+  const paymentStatusLabel = (payment: PaymentKind) => {
+    const evidenceId = paymentEvidenceId(payment);
+    if (!(selectedFilesByEvidence[evidenceId] ?? []).length) return "Sin comprobante";
+    if (!paymentSubmittedByKind[payment]) return "Borrador local";
+    return evidenceStatus(evidenceId) === "En revisión" ? "En revisión CBDB" : evidenceStatus(evidenceId);
+  };
   const addTariffRange = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const minimumRevenue = Number(tariffRangeDraft.minimumRevenue);
@@ -277,7 +297,7 @@ export default function DashboardRoute() {
           <button className="icon-button sidebar-close" aria-label="Cerrar menú" onClick={() => setMobileOpen(false)}><IconX size={18} /></button>
         </div>
         <div className="workspace-label">ESPACIO DE DEMOSTRACIÓN</div>
-        <div className="org-switcher"><span className="org-avatar">E</span><span className="org-switcher-copy"><strong>Empresa de ejemplo</strong><small>{activeRole === "Auditor" ? "Vista de auditor" : activeRole === "Administración" ? "Configuración de baremos" : "Expediente demostrativo"}</small></span><IconChevronRight size={15} /></div>
+        <div className="org-switcher"><span className="org-avatar">E</span><span className="org-switcher-copy"><strong>Empresa de ejemplo</strong><small>{activeRole === "Auditor" ? "Vista de auditor" : activeRole === "Administración" ? "Pagos y baremos" : "Expediente demostrativo"}</small></span><IconChevronRight size={15} /></div>
         <div className="demo-role-switcher"><label htmlFor="demo-role">Simular perfil</label><select id="demo-role" value={activeRole} onChange={(event) => switchRole(event.target.value as DemoRole)}><option>Empresa</option><option>Auditor</option><option>Administración</option></select></div>
         <div className="nav-section-label">{activeRole === "Auditor" ? "REVISIÓN" : activeRole === "Administración" ? "ADMINISTRACIÓN" : "PORTAL DE EMPRESA"}</div>
         <nav className="side-nav" aria-label="Navegación de demostración">
@@ -359,7 +379,22 @@ export default function DashboardRoute() {
             <section className="panel tariff-publish-location"><div><div className="eyebrow">DESTINO DEL BAREMO PUBLICADO</div><h2>Portal de Empresa <span>→</span> Pagos</h2><p>Los importes oficiales se mostrarán allí según el tramo de ingresos anuales de la organización.</p></div><button type="button" className="outline-button small" onClick={() => { switchRole("Empresa"); selectSection("Pagos"); }}>Ver ubicación en Pagos</button></section>
           </>}
 
-          {activeSection === "Pagos" && activeRole === "Empresa" && <><section className="panel published-tariff-panel"><div className="panel-heading"><div><div className="eyebrow">BAREMO VIGENTE</div><h2>Importes de referencia</h2><p>Los importes oficiales aparecerán aquí cuando CBDB publique una versión.</p></div><span className="status-tag">Pendiente de publicación</span></div><div className="published-tariff-values"><div><span>Arancel de aplicación</span><strong>—</strong><small>Según ingresos anuales</small></div><div><span>Certificación anual</span><strong>—</strong><small>Según ingresos anuales</small></div></div></section><div className="payment-flow-card"><div className="payment-flow-head"><div className="metric-icon metric-amber"><IconCreditCard size={20} /></div><div><h2>Comprobantes y revisión manual</h2><p>El personal autorizado de CBDB verificaría cada comprobante antes de cambiar el estado.</p></div></div><div className="human-review-note"><IconLock size={17} /><p><strong>La recepción del comprobante no confirma el pago.</strong><br />La carga real requiere almacenamiento privado y correo institucional; no se reciben comprobantes en esta demo.</p></div><div className="payment-steps"><div><span>01</span><strong>Arancel de aplicación</strong><small>Importe definido por el baremo vigente.</small></div><div><span>02</span><strong>Comprobante privado</strong><small>Pendiente de conexión segura.</small></div><div><span>03</span><strong>Revisión CBDB</strong><small>Decisión humana con historial.</small></div></div></div><div className="dossier-summary payment-status-row"><div><span className="eyebrow">APLICACIÓN</span><strong>No habilitado</strong></div><div><span className="eyebrow">CERTIFICACIÓN ANUAL</span><strong>No habilitado</strong></div><div><span className="eyebrow">VERIFICACIÓN</span><strong>Pendiente de configuración</strong></div></div></>}
+          {activeSection === "Pagos" && activeRole === "Administración" && <><section className="status-banner"><div className="status-icon"><IconCreditCard size={21} /></div><div className="status-copy"><div className="status-heading">Revisión manual de comprobantes <span className="status-tag">Demo local</span></div><p>Revisa los comprobantes enviados por la empresa. Aprobarlos no registra ni confirma un pago real.</p></div></section><div className="payment-review-list">{paymentTypes.map((payment) => {
+            const evidenceId = paymentEvidenceId(payment.id);
+            const files = selectedFilesByEvidence[evidenceId] ?? [];
+            const submitted = paymentSubmittedByKind[payment.id];
+            const status = evidenceStatus(evidenceId);
+            return <article className="panel payment-review-card" key={payment.id}><div className="panel-heading"><div><div className="eyebrow">COMPROBANTE</div><h2>{payment.label}</h2></div><span className={`review-status ${status === "Aprobado" ? "review-approved" : status === "Observado" ? "review-observed" : submitted ? "review-inbox" : ""}`}>{submitted ? status === "En revisión" ? "Pendiente de revisión" : status : "Sin envío"}</span></div>{submitted && files.length ? <><ul className="auditor-file-list payment-review-files">{files.map((evidence, index) => <li key={`${evidence.file.name}-${index}`}><IconFileText size={17} /><div><strong>{evidence.file.name}</strong><small>{(evidence.file.size / (1024 * 1024)).toFixed(2)} MB</small></div><a href={evidence.url} target="_blank" rel="noreferrer">Abrir</a></li>)}</ul><label className="review-note-label" htmlFor={`payment-review-note-${payment.id}`}>Comentario de CBDB</label><textarea id={`payment-review-note-${payment.id}`} className="review-note-input" value={reviewNotesByEvidence[evidenceId] ?? ""} onChange={(event) => setReviewNotesByEvidence((current) => ({ ...current, [evidenceId]: event.target.value }))} placeholder="Agrega una observación para la empresa…"/><div className="review-actions"><button type="button" className="primary-button small" onClick={() => { reviewEvidence(evidenceId, "Aprobado"); setReviewNotesByEvidence((current) => ({ ...current, [evidenceId]: current[evidenceId] ?? "" })); }}>Aprobar comprobante</button><button type="button" className="outline-button small" disabled={!reviewNotesByEvidence[evidenceId]?.trim()} onClick={() => reviewEvidence(evidenceId, "Observado")}>Solicitar corrección</button></div></> : <p className="auditor-empty">{submitted ? "El envío no tiene un archivo disponible en esta sesión." : "Aún no hay un comprobante enviado para este concepto."}</p>}</article>;
+          })}</div></>}
+
+          {activeSection === "Pagos" && activeRole === "Empresa" && <><section className="panel published-tariff-panel"><div className="panel-heading"><div><div className="eyebrow">BAREMO VIGENTE</div><h2>Importes de referencia</h2><p>Los importes oficiales aparecerán aquí cuando CBDB publique una versión.</p></div><span className="status-tag">Pendiente de publicación</span></div><div className="published-tariff-values"><div><span>Arancel de aplicación</span><strong>—</strong><small>Según ingresos anuales</small></div><div><span>Certificación anual</span><strong>—</strong><small>Según ingresos anuales</small></div></div></section><div className="payment-flow-card"><div className="payment-flow-head"><div className="metric-icon metric-amber"><IconCreditCard size={20} /></div><div><h2>Comprobantes y revisión manual</h2><p>El personal autorizado de CBDB verificaría cada comprobante antes de cambiar el estado.</p></div></div><div className="human-review-note"><IconLock size={17} /><p><strong>La recepción del comprobante no confirma el pago.</strong><br />Esta demo usa archivos locales y no registra ni confirma pagos reales.</p></div><div className="payment-steps"><div><span>01</span><strong>Arancel de aplicación</strong><small>Importe definido por el baremo vigente.</small></div><div><span>02</span><strong>Comprobante privado</strong><small>Pendiente de conexión segura.</small></div><div><span>03</span><strong>Revisión CBDB</strong><small>Decisión humana con historial.</small></div></div></div><section className="panel payment-proof-panel"><div className="panel-heading"><div><div className="eyebrow">ENVÍO A REVISIÓN</div><h2>Comprobantes de pago</h2><p>Elige el concepto, adjunta el archivo y envíalo para revisión manual.</p></div><span className="status-tag">Archivos locales</span></div><div className="payment-proof-list">{paymentTypes.map((payment) => {
+            const evidenceId = paymentEvidenceId(payment.id);
+            const files = selectedFilesByEvidence[evidenceId] ?? [];
+            const submitted = paymentSubmittedByKind[payment.id];
+            const status = evidenceStatus(evidenceId);
+            const canEdit = !submitted || status === "Observado";
+            return <article className="payment-proof-card" key={payment.id}><div className="payment-proof-heading"><div><span className="evidence-type">{payment.label}</span><strong>{paymentStatusLabel(payment.id)}</strong></div><span className={`review-status ${status === "Aprobado" ? "review-approved" : status === "Observado" ? "review-observed" : submitted ? "review-inbox" : ""}`}>{paymentStatusLabel(payment.id)}</span></div>{status === "Observado" && reviewNotesByEvidence[evidenceId] && <p className="payment-review-comment"><strong>Observación de CBDB:</strong> {reviewNotesByEvidence[evidenceId]}</p>}{files.length > 0 && <ul className="payment-proof-files">{files.map((evidence, index) => <li key={`${evidence.file.name}-${index}`}><span><IconFileText size={16}/>{evidence.file.name}</span>{(!submitted || status === "Observado") && <button type="button" className="file-remove-button" onClick={() => { removeFile(evidenceId, index); setPaymentSubmittedByKind((current) => ({ ...current, [payment.id]: false })); }}>Quitar</button>}</li>)}</ul>}{canEdit && <div className="payment-proof-actions"><label className="file-select-button" htmlFor={`payment-proof-${payment.id}`}>{files.length ? "Añadir archivo" : "Seleccionar comprobante"}</label><input className="file-picker-input" id={`payment-proof-${payment.id}`} type="file" accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png" multiple onChange={(event) => { addFiles(evidenceId, event.currentTarget.files); if (event.currentTarget.files?.length) setPaymentSubmittedByKind((current) => ({ ...current, [payment.id]: false })); event.currentTarget.value = ""; }} />{files.length > 0 && !submitted && <button type="button" className="primary-button small" onClick={() => submitPaymentProof(payment.id)}>Enviar a revisión</button>}</div>}{fileErrors[evidenceId] && <p className="file-error" role="alert">{fileErrors[evidenceId]}</p>}</article>;
+          })}</div><p className="payment-demo-note">Demo local: los archivos no se guardan en el servidor; usa documentos de prueba.</p></section><div className="dossier-summary payment-status-row"><div><span className="eyebrow">APLICACIÓN</span><strong>{paymentStatusLabel("application")}</strong></div><div><span className="eyebrow">CERTIFICACIÓN ANUAL</span><strong>{paymentStatusLabel("annualCertification")}</strong></div><div><span className="eyebrow">VERIFICACIÓN</span><strong>Manual por CBDB</strong></div></div></>}
 
           {activeSection === "Certificación" && activeRole === "Empresa" && <><div className="empty-panel certification-empty"><div className="cert-seal"><IconShieldCheck size={27} /></div><span className="eyebrow">RECONOCIMIENTO AÚN NO OTORGADO</span><h2>El proceso todavía no ha finalizado</h2><p>La certificación requiere evaluación satisfactoria, evidencias aceptadas, clasificación económica, pagos verificados y aprobación formal de CBDB. La evaluación de Bítaca por sí sola no otorga el reconocimiento.</p><button className="outline-button" onClick={() => selectSection("Expediente")}>Revisar expediente <IconArrowRight size={15} /></button></div><div className="renewal-info"><IconClock size={18} /><span>La vigencia prevista es de tres años desde el otorgamiento formal. El pago anual no renueva por sí solo esa vigencia.</span></div><div className="payment-steps"><div><span>01</span><strong>Evaluación</strong><small>Pendiente de completar</small></div><div><span>02</span><strong>Aprobación CBDB</strong><small>No otorgada</small></div><div><span>03</span><strong>Vigencia</strong><small>Comienza tras la aprobación formal</small></div></div></>}
 
