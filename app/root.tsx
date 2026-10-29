@@ -29,7 +29,8 @@ export const links: LinksFunction = () => [
 ];
 
 export function loader({ request }: { request: Request }) {
-  return { isDemoRoute: new URL(request.url).pathname === "/dashboard" };
+  const pathname = new URL(request.url).pathname;
+  return { isPublicRoute: ["/dashboard", "/baremos", "/empresas-certificadas"].includes(pathname) };
 }
 
 const THEME_INIT_SCRIPT = getThemeInitScript();
@@ -81,11 +82,11 @@ function DbSyncSetup() {
 
 export default function Root() {
   const [queryClient] = useState(() => createAgentNativeQueryClient());
-  const { isDemoRoute } = useLoaderData<typeof loader>();
+  const { isPublicRoute } = useLoaderData<typeof loader>();
   return (
     <AppToolkitProvider>
-      <AppProviders queryClient={queryClient} isPublicPath={isDemoRoute}>
-        {!isDemoRoute && <DbSyncSetup />}
+      <AppProviders queryClient={queryClient} isPublicPath={isPublicRoute}>
+        {!isPublicRoute && <DbSyncSetup />}
         <AppLayout>
           <Outlet />
         </AppLayout>

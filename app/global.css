@@ -418,3 +418,21 @@
 .published-tariff-values small{color:#718096;font-size:9px}
 @media(max-width:760px){.tariff-publish-location{align-items:flex-start;flex-direction:column}.published-tariff-panel .panel-heading{align-items:flex-start;flex-direction:column}.published-tariff-values{grid-template-columns:1fr}}
 @media(max-width:760px){.auditor-card-heading{flex-direction:column}.auditor-file-list li{align-items:flex-start;flex-wrap:wrap}.review-actions{align-items:stretch}.area-group-heading{align-items:flex-start}.evidence-slot-heading{align-items:flex-start}.tariff-settings-grid,.tariff-field-grid{grid-template-columns:1fr}}
+.public-info-shell{min-height:100vh;background:#f6f8f5;color:#203c32}
+.public-info-header{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px clamp(20px,7vw,96px);background:#fff;border-bottom:1px solid #e1e7ef}
+.public-info-brand{display:flex;align-items:center;gap:10px;color:#0e2c55;font-size:13px;font-weight:750;text-decoration:none}
+.public-info-brand>span{display:grid;width:34px;height:34px;place-items:center;border-radius:10px;background:#0e2c55;color:#f8b333;font-size:17px}
+.public-info-nav{display:flex;align-items:center;gap:22px}
+.public-info-nav a{color:#526176;font-size:11px;font-weight:650;text-decoration:none}
+.public-info-nav a[aria-current="page"],.public-info-nav a:hover{color:#0e2c55}
+.public-info-nav .public-info-cta{padding:10px 14px;border-radius:7px;background:#f8b333;color:#0e2c55}
+.public-info-content{width:min(920px,calc(100% - 40px));margin:0 auto;padding:76px 0}
+.public-info-eyebrow{color:#0e2c55;font-size:10px;font-weight:750;letter-spacing:.12em}
+.public-info-content h1{margin:12px 0;color:#0e2c55;font-size:clamp(30px,5vw,46px);letter-spacing:-.04em}
+.public-info-lead{max-width:620px;margin:0;color:#607083;font-size:15px;line-height:1.7}
+.public-info-panel{margin-top:38px;padding:28px;border:1px solid #e1e7ef;border-radius:14px;background:#fff;box-shadow:0 12px 36px #0e2c5508}
+.public-info-status{display:inline-flex;padding:6px 10px;border-radius:20px;background:#fff5df;color:#7b5916;font-size:10px;font-weight:700}
+.public-info-panel h2{margin:16px 0 8px;color:#0e2c55;font-size:20px}
+.public-info-panel p,.public-info-note{max-width:680px;margin:0;color:#607083;font-size:12px;line-height:1.7}
+.public-info-note{margin-top:16px}
+@media(max-width:640px){.public-info-header{align-items:flex-start;flex-direction:column}.public-info-nav{width:100%;align-items:flex-start;flex-direction:column;gap:12px}.public-info-content{padding:46px 0}.public-info-panel{padding:20px}}
