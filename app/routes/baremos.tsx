@@ -1,6 +1,6 @@
 export function meta() {
   return [
-    { title: "Costo de Aplicación y Certificación · Empresa Con B de Bienestar" },
+    { title: "Costos de Aplicación y Certificación · Empresa Con B de Bienestar" },
     { name: "description", content: "Consulta los costos oficiales de aplicación y certificación publicados por Empresa Con B de Bienestar." },
   ];
 }
@@ -11,14 +11,14 @@ export default function PublishedTariffsRoute() {
       <header className="public-info-header">
         <a className="public-info-brand" href="/sign-in"><span>B</span>Con B de Bienestar</a>
         <nav className="public-info-nav" aria-label="Información pública">
-          <a href="/baremos" aria-current="page">Costo de Aplicación y Certificación</a>
+          <a href="/baremos" aria-current="page">Costos de Aplicación y Certificación</a>
           <a href="/empresas-certificadas">Empresas certificadas</a>
           <a className="public-info-cta" href="/sign-in">Ingresar al portal</a>
         </nav>
       </header>
       <main className="public-info-content">
         <span className="public-info-eyebrow">INFORMACIÓN PÚBLICA</span>
-        <h1>Costo de Aplicación y Certificación</h1>
+        <h1>Costos de Aplicación y Certificación</h1>
         <p className="public-info-lead">Consulta los importes oficiales vigentes para la aplicación y certificación.</p>
         <section className="public-info-panel" aria-live="polite">
           <span className="public-info-status">Aún no hay una versión oficial publicada</span>

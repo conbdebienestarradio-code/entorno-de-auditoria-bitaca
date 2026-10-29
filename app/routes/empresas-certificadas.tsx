@@ -11,7 +11,7 @@ export default function CertifiedCompaniesRoute() {
       <header className="public-info-header">
         <a className="public-info-brand" href="/sign-in"><span>B</span>Con B de Bienestar</a>
         <nav className="public-info-nav" aria-label="Información pública">
-          <a href="/baremos">Costo de Aplicación y Certificación</a>
+          <a href="/baremos">Costos de Aplicación y Certificación</a>
           <a href="/empresas-certificadas" aria-current="page">Empresas certificadas</a>
           <a className="public-info-cta" href="/sign-in">Ingresar al portal</a>
         </nav>
