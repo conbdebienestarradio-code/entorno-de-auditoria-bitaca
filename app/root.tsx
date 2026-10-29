@@ -5,8 +5,8 @@ import { createAgentNativeQueryClient } from "@agent-native/core/client/hooks";
 import { getThemeInitScript } from "@agent-native/core/client/ui";
 import { AppProviders } from "@agent-native/toolkit/app/providers";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
+import { useState } from "react";
+import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData } from "react-router";
 import type { LinksFunction } from "react-router";
 
 import { Layout as AppLayout } from "@/components/layout/Layout";
@@ -27,6 +27,10 @@ configureTracking({
 export const links: LinksFunction = () => [
   { rel: "stylesheet", href: stylesheet },
 ];
+
+export function loader({ request }: { request: Request }) {
+  return { isDemoRoute: new URL(request.url).pathname === "/dashboard" };
+}
 
 const THEME_INIT_SCRIPT = getThemeInitScript();
 
@@ -77,14 +81,11 @@ function DbSyncSetup() {
 
 export default function Root() {
   const [queryClient] = useState(() => createAgentNativeQueryClient());
-  const [isDemoRoute, setIsDemoRoute] = useState(false);
-  useEffect(() => {
-    setIsDemoRoute(window.location.pathname === "/dashboard");
-  }, []);
+  const { isDemoRoute } = useLoaderData<typeof loader>();
   return (
     <AppToolkitProvider>
       <AppProviders queryClient={queryClient} isPublicPath={isDemoRoute}>
-        <DbSyncSetup />
+        {!isDemoRoute && <DbSyncSetup />}
         <AppLayout>
           <Outlet />
         </AppLayout>
