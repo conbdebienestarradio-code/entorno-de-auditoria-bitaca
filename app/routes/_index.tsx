@@ -1,113 +1,48 @@
-import { useActionMutation, useActionQuery } from "@agent-native/core/client/hooks";
-import { signOut } from "@agent-native/core/client";
-import { IconArrowRight, IconBell, IconBook2, IconBuilding, IconChevronDown, IconChevronRight, IconClock, IconCreditCard, IconFileCheck, IconFileText, IconHelpCircle, IconLayoutDashboard, IconLock, IconMenu2, IconSearch, IconShieldCheck, IconUpload, IconX } from "@tabler/icons-react";
-import { useMemo, useState } from "react";
-import { APP_TITLE } from "@/lib/app-config";
-
-type Area = "Todas" | "Gobernanza" | "Trabajadores" | "Comunidad" | "Medio Ambiente" | "Clientes";
-const areas: Area[] = ["Todas", "Gobernanza", "Trabajadores", "Comunidad", "Medio Ambiente", "Clientes"];
-const areaColors: Record<string, string> = {
-  Gobernanza: "area-green",
-  Trabajadores: "area-blue",
-  Comunidad: "area-violet",
-  "Medio Ambiente": "area-amber",
-  Clientes: "area-rose",
-};
-
 export function meta() {
   return [
-    { title: APP_TITLE },
-    { name: "description", content: "Portal privado de certificación de Empresa Con B de Bienestar" },
+    { title: "Con B de Bienestar · Portal de certificación" },
+    { name: "description", content: "Consulta los costos, el directorio de empresas certificadas y el manual de marca de Con B de Bienestar." },
   ];
 }
 
-export default function HomeRoute() {
-  const { data, isLoading, error } = useActionQuery("get-certification-dashboard", {});
-  const createOrganization = useActionMutation("create-organization");
-  const [activeNav, setActiveNav] = useState("Inicio");
-  const [activeArea, setActiveArea] = useState<Area>("Todas");
-  const [search, setSearch] = useState("");
-  const [orgName, setOrgName] = useState("");
-  const [sector, setSector] = useState("");
-  const [formError, setFormError] = useState("");
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const requirements = data?.requirements ?? [];
-  const filteredRequirements = useMemo(() => requirements.filter((item) => {
-    const matchesArea = activeArea === "Todas" || item.area === activeArea;
-    const matchesSearch = `${item.title} ${item.area} ${item.code}`.toLowerCase().includes(search.toLowerCase());
-    return matchesArea && matchesSearch;
-  }), [requirements, activeArea, search]);
-  const areasCount = new Set(requirements.map((item) => item.area)).size;
-  const organization = data?.organization;
-  const dossier = data?.dossier;
-
-  const submitOrganization = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setFormError("");
-    try {
-      await createOrganization.mutateAsync({ name: orgName, sector: sector || undefined });
-    } catch {
-      setFormError("No se pudo guardar la organización. Intenta nuevamente o contacta al equipo de CBDB.");
-    }
-  };
-
+export default function PublicLandingRoute() {
   return (
-    <div className="portal-shell">
-      <aside className={`portal-sidebar ${mobileOpen ? "is-open" : ""}`}>
-        <div className="brand-lockup">
-          <div><div className="brand-name">Con B de Bienestar</div><div className="brand-caption">Portal de certificación</div></div>
-          <button className="icon-button sidebar-close" aria-label="Cerrar menú" onClick={() => setMobileOpen(false)}><IconX size={18} /></button>
-        </div>
-        <div className="workspace-label">ESPACIO DE ORGANIZACIÓN</div>
-        <div className="org-switcher"><span className="org-avatar">{organization?.name?.slice(0, 1).toUpperCase() ?? "O"}</span><span className="org-switcher-copy"><strong>{organization?.name ?? "Mi organización"}</strong><small>{organization ? "Expediente privado" : "Configura tu perfil"}</small></span><IconChevronDown size={15} /></div>
-        <div className="nav-section-label">PRINCIPAL</div>
-        <nav className="side-nav" aria-label="Navegación principal">
-          {[{ label: "Inicio", icon: IconLayoutDashboard }, { label: "Expediente", icon: IconFileText }, { label: "Pagos", icon: IconCreditCard }, { label: "Certificación", icon: IconShieldCheck }, { label: "Perfil institucional", icon: IconBuilding }].map(({ label, icon: Icon }) => (
-            <button key={label} className={`nav-item ${activeNav === label ? "active" : ""}`} onClick={() => { setActiveNav(label); setMobileOpen(false); }}><Icon size={19} stroke={1.7} /><span>{label}</span>{label === "Expediente" && <span className="nav-badge">{requirements.length}</span>}</button>
-          ))}
+    <div className="public-info-shell public-landing-shell">
+      <header className="public-info-header">
+        <a className="public-info-brand" href="/"><span>B</span>Con B de Bienestar</a>
+        <nav className="public-info-nav" aria-label="Navegación pública">
+          <a href="/baremos">Costos de Aplicación y Certificación</a>
+          <a href="/empresas-certificadas">Empresas certificadas</a>
+          <a href="/manual-de-marca">Manual de Marca</a>
+          <a className="public-info-cta" href="/sign-in">Ingresar al Portal</a>
         </nav>
-        <div className="sidebar-bottom">
-          <div className="help-card"><div className="help-icon"><IconHelpCircle size={18} /></div><strong>¿Necesitas ayuda?</strong><p>El equipo CBDB puede orientarte durante tu proceso.</p><span className="help-contact">Consulta los canales de atención publicados por CBDB.</span></div>
-          <button className="profile-row" onClick={() => signOut()}><span className="profile-avatar">{organization?.ownerEmail?.slice(0, 1).toUpperCase() ?? "U"}</span><span><strong>Mi cuenta</strong><small>{organization?.ownerEmail ?? "Sesión iniciada"}</small></span><IconChevronRight className="profile-chevron" size={16} /></button>
-        </div>
-      </aside>
-
-      <main className="portal-main">
-        <header className="topbar"><button className="icon-button mobile-menu" aria-label="Abrir menú" onClick={() => setMobileOpen(true)}><IconMenu2 size={20} /></button><div className="breadcrumbs"><span>Portal privado</span><IconChevronRight size={15} /><strong>{activeNav}</strong></div><div className="topbar-actions"><span className="secure-label"><IconLock size={15} /> Espacio seguro</span><div className="notification-wrap"><button className="notification-button" aria-label="Notificaciones" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><IconBell size={19} /></button>{notificationsOpen && <div className="notification-popover"><strong>Notificaciones</strong><p>Aún no tienes avisos en tu portal.</p></div>}</div><button className="topbar-account" onClick={() => signOut()}>Cerrar sesión</button></div></header>
-
-        <div className="page-content">
-          {activeNav === "Inicio" && <>
-            <div className="welcome-row"><div><div className="eyebrow">TU PROCESO, PASO A PASO</div><h1>Bienvenida a tu espacio<span className="title-period">.</span></h1><p className="page-intro">Aquí podrás gestionar el proceso de reconocimiento Empresa Con B de Bienestar.</p></div><div className="updated-pill"><span className="live-dot" /> Portal privado</div></div>
-            {!organization ? <section className="onboarding-card"><div className="onboarding-icon"><IconBuilding size={23} /></div><div className="onboarding-copy"><span className="eyebrow">PRIMER PASO</span><h2>Registra tu organización</h2><p>Comienza creando tu espacio privado. Luego podrás avanzar con la aplicación y preparar tus evidencias.</p></div><form className="organization-form" onSubmit={submitOrganization}><label htmlFor="org-name">Nombre de la organización</label><input id="org-name" required minLength={2} maxLength={160} value={orgName} onChange={(event) => setOrgName(event.target.value)} placeholder="Ej. Empresa de Bienestar, C.A." /><label htmlFor="org-sector">Sector <span>(opcional)</span></label><input id="org-sector" maxLength={100} value={sector} onChange={(event) => setSector(event.target.value)} placeholder="Ej. Alimentos, servicios, educación" />{formError && <p className="form-error" role="alert">{formError}</p>}<button className="primary-button" type="submit" disabled={createOrganization.isPending}>{createOrganization.isPending ? "Guardando…" : "Crear espacio de organización"}<IconArrowRight size={17} /></button><small className="form-note"><IconLock size={13} /> Tu información solo será visible para usuarios autorizados.</small></form></section> : <>
-              <section className="status-banner"><div className="status-icon"><IconClock size={21} /></div><div className="status-copy"><div className="status-heading">{dossier?.status === "borrador" ? "Tu expediente está en preparación" : "Estado de tu expediente"}<span className="status-tag">{dossier?.status === "borrador" ? "Borrador" : dossier?.status}</span></div><p>El reconocimiento aún no ha sido otorgado. Completa los pasos de aplicación y revisión para avanzar.</p></div><button className="text-action" onClick={() => setActiveNav("Expediente")}>Ver expediente <IconArrowRight size={16} /></button></section>
-              <div className="metrics-grid"><article className="metric-card"><span className="metric-icon metric-green"><IconFileText size={19} /></span><span className="metric-label">REQUISITOS EN CATÁLOGO</span><strong>{requirements.length}</strong><small>En {areasCount} áreas de impacto</small></article><article className="metric-card"><span className="metric-icon metric-amber"><IconUpload size={19} /></span><span className="metric-label">EVIDENCIAS ENVIADAS</span><strong>—</strong><small>Comienza desde tu expediente</small></article><article className="metric-card"><span className="metric-icon metric-blue"><IconCreditCard size={19} /></span><span className="metric-label">PAGO DE APLICACIÓN</span><strong className="metric-state">No habilitado</strong><small>Se habilita según el proceso CBDB</small></article><article className="metric-card"><span className="metric-icon metric-violet"><IconShieldCheck size={19} /></span><span className="metric-label">RECONOCIMIENTO</span><strong className="metric-state">No otorgado</strong><small>Requiere evaluación y aprobación</small></article></div>
-              <section className="content-grid"><div className="panel requirements-panel"><div className="panel-heading"><div><div className="eyebrow">PREPARA TU EXPEDIENTE</div><h2>Requisitos de evidencia</h2><p>Consulta la documentación solicitada por cada área de impacto.</p></div><button className="outline-button" onClick={() => setActiveNav("Expediente")}>Ver expediente <IconArrowRight size={15} /></button></div><div className="area-shortcuts">{areas.slice(1).map((area) => <button key={area} className={`area-chip ${activeArea === area ? "selected" : ""}`} onClick={() => { setActiveArea(activeArea === area ? "Todas" : area); setActiveNav("Expediente"); }}><span className={`area-dot ${areaColors[area]}`} />{area}<span className="area-count">{requirements.filter((r) => r.area === area).length}</span></button>)}</div><div className="checklist-preview">{requirements.slice(0, 4).map((item) => <div className="preview-row" key={item.id}><div className="file-icon"><IconFileText size={17} /></div><div className="preview-copy"><strong>{item.title}</strong><small>{item.area} · {item.code} · {item.requirementType}</small></div><span className="pending-state">Pendiente</span></div>)}</div><button className="panel-footer-link" onClick={() => setActiveNav("Expediente")}>Explorar catálogo completo <IconArrowRight size={15} /></button></div>
-                <div className="right-column"><div className="panel next-panel"><div className="eyebrow">SIGUIENTE PASO</div><div className="next-icon"><IconBook2 size={20} /></div><h2>Conoce tus requisitos</h2><p>Revisa el catálogo y reúne tus documentos antes de iniciar la aplicación.</p><button className="primary-button small" onClick={() => setActiveNav("Expediente")}>Ir al expediente <IconArrowRight size={16} /></button><div className="next-divider" /><div className="next-meta"><span><IconClock size={15} /> A tu propio ritmo</span><span><IconFileCheck size={15} /> 5 áreas de impacto</span></div></div><div className="privacy-note"><IconLock size={17} /><p><strong>Documentos confidenciales</strong><br />Tus evidencias no se publican en el directorio.</p></div></div></section>
-            </>}
-            <div className="footer-note">Con B de Bienestar <span>·</span> El proceso de certificación se gestiona de manera independiente de Bítaca.</div>
-          </>}
-
-          {activeNav === "Expediente" && <>
-            <div className="welcome-row"><div><div className="eyebrow">DOCUMENTACIÓN Y REVISIÓN</div><h1>Mi expediente<span className="title-period">.</span></h1><p className="page-intro">Organiza las evidencias por área y consulta sus requisitos.</p></div><span className="status-tag">{organization ? "Borrador" : "Sin organización"}</span></div>
-            {!organization ? <div className="empty-panel"><div className="empty-icon"><IconBuilding size={23} /></div><h2>Aún no hay una organización registrada</h2><p>Registra tu organización en Inicio para crear el expediente privado.</p><button className="primary-button small" onClick={() => setActiveNav("Inicio")}>Ir a Inicio <IconArrowRight size={16} /></button></div> : <>
-              <div className="dossier-summary"><div><span className="eyebrow">ORGANIZACIÓN</span><strong>{organization.name}</strong></div><div><span className="eyebrow">ESTADO DEL EXPEDIENTE</span><strong className="neutral-status"><IconClock size={16} /> Borrador</strong></div><div><span className="eyebrow">EVIDENCIAS</span><strong>0 enviadas <span className="muted">de {requirements.length} requisitos</span></strong></div></div>
-              <div className="catalog-toolbar"><div className="search-box"><IconSearch size={17} /><input aria-label="Buscar requisito" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar requisito…" /></div><div className="select-wrap"><select aria-label="Filtrar por área" value={activeArea} onChange={(event) => setActiveArea(event.target.value as Area)}>{areas.map((area) => <option key={area}>{area}</option>)}</select><IconChevronDown size={15} /></div></div>
-              <div className="catalog-list">{filteredRequirements.map((item) => <details key={item.id} className="requirement-card"><summary><div className={`area-badge ${areaColors[item.area] ?? ""}`}>{item.area}</div><div className="requirement-main"><strong>{item.title}</strong><span>{item.code} <i>·</i> {item.requirementType}</span></div><span className="requirement-pending"><span />Pendiente de carga</span><IconChevronDown className="requirement-chevron" size={17} /></summary><div className="requirement-details"><p>{item.instructions}</p><div className="detail-grid"><div><span>APLICABILIDAD</span><p>{item.applicability}</p></div><div><span>DOCUMENTO SOLICITADO</span><p>{item.title}</p></div></div><div className="upload-placeholder"><IconLock size={16} /><div><strong>Carga privada de documentos pendiente de configuración</strong><p>Para proteger la confidencialidad, no se almacenarán archivos en una URL pública. El equipo CBDB debe habilitar un proveedor de almacenamiento privado para activar la carga.</p></div></div></div></details>)}{filteredRequirements.length === 0 && <div className="no-results">No hay requisitos que coincidan con tu búsqueda.</div>}</div>
-            </>}
-          </>}
-
-          {activeNav === "Pagos" && <><div className="welcome-row"><div><div className="eyebrow">APLICACIÓN Y CERTIFICACIÓN</div><h1>Pagos<span className="title-period">.</span></h1><p className="page-intro">Consulta el estado y los importes que correspondan a tu expediente.</p></div></div><div className="payment-flow-card"><div className="payment-flow-head"><div className="metric-icon metric-amber"><IconCreditCard size={20} /></div><div><h2>Comprobante de pago</h2><p>La verificación del pago la realiza manualmente el personal autorizado de CBDB.</p></div></div><div className="human-review-note"><IconLock size={17} /><p><strong>La carga del comprobante no confirma el pago.</strong><br />Al enviarlo, recibirás una confirmación de recepción. El estado solo cambiará cuando el equipo de CBDB complete la verificación.</p></div><div className="payment-steps"><div><span>01</span><strong>Completa los datos del pago</strong><small>Concepto e importe asignado al expediente</small></div><div><span>02</span><strong>Adjunta el comprobante</strong><small>El archivo se conserva de forma privada</small></div><div><span>03</span><strong>CBDB verifica y te notifica</strong><small>Revisión humana con historial de estado</small></div></div><div className="storage-blocker"><IconUpload size={19} /><div><strong>Recepción de comprobantes aún no disponible</strong><p>Falta configurar almacenamiento privado y el correo institucional destinatario. El sistema no acepta comprobantes sin garantizar su almacenamiento seguro ni afirmar que el correo fue enviado.</p></div></div><button className="primary-button" disabled title="Requiere configurar almacenamiento privado y correo institucional">Adjuntar comprobante <IconUpload size={16} /></button></div><div className="payment-status-row"><div><span className="eyebrow">PAGO DE APLICACIÓN</span><strong>No habilitado</strong></div><div><span className="eyebrow">VERIFICACIÓN</span><strong>Pendiente de configuración</strong></div><div><span className="eyebrow">PAGO DE CERTIFICACIÓN ANUAL</span><strong>Solo aplica tras el otorgamiento</strong></div></div></>}
-
-          {activeNav === "Certificación" && <><div className="welcome-row"><div><div className="eyebrow">VIGENCIA Y RENOVACIÓN</div><h1>Certificación<span className="title-period">.</span></h1><p className="page-intro">Consulta las condiciones del reconocimiento y sus próximos pasos.</p></div></div><div className="empty-panel certification-empty"><div className="cert-seal"><IconShieldCheck size={27} /></div><span className="eyebrow">RECONOCIMIENTO AÚN NO OTORGADO</span><h2>El proceso todavía no ha finalizado</h2><p>El reconocimiento requiere una evaluación satisfactoria, evidencias aceptadas, clasificación económica, pagos verificados y aprobación formal de CBDB. La evaluación de Bítaca por sí sola no otorga la certificación.</p><button className="outline-button" onClick={() => setActiveNav("Expediente")}>Consultar mi expediente <IconArrowRight size={15} /></button></div><div className="renewal-info"><IconClock size={18} /><span>La vigencia será de tres años desde el otorgamiento formal. El pago anual de mantenimiento no extiende por sí mismo el período de vigencia.</span></div></>}
-
-          {activeNav === "Perfil institucional" && <><div className="welcome-row"><div><div className="eyebrow">DIRECTORIO PÚBLICO</div><h1>Perfil institucional<span className="title-period">.</span></h1><p className="page-intro">Gestiona la información que podrá mostrarse públicamente después de la habilitación.</p></div></div><div className="empty-panel profile-empty"><div className="empty-icon"><IconBuilding size={23} /></div><h2>Tu perfil aún no está habilitado</h2><p>El perfil institucional se habilita cuando CBDB lo autoriza. La aprobación y publicación corresponden exclusivamente al administrador de contenido.</p><span className="locked-tag"><IconLock size={13} /> Bloqueado hasta cumplir condiciones</span></div></>}
-
-          {error && <p className="load-error" role="alert">No se pudo cargar la información del portal. Actualiza la página para intentarlo nuevamente.</p>}
-          {isLoading && <div className="loading-screen"><span className="loading-spinner" /> Cargando información segura del expediente…</div>}
-        </div>
+      </header>
+      <main className="public-landing-content">
+        <section className="public-landing-hero">
+          <span className="public-info-eyebrow">RECONOCIMIENTO EMPRESARIAL</span>
+          <h1>El bienestar también transforma la manera de hacer empresa.</h1>
+          <p>Encuentra la información pública del reconocimiento Empresa Con B de Bienestar o ingresa a tu espacio privado para continuar con tu proceso.</p>
+          <a className="public-landing-primary" href="/sign-in">Ingresar al Portal</a>
+        </section>
+        <section className="public-landing-links" aria-label="Información pública">
+          <a className="public-landing-card" href="/baremos">
+            <span className="public-landing-card-kicker">APLICACIÓN Y CERTIFICACIÓN</span>
+            <strong>Costos de Aplicación y Certificación</strong>
+            <span className="public-landing-card-action">Consultar costos <span aria-hidden="true">→</span></span>
+          </a>
+          <a className="public-landing-card" href="/empresas-certificadas">
+            <span className="public-landing-card-kicker">DIRECTORIO PÚBLICO</span>
+            <strong>Empresas Certificadas</strong>
+            <span className="public-landing-card-action">Explorar directorio <span aria-hidden="true">→</span></span>
+          </a>
+          <a className="public-landing-card" href="/manual-de-marca">
+            <span className="public-landing-card-kicker">IDENTIDAD Y RECONOCIMIENTO</span>
+            <strong>Manual de Marca</strong>
+            <span className="public-landing-card-action">Consultar uso del sello <span aria-hidden="true">→</span></span>
+          </a>
+        </section>
       </main>
-      {mobileOpen && <button className="mobile-backdrop" aria-label="Cerrar menú" onClick={() => setMobileOpen(false)} />}
+      <footer className="public-landing-footer">Con B de Bienestar <span>·</span> Información oficial del programa de certificación</footer>
     </div>
   );
 }

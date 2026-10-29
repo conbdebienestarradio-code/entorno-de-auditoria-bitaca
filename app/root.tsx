@@ -30,7 +30,7 @@ export const links: LinksFunction = () => [
 
 export function loader({ request }: { request: Request }) {
   const pathname = new URL(request.url).pathname;
-  return { isPublicRoute: ["/dashboard", "/baremos", "/empresas-certificadas"].includes(pathname) };
+  return { isPublicRoute: ["/", "/baremos", "/empresas-certificadas", "/manual-de-marca"].includes(pathname) };
 }
 
 const THEME_INIT_SCRIPT = getThemeInitScript();

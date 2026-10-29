@@ -46,10 +46,12 @@ export default function CertifiedCompaniesRoute() {
   return (
     <div className="public-info-shell">
       <header className="public-info-header">
-        <a className="public-info-brand" href="/sign-in"><span>B</span>Con B de Bienestar</a>
+        <a className="public-info-brand" href="/"><span>B</span>Con B de Bienestar</a>
         <nav className="public-info-nav" aria-label="Información pública">
+          <a href="/">Inicio</a>
           <a href="/baremos">Costos de Aplicación y Certificación</a>
           <a href="/empresas-certificadas" aria-current="page">Empresas certificadas</a>
+          <a href="/manual-de-marca">Manual de Marca</a>
           <a className="public-info-cta" href="/sign-in">Ingresar al portal</a>
         </nav>
       </header>
