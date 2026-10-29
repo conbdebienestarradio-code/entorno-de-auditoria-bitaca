@@ -6,7 +6,7 @@ import { getThemeInitScript } from "@agent-native/core/client/ui";
 import { AppProviders } from "@agent-native/toolkit/app/providers";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData } from "react-router";
+import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLocation } from "react-router";
 import type { LinksFunction } from "react-router";
 
 import { Layout as AppLayout } from "@/components/layout/Layout";
@@ -27,11 +27,6 @@ configureTracking({
 export const links: LinksFunction = () => [
   { rel: "stylesheet", href: stylesheet },
 ];
-
-export function loader({ request }: { request: Request }) {
-  const pathname = new URL(request.url).pathname;
-  return { isPublicRoute: ["/", "/baremos", "/empresas-certificadas", "/manual-de-marca"].includes(pathname) };
-}
 
 const THEME_INIT_SCRIPT = getThemeInitScript();
 
@@ -82,7 +77,8 @@ function DbSyncSetup() {
 
 export default function Root() {
   const [queryClient] = useState(() => createAgentNativeQueryClient());
-  const { isPublicRoute } = useLoaderData<typeof loader>();
+  const { pathname } = useLocation();
+  const isPublicRoute = ["/", "/baremos", "/empresas-certificadas", "/manual-de-marca"].includes(pathname);
   return (
     <AppToolkitProvider>
       <AppProviders queryClient={queryClient} isPublicPath={isPublicRoute}>
