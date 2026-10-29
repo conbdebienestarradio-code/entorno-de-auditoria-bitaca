@@ -387,4 +387,15 @@
 .tariff-range-card>div{display:grid;gap:5px;color:#526176;font-size:10px}
 .tariff-range-card strong{color:#0e2c55;font-size:11px}
 .tariff-range-card>button{align-self:flex-start}
+.tariff-publish-location{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px;margin-top:16px}
+.tariff-publish-location h2{margin:5px 0;color:#0e2c55;font-size:15px}
+.tariff-publish-location h2 span{color:#f8b333}
+.tariff-publish-location p{margin:0;color:#718096;font-size:10px;line-height:1.5}
+.published-tariff-panel{padding:18px;margin-bottom:16px}
+.published-tariff-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.published-tariff-values>div{display:grid;gap:6px;padding:14px;border:1px solid #e1e7ef;border-radius:8px;background:#f8fafc}
+.published-tariff-values span{color:#526176;font-size:10px;font-weight:700}
+.published-tariff-values strong{color:#0e2c55;font-size:20px}
+.published-tariff-values small{color:#718096;font-size:9px}
+@media(max-width:760px){.tariff-publish-location{align-items:flex-start;flex-direction:column}.published-tariff-panel .panel-heading{align-items:flex-start;flex-direction:column}.published-tariff-values{grid-template-columns:1fr}}
 @media(max-width:760px){.auditor-card-heading{flex-direction:column}.auditor-file-list li{align-items:flex-start;flex-wrap:wrap}.review-actions{align-items:stretch}.area-group-heading{align-items:flex-start}.evidence-slot-heading{align-items:flex-start}.tariff-settings-grid,.tariff-field-grid{grid-template-columns:1fr}}
