@@ -141,7 +141,15 @@ export async function signInWithSupabase(event: H3Event, email: string, password
     { method: "POST", body: JSON.stringify({ email, password }) },
     config.publishableKey,
   );
-  if (!response.ok) return { ok: false as const, status: response.status };
+  if (!response.ok) {
+    const errorPayload = await response.json().catch(() => null) as Record<string, unknown> | null;
+    const errorCode = typeof errorPayload?.code === "string"
+      ? errorPayload.code
+      : typeof errorPayload?.error_code === "string"
+        ? errorPayload.error_code
+        : "unknown";
+    return { ok: false as const, status: response.status, errorCode };
+  }
 
   const payload = await response.json().catch(() => null);
   const tokens = tokensFromResponse(payload);
