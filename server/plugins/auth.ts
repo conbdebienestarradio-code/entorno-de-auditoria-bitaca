@@ -6,7 +6,7 @@ import { getSupabaseSession } from "../supabase-auth";
 export default createAuthPlugin({
   getSession: getSupabaseSession,
   rootAuth: false,
-  publicPaths: ["/", "/baremos", "/empresas-certificadas", "/manual-de-marca"],
+  publicPaths: ["/", "/baremos", "/empresas-certificadas", "/manual-de-marca", "/api/auth/supabase/login", "/api/auth/supabase/logout"],
   workspaceAppPublicPaths: ["/", "/baremos", "/empresas-certificadas", "/manual-de-marca"],
   loginHtml: `<!doctype html>
 <html lang="es">

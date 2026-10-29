@@ -168,6 +168,7 @@ async function fetchSupabaseUser(accessToken: string, publishableKey: string) {
 }
 
 export async function getSupabaseSession(event: H3Event) {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_PUBLISHABLE_KEY || !process.env.BETTER_AUTH_SECRET) return null;
   const config = getSupabaseConfig();
   let tokens = decodeSession(getCookie(event, SESSION_COOKIE), config.signingSecret);
   if (!tokens) {
@@ -218,14 +219,13 @@ export async function getSupabaseSession(event: H3Event) {
 }
 
 export async function revokeSupabaseSession(event: H3Event) {
+  const configured = Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_PUBLISHABLE_KEY && process.env.BETTER_AUTH_SECRET);
+  const config = configured ? getSupabaseConfig() : null;
+  const tokens = config ? decodeSession(getCookie(event, SESSION_COOKIE), config.signingSecret) : null;
   clearSupabaseSessionCookie(event);
-  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_PUBLISHABLE_KEY || !process.env.BETTER_AUTH_SECRET) return;
+  if (!config || !tokens) return;
 
-  const config = getSupabaseConfig();
-  const tokens = decodeSession(getCookie(event, SESSION_COOKIE), config.signingSecret);
-  if (!tokens) return;
-
-  await requestSupabase("logout", {
+  await requestSupabase("logout?scope=local", {
     method: "POST",
     headers: { Authorization: `Bearer ${tokens.accessToken}` },
   }, config.publishableKey).catch(() => null);

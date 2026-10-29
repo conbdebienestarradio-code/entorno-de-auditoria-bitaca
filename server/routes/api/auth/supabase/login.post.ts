@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
     return { error: "Solicitud no válida." };
   }
 
-  const body = await readBody(event);
+  const body = await readBody<{ email?: unknown; password?: unknown }>(event);
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body?.password === "string" ? body.password : "";
   if (!email || email.length > 320 || !email.includes("@") || !password || password.length > 1024) {
