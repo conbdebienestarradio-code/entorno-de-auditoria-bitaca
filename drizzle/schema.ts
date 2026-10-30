@@ -143,6 +143,8 @@ export const certificationTariffs = pgTable(
   (table) => [check("cbdb_certification_tariffs_singleton_check", sql`${table.id} = 'current'`)],
 );
 
+export type CertificationManualSection = { id: string; title: string; body: string };
+
 export const certificationManuals = pgTable(
   "cbdb_certification_manuals",
   {
@@ -151,6 +153,18 @@ export const certificationManuals = pgTable(
     draftPdfBase64: text("draft_pdf_base64"),
     draftUploadedBy: text("draft_uploaded_by"),
     draftUploadedAt: text("draft_uploaded_at"),
+    draftTitle: text("draft_title").notNull().default("Manual de uso del sello de certificación"),
+    draftCode: text("draft_code").notNull().default("CBDB-MUS-001"),
+    draftVersion: text("draft_version").notNull().default("1.0"),
+    draftStatus: text("draft_status").notNull().default("Aprobado"),
+    draftSections: jsonb("draft_sections").$type<CertificationManualSection[]>().notNull().default(sql`'[]'::jsonb`),
+    draftContentUpdatedBy: text("draft_content_updated_by"),
+    draftContentUpdatedAt: text("draft_content_updated_at"),
+    publishedTitle: text("published_title"),
+    publishedCode: text("published_code"),
+    publishedVersion: text("published_version"),
+    publishedStatus: text("published_status"),
+    publishedSections: jsonb("published_sections").$type<CertificationManualSection[]>(),
     publishedFileName: text("published_file_name"),
     publishedPdfBase64: text("published_pdf_base64"),
     publishedBy: text("published_by"),

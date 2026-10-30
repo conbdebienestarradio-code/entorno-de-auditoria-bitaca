@@ -51,7 +51,7 @@ export default function CertifiedCompaniesRoute() {
           <a href="/">Inicio</a>
           <a href="/baremos">Costos de Aplicación y Certificación</a>
           <a href="/empresas-certificadas" aria-current="page">Empresas certificadas</a>
-          <a href="/manual-de-marca">Manual de Marca</a>
+          <a href="/manual-de-marca">Manual de Uso del Sello</a>
           <a className="public-info-cta" href="/sign-in">Ingresar al portal</a>
         </nav>
       </header>

@@ -1,7 +1,7 @@
 export function meta() {
   return [
     { title: "Con B de Bienestar · Portal de certificación" },
-    { name: "description", content: "Consulta los costos, el directorio de empresas certificadas y el manual de marca de Con B de Bienestar." },
+    { name: "description", content: "Consulta los costos, el directorio de empresas certificadas y el Manual de Uso del Sello de Certificación de Con B de Bienestar." },
   ];
 }
 
@@ -13,7 +13,7 @@ export default function PublicLandingRoute() {
         <nav className="public-info-nav" aria-label="Navegación pública">
           <a href="/baremos">Costos de Aplicación y Certificación</a>
           <a href="/empresas-certificadas">Empresas certificadas</a>
-          <a href="/manual-de-marca">Manual de Marca</a>
+          <a href="/manual-de-marca">Manual de Uso del Sello</a>
           <a className="public-info-cta" href="/sign-in">Ingresar al Portal</a>
         </nav>
       </header>
@@ -37,7 +37,7 @@ export default function PublicLandingRoute() {
           </a>
           <a className="public-landing-card" href="/manual-de-marca">
             <span className="public-landing-card-kicker">IDENTIDAD Y RECONOCIMIENTO</span>
-            <strong>Manual de Marca</strong>
+            <strong>Manual de Uso del Sello de Certificación</strong>
             <span className="public-landing-card-action">Consultar uso del sello <span aria-hidden="true">→</span></span>
           </a>
         </section>

@@ -10,7 +10,7 @@ export default defineAction({
   http: { method: "GET" },
   requiresAuth: false,
   run: async () => {
-    const [manual] = await getDb().select({ fileName: schema.certificationManuals.publishedFileName, publishedAt: schema.certificationManuals.publishedAt }).from(schema.certificationManuals).where(eq(schema.certificationManuals.id, "current")).limit(1);
-    return { manual: manual?.fileName && manual.publishedAt ? { fileName: manual.fileName, publishedAt: manual.publishedAt } : null };
+    const [manual] = await getDb().select({ title: schema.certificationManuals.publishedTitle, code: schema.certificationManuals.publishedCode, version: schema.certificationManuals.publishedVersion, status: schema.certificationManuals.publishedStatus, sections: schema.certificationManuals.publishedSections, fileName: schema.certificationManuals.publishedFileName, publishedAt: schema.certificationManuals.publishedAt }).from(schema.certificationManuals).where(eq(schema.certificationManuals.id, "current")).limit(1);
+    return { manual: manual?.title && manual.publishedAt ? { ...manual, sections: manual.sections ?? [] } : null };
   },
 });

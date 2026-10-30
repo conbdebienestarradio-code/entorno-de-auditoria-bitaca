@@ -5,8 +5,12 @@ import { uploadCertificationManual } from "@/lib/certification-manual";
 
 type TariffRange = { id: string; minimumRevenue: number; maximumRevenue: number | null; applicationFee: number; annualCertificationFee: number };
 type TariffRangeDraft = { minimumRevenue: string; maximumRevenue: string; applicationFee: string; annualCertificationFee: string };
-type CertificationManualSummary = { draftFileName: string | null; draftUploadedAt: string | null; publishedFileName: string | null; publishedAt: string | null };
+type CertificationManualSection = { id: string; title: string; body: string };
+type CertificationManualContent = { title: string; code: string; version: string; status: string; sections: CertificationManualSection[] };
+type CertificationManualSummary = { draftFileName: string | null; draftUploadedAt: string | null; draftTitle: string; draftCode: string; draftVersion: string; draftStatus: string; draftSections: CertificationManualSection[]; draftContentUpdatedBy: string | null; draftContentUpdatedAt: string | null; publishedFileName: string | null; publishedTitle: string | null; publishedCode: string | null; publishedVersion: string | null; publishedStatus: string | null; publishedAt: string | null };
+const initialManualContent: CertificationManualContent = { title: "Manual de uso del sello de certificación", code: "CBDB-MUS-001", version: "1.0", status: "Aprobado", sections: [{ id: "guia-identidad-aplicacion", title: "Guía de identidad y aplicación", body: "Certificación Empresa Con B de Bienestar" }] };
 const emptyRangeDraft: TariffRangeDraft = { minimumRevenue: "", maximumRevenue: "", applicationFee: "", annualCertificationFee: "" };
+const createManualSection = (): CertificationManualSection => ({ id: crypto.randomUUID(), title: "", body: "" });
 const areas = ["Gobernanza", "Trabajadores", "Clientes", "Comunidad", "Medio Ambiente"] as const;
 
 export default function PortalAdminWorkspace() {
@@ -21,6 +25,7 @@ export default function PortalAdminWorkspace() {
   const [evidence, setEvidence] = useState("");
   const saveTariffs = useActionMutation("save-certification-tariffs");
   const publishTariffs = useActionMutation("publish-certification-tariffs");
+  const saveManualContent = useActionMutation("save-certification-manual");
   const publishManual = useActionMutation("publish-certification-manual");
   const [currency, setCurrency] = useState("");
   const [ranges, setRanges] = useState<TariffRange[]>([]);
@@ -31,12 +36,21 @@ export default function PortalAdminWorkspace() {
   const [catalogExpanded, setCatalogExpanded] = useState(false);
   const [manualFile, setManualFile] = useState<File | null>(null);
   const [manual, setManual] = useState<CertificationManualSummary | null>(null);
+  const [manualContent, setManualContent] = useState<CertificationManualContent>(initialManualContent);
   const [manualError, setManualError] = useState("");
   const [manualNotice, setManualNotice] = useState("");
   const [manualUploading, setManualUploading] = useState(false);
 
   useEffect(() => {
-    setManual(data?.manual ?? null);
+    const savedManual = data?.manual ?? null;
+    setManual(savedManual);
+    setManualContent(savedManual ? {
+      title: savedManual.draftTitle,
+      code: savedManual.draftCode,
+      version: savedManual.draftVersion,
+      status: savedManual.draftStatus,
+      sections: savedManual.draftSections.length ? savedManual.draftSections : initialManualContent.sections,
+    } : initialManualContent);
   }, [data?.manual]);
 
   useEffect(() => {
@@ -131,7 +145,18 @@ export default function PortalAdminWorkspace() {
       setManual((current) => ({
         draftFileName: draft.draftFileName,
         draftUploadedAt: draft.draftUploadedAt,
+        draftTitle: current?.draftTitle ?? initialManualContent.title,
+        draftCode: current?.draftCode ?? initialManualContent.code,
+        draftVersion: current?.draftVersion ?? initialManualContent.version,
+        draftStatus: current?.draftStatus ?? initialManualContent.status,
+        draftSections: current?.draftSections ?? [],
+        draftContentUpdatedBy: current?.draftContentUpdatedBy ?? null,
+        draftContentUpdatedAt: current?.draftContentUpdatedAt ?? null,
         publishedFileName: current?.publishedFileName ?? null,
+        publishedTitle: current?.publishedTitle ?? null,
+        publishedCode: current?.publishedCode ?? null,
+        publishedVersion: current?.publishedVersion ?? null,
+        publishedStatus: current?.publishedStatus ?? null,
         publishedAt: current?.publishedAt ?? null,
       }));
       setManualFile(null);
@@ -143,20 +168,44 @@ export default function PortalAdminWorkspace() {
     }
   };
 
+  const savedManualContent: CertificationManualContent = data?.manual ? {
+    title: data.manual.draftTitle,
+    code: data.manual.draftCode,
+    version: data.manual.draftVersion,
+    status: data.manual.draftStatus,
+    sections: data.manual.draftSections,
+  } : { ...initialManualContent, sections: [] };
+  const hasUnsavedManualContent = JSON.stringify(manualContent) !== JSON.stringify(savedManualContent);
+  const hasCompleteManualContent = manualContent.sections.length > 0 && manualContent.sections.every((section) => section.title.trim() && section.body.trim());
+
+  const saveManualContentDraft = async () => {
+    setManualError("");
+    setManualNotice("");
+    try {
+      await saveManualContent.mutateAsync(manualContent);
+      setManualNotice("Contenido guardado como borrador. La página pública no cambia hasta publicarlo.");
+    } catch {
+      setManualError("No se pudo guardar el contenido del manual.");
+    }
+  };
+
   const publishManualDraft = async () => {
     setManualError("");
     setManualNotice("");
     try {
       const result = await publishManual.mutateAsync({});
-      setManual((current) => ({
-        draftFileName: current?.draftFileName ?? result.fileName,
-        draftUploadedAt: current?.draftUploadedAt ?? null,
+      setManual((current) => current ? {
+        ...current,
         publishedFileName: result.fileName,
+        publishedTitle: result.title,
+        publishedCode: result.code,
+        publishedVersion: result.version,
+        publishedStatus: result.status,
         publishedAt: result.publishedAt,
-      }));
+      } : current);
       setManualNotice("El manual se publicó en la página pública.");
     } catch {
-      setManualError("No se pudo publicar el manual. Guarda primero un borrador válido.");
+      setManualError("Guarda una sección completa antes de publicar el manual.");
     }
   };
 
@@ -211,12 +260,29 @@ export default function PortalAdminWorkspace() {
     </section>
 
     <section id="admin-manual-panel" className="panel admin-manual-panel" role="tabpanel" aria-labelledby="admin-manual-tab" tabIndex={0} hidden={activeSection !== "manual"}>
-      <div className="panel-heading"><div><div className="eyebrow">IDENTIDAD Y RECONOCIMIENTO</div><h2>Manual de Uso del sello de certificación</h2><p>Guarda el documento aprobado como borrador y publícalo explícitamente para hacerlo visible en la página pública.</p></div><IconBook2 size={22} /></div>
+      <div className="panel-heading"><div><div className="eyebrow">IDENTIDAD Y RECONOCIMIENTO</div><h2>Manual de Uso del Sello de Certificación</h2><p>Guarda el documento aprobado como borrador y publícalo explícitamente para hacerlo visible en la página pública.</p></div><IconBook2 size={22} /></div>
       <div className="manual-version-grid">
-        <div className="manual-version-card"><span className="public-info-status">{manual?.draftFileName ? "Borrador guardado" : "Sin borrador"}</span><strong>{manual?.draftFileName ?? "Carga un PDF para preparar una versión"}</strong>{manual?.draftUploadedAt && <small>Actualizado {new Date(manual.draftUploadedAt).toLocaleDateString("es")}</small>}</div>
-        <div className="manual-version-card"><span className="public-info-status">{manual?.publishedFileName ? "Publicado" : "Sin publicación"}</span><strong>{manual?.publishedFileName ?? "La página pública muestra que el manual está en preparación"}</strong>{manual?.publishedAt && <small>Publicado {new Date(manual.publishedAt).toLocaleDateString("es")}</small>}</div>
+        <div className="manual-version-card"><span className="public-info-status">Borrador editable</span><strong>{manualContent.title}</strong><small>{manualContent.code} · Versión {manualContent.version} · {manualContent.status}</small>{manual?.draftContentUpdatedAt && <small>Contenido actualizado {new Date(manual.draftContentUpdatedAt).toLocaleDateString("es")}</small>}</div>
+        <div className="manual-version-card"><span className="public-info-status">{manual?.publishedAt ? "Publicado" : "Sin publicación"}</span><strong>{manual?.publishedTitle ?? "La página pública espera su primera publicación"}</strong><small>{manual?.publishedCode ? `${manual.publishedCode} · Versión ${manual.publishedVersion} · ${manual.publishedStatus}` : "Solo se mostrará la versión publicada"}</small>{manual?.publishedAt && <small>Publicado {new Date(manual.publishedAt).toLocaleDateString("es")}</small>}</div>
       </div>
-      <div className="manual-upload-form"><label htmlFor="certification-manual-file">PDF oficial aprobado <span>(PDF, máximo 8 MB)</span><input id="certification-manual-file" type="file" accept="application/pdf,.pdf" onChange={(event) => { const file = event.target.files?.[0] ?? null; setManualError(""); if (file && file.size > 8 * 1024 * 1024) { setManualFile(null); setManualError("El PDF del manual no puede superar 8 MB."); return; } setManualFile(file); }} /></label><div className="manual-actions"><button className="outline-button" type="button" disabled={!manualFile || manualUploading} onClick={saveManualDraft}>{manualUploading ? "Guardando…" : "Guardar como borrador"}</button><button className="primary-button" type="button" disabled={!manual?.draftFileName || Boolean(manualFile) || manualUploading || publishManual.isPending} onClick={publishManualDraft}>{publishManual.isPending ? "Publicando…" : "Publicar manual"}</button></div></div>
+      <div className="manual-content-editor">
+        <div className="manual-editor-heading"><div><h3>Contenido del manual</h3><p>El PDF recibido aporta la portada y los datos institucionales. Añade aquí las secciones oficiales para construir la página pública.</p></div></div>
+        <div className="manual-metadata-fields">
+          <label>Título<input maxLength={200} value={manualContent.title} onChange={(event) => setManualContent((current) => ({ ...current, title: event.target.value }))} /></label>
+          <label>Código<input maxLength={50} value={manualContent.code} onChange={(event) => setManualContent((current) => ({ ...current, code: event.target.value }))} /></label>
+          <label>Versión<input maxLength={30} value={manualContent.version} onChange={(event) => setManualContent((current) => ({ ...current, version: event.target.value }))} /></label>
+          <label>Estado<input maxLength={80} value={manualContent.status} onChange={(event) => setManualContent((current) => ({ ...current, status: event.target.value }))} /></label>
+        </div>
+        <div className="manual-section-editor-list">{manualContent.sections.map((section, index) => <article className="manual-section-editor" key={section.id}>
+          <div className="manual-section-editor-top"><strong>Sección {index + 1}</strong><button type="button" className="file-remove-button" onClick={() => setManualContent((current) => ({ ...current, sections: current.sections.filter((item) => item.id !== section.id) }))}>Eliminar</button></div>
+          <label>Título de la sección<input required maxLength={160} value={section.title} onChange={(event) => setManualContent((current) => ({ ...current, sections: current.sections.map((item) => item.id === section.id ? { ...item, title: event.target.value } : item) }))} /></label>
+          <label>Contenido oficial<textarea required maxLength={20000} rows={6} placeholder="Escribe el texto aprobado. Separa los párrafos con una línea en blanco." value={section.body} onChange={(event) => setManualContent((current) => ({ ...current, sections: current.sections.map((item) => item.id === section.id ? { ...item, body: event.target.value } : item) }))} /></label>
+        </article>)}</div>
+        <button type="button" className="outline-button" onClick={() => setManualContent((current) => ({ ...current, sections: [...current.sections, createManualSection()] }))}>Añadir sección</button>
+        <div className="manual-actions"><button className="outline-button" type="button" disabled={!hasUnsavedManualContent || saveManualContent.isPending || !hasCompleteManualContent} onClick={saveManualContentDraft}>{saveManualContent.isPending ? "Guardando…" : "Guardar borrador del contenido"}</button><button className="primary-button" type="button" disabled={hasUnsavedManualContent || !hasCompleteManualContent || publishManual.isPending} onClick={publishManualDraft}>{publishManual.isPending ? "Publicando…" : "Publicar página"}</button></div>
+        <p className="tariff-field-hint">{!manualContent.sections.length ? "Todavía no hay políticas cargadas; la portada no contiene las reglas del sello." : hasUnsavedManualContent ? "Hay cambios sin guardar." : !hasCompleteManualContent ? "Completa el título y el contenido de cada sección." : "El borrador está completo y listo para publicación."}</p>
+      </div>
+      <div className="manual-upload-form"><label htmlFor="certification-manual-file">PDF de referencia opcional <span>(PDF, máximo 8 MB; se conservará como descarga)</span><input id="certification-manual-file" type="file" accept="application/pdf,.pdf" onChange={(event) => { const file = event.target.files?.[0] ?? null; setManualError(""); if (file && file.size > 8 * 1024 * 1024) { setManualFile(null); setManualError("El PDF del manual no puede superar 8 MB."); return; } setManualFile(file); }} /></label><div className="manual-actions"><button className="outline-button" type="button" disabled={!manualFile || manualUploading} onClick={saveManualDraft}>{manualUploading ? "Guardando…" : "Guardar PDF de referencia"}</button></div></div>
       {manualError && <p className="form-error" role="alert">{manualError}</p>}
       {manualNotice && <p className="tariff-success" role="status">{manualNotice}</p>}
       <a className="manual-public-link" href="/manual-de-marca" target="_blank" rel="noreferrer">Ver página pública del manual</a>
