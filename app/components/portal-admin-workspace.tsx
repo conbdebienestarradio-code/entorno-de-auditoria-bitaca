@@ -1,7 +1,7 @@
 import { useActionMutation, useActionQuery } from "@agent-native/core/client/hooks";
 import { useEffect, useState, type FormEvent } from "react";
 import { IconArrowRight, IconBook2, IconChevronDown, IconCreditCard, IconFileText, IconLock } from "@tabler/icons-react";
-import { uploadCertificationManual } from "@/lib/certification-manual";
+import { reextractCertificationManual, uploadCertificationManual } from "@/lib/certification-manual";
 
 type TariffRange = { id: string; minimumRevenue: number; maximumRevenue: number | null; applicationFee: number; annualCertificationFee: number };
 type TariffRangeDraft = { minimumRevenue: string; maximumRevenue: string; applicationFee: string; annualCertificationFee: string };
@@ -137,13 +137,15 @@ export default function PortalAdminWorkspace() {
     }
   };
 
-  const saveManualDraft = async () => {
-    if (!manualFile) return;
+  const saveManualDraft = async (reextract = false) => {
+    if (!manualFile && !reextract) return;
     setManualError("");
     setManualNotice("");
     setManualUploading(true);
     try {
-      const { draft, extraction } = await uploadCertificationManual(manualFile);
+      const result = reextract ? await reextractCertificationManual() : manualFile ? await uploadCertificationManual(manualFile) : null;
+      if (!result) return;
+      const { draft, extraction } = result;
       setManual((current) => ({
         ...current,
         draftFileName: draft.draftFileName,
@@ -184,6 +186,7 @@ export default function PortalAdminWorkspace() {
   } : { ...initialManualContent, sections: [] };
   const hasUnsavedManualContent = JSON.stringify(manualContent) !== JSON.stringify(savedManualContent);
   const hasCompleteManualContent = manualContent.sections.length > 0 && manualContent.sections.every((section) => section.title.trim() && section.body.trim());
+  const hasSavedManualPdf = Boolean(manual?.draftFileName || manual?.publishedFileName);
 
   const saveManualContentDraft = async () => {
     setManualError("");
@@ -307,7 +310,7 @@ export default function PortalAdminWorkspace() {
         <div className="manual-actions"><button className="outline-button" type="button" disabled={(!hasUnsavedManualContent && !manualReviewPending) || saveManualContent.isPending || !hasCompleteManualContent} onClick={saveManualContentDraft}>{saveManualContent.isPending ? "Guardando…" : "Guardar borrador del contenido"}</button><button className="primary-button" type="button" disabled={hasUnsavedManualContent || !hasCompleteManualContent || manualReviewPending || publishManual.isPending} onClick={publishManualDraft}>{publishManual.isPending ? "Publicando…" : "Publicar página"}</button></div>
         <p className="tariff-field-hint">{!manualContent.sections.length ? "Todavía no hay texto extraído; la portada no contiene las reglas del sello." : manualReviewPending ? "Revisa cada sección extraída y guarda el borrador antes de publicarlo." : hasUnsavedManualContent ? "Hay cambios sin guardar." : !hasCompleteManualContent ? "Completa el título y el contenido de cada sección." : "El borrador está completo y listo para publicación."}</p>
       </div>
-      <div className="manual-upload-form"><label htmlFor="certification-manual-file">Cargar el manual completo en PDF <span>(PDF, máximo 8 MB; se extraerá el texto y el original quedará disponible como descarga)</span><input id="certification-manual-file" type="file" accept="application/pdf,.pdf" onChange={(event) => { const file = event.target.files?.[0] ?? null; setManualError(""); if (file && file.size > 8 * 1024 * 1024) { setManualFile(null); setManualError("El PDF del manual no puede superar 8 MB."); return; } setManualFile(file); }} /></label><div className="manual-actions"><button className="outline-button" type="button" disabled={!manualFile || manualUploading} onClick={saveManualDraft}>{manualUploading ? "Extrayendo texto…" : "Extraer y guardar borrador"}</button></div></div>
+      <div className="manual-upload-form"><label htmlFor="certification-manual-file">Cargar el manual completo en PDF <span>(PDF, máximo 8 MB; se extraerá el texto y el original quedará disponible como descarga)</span><input id="certification-manual-file" type="file" accept="application/pdf,.pdf" onChange={(event) => { const file = event.target.files?.[0] ?? null; setManualError(""); if (file && file.size > 8 * 1024 * 1024) { setManualFile(null); setManualError("El PDF del manual no puede superar 8 MB."); return; } setManualFile(file); }} /></label><div className="manual-actions">{hasSavedManualPdf && <button className="outline-button" type="button" disabled={manualUploading} onClick={() => saveManualDraft(true)}>{manualUploading ? "Extrayendo texto…" : "Volver a extraer el PDF guardado"}</button>}<button className="outline-button" type="button" disabled={!manualFile || manualUploading} onClick={() => saveManualDraft()}>{manualUploading ? "Extrayendo texto…" : "Extraer y guardar borrador"}</button></div></div>
       {manualError && <p className="form-error" role="alert">{manualError}</p>}
       {manualNotice && <p className="tariff-success" role="status">{manualNotice}</p>}
       <a className="manual-public-link" href="/manual-de-marca" target="_blank" rel="noreferrer">Ver página pública del manual</a>

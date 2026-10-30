@@ -25,10 +25,24 @@ export default defineEventHandler(async (event) => {
 
   const formData = await readFormData(event);
   const file = formData.get("manual");
-  if (!(file instanceof File) || file.size === 0 || file.size > MAX_PDF_SIZE) {
+  const reextract = file === null && formData.get("action") === "reextract";
+  let pdfBuffer: Buffer;
+  let fileName: string;
+  if (file instanceof File) {
+    if (file.size === 0 || file.size > MAX_PDF_SIZE) {
+      throw createError({ statusCode: 400, statusMessage: "Adjunta un PDF de hasta 8 MB." });
+    }
+    pdfBuffer = Buffer.from(await file.arrayBuffer());
+    fileName = file.name.replace(/[^\p{L}\p{N}._-]+/gu, "_").slice(0, 120) || "manual-sello.pdf";
+  } else if (reextract) {
+    const [existing] = await getDb().select({ draftFileName: schema.certificationManuals.draftFileName, draftPdfBase64: schema.certificationManuals.draftPdfBase64, publishedFileName: schema.certificationManuals.publishedFileName, publishedPdfBase64: schema.certificationManuals.publishedPdfBase64 }).from(schema.certificationManuals).where(eq(schema.certificationManuals.id, "current")).limit(1);
+    const pdfBase64 = existing?.draftPdfBase64 ?? existing?.publishedPdfBase64;
+    if (!pdfBase64) throw createError({ statusCode: 404, statusMessage: "No hay un PDF guardado para volver a extraer." });
+    pdfBuffer = Buffer.from(pdfBase64, "base64");
+    fileName = existing.draftFileName ?? existing.publishedFileName ?? "manual-sello.pdf";
+  } else {
     throw createError({ statusCode: 400, statusMessage: "Adjunta un PDF de hasta 8 MB." });
   }
-  const pdfBuffer = Buffer.from(await file.arrayBuffer());
   if (pdfBuffer.subarray(0, 5).toString("ascii") !== "%PDF-") {
     throw createError({ statusCode: 400, statusMessage: "El archivo seleccionado no es un PDF válido." });
   }

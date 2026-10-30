@@ -15,9 +15,7 @@ export type CertificationManualUploadResult = {
   extraction: { pageCount: number; pagesWithText: number; sectionCount: number; warning: string | null };
 };
 
-export async function uploadCertificationManual(file: File): Promise<CertificationManualUploadResult> {
-  const formData = new FormData();
-  formData.set("manual", file);
+async function saveCertificationManual(formData: FormData): Promise<CertificationManualUploadResult> {
   const response = await fetch("/api/certification-manual", {
     method: "POST",
     credentials: "same-origin",
@@ -28,4 +26,16 @@ export async function uploadCertificationManual(file: File): Promise<Certificati
     throw new Error(payload?.statusMessage ?? payload?.message ?? "No se pudo guardar el manual.");
   }
   return payload;
+}
+
+export function uploadCertificationManual(file: File) {
+  const formData = new FormData();
+  formData.set("manual", file);
+  return saveCertificationManual(formData);
+}
+
+export function reextractCertificationManual() {
+  const formData = new FormData();
+  formData.set("action", "reextract");
+  return saveCertificationManual(formData);
 }
