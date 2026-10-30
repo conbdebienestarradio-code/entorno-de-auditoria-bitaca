@@ -24,6 +24,7 @@ export default function PortalAdminWorkspace() {
   const [rangeDraft, setRangeDraft] = useState<TariffRangeDraft>(emptyRangeDraft);
   const [tariffError, setTariffError] = useState("");
   const [tariffNotice, setTariffNotice] = useState("");
+  const [activeSection, setActiveSection] = useState<"requirements" | "costs">("requirements");
 
   useEffect(() => {
     if (!data?.tariffs) return;
@@ -110,7 +111,11 @@ export default function PortalAdminWorkspace() {
   const publishedRanges = data?.tariffs?.publishedRanges ?? [];
 
   return <div className="portal-admin-workspace">
-    <section className="panel admin-requirements-panel">
+    <nav className="admin-submenu" aria-label="Secciones de administración" role="tablist">
+      <button id="admin-requirements-tab" type="button" role="tab" aria-selected={activeSection === "requirements"} aria-controls="admin-requirements-panel" className={activeSection === "requirements" ? "is-active" : ""} onClick={() => setActiveSection("requirements")}><IconFileText size={18} /><span>Gestionar requisitos</span></button>
+      <button id="admin-costs-tab" type="button" role="tab" aria-selected={activeSection === "costs"} aria-controls="admin-costs-panel" className={activeSection === "costs" ? "is-active" : ""} onClick={() => setActiveSection("costs")}><IconCreditCard size={18} /><span>Gestionar costos</span></button>
+    </nav>
+    <section id="admin-requirements-panel" className="panel admin-requirements-panel" role="tabpanel" aria-labelledby="admin-requirements-tab" tabIndex={0} hidden={activeSection !== "requirements"}>
       <div className="panel-heading"><div><div className="eyebrow">CATÁLOGO DE IMPACTO</div><h2>Gestionar requisitos</h2><p>Agrega requisitos y archiva o reactiva entradas sin borrar el historial.</p></div></div>
       <form className="requirement-admin-form" onSubmit={addRequirement}>
         <label htmlFor="admin-requirement-code">Código</label><input id="admin-requirement-code" required maxLength={24} value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="Ej. GOB-13" />
@@ -128,7 +133,7 @@ export default function PortalAdminWorkspace() {
       {error && <p className="form-error" role="alert">No se pudo cargar la configuración de Administración.</p>}
     </section>
 
-    <section className="panel tariff-configuration-panel">
+    <section id="admin-costs-panel" className="panel tariff-configuration-panel" role="tabpanel" aria-labelledby="admin-costs-tab" tabIndex={0} hidden={activeSection !== "costs"}>
       <div className="panel-heading"><div><div className="eyebrow">COSTOS DE APLICACIÓN Y CERTIFICACIÓN</div><h2>Tramos por ingresos anuales</h2><p>Los cambios se guardan como borrador y requieren publicación explícita.</p></div><IconCreditCard size={22} /></div>
       <label className="tariff-currency-label">Moneda (código ISO 4217)<input disabled={ranges.length > 0} required minLength={3} maxLength={3} pattern="[A-Za-z]{3}" value={currency} onChange={(event) => setCurrency(event.target.value.toUpperCase())} placeholder="USD, EUR…" /></label>
       {ranges.length > 0 && <p className="tariff-field-hint">Para cambiar la moneda, elimina primero los tramos existentes.</p>}
