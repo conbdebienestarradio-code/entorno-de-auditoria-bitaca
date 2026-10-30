@@ -29,6 +29,9 @@ export default defineAction({
     const [bitaReport] = organization
       ? await db.select({ id: schema.bitaReports.id, fileName: schema.bitaReports.fileName, extractedScore: schema.bitaReports.extractedScore, finalScore: schema.bitaReports.finalScore, scoreStatus: schema.bitaReports.scoreStatus, uploadedAt: schema.bitaReports.uploadedAt, reviewedAt: schema.bitaReports.reviewedAt }).from(schema.bitaReports).where(eq(schema.bitaReports.organizationId, organization.id)).limit(1)
       : [];
+    const [rifDocument] = organization
+      ? await db.select({ id: schema.rifDocuments.id, fileName: schema.rifDocuments.fileName, uploadedAt: schema.rifDocuments.uploadedAt }).from(schema.rifDocuments).where(eq(schema.rifDocuments.organizationId, organization.id)).limit(1)
+      : [];
     const allRequirements = await db
       .select({ id: schema.requirements.id, code: schema.requirements.code, area: schema.requirements.area, title: schema.requirements.title, instructions: schema.requirements.instructions, requestedEvidence: schema.requirements.requestedEvidence, requirementType: schema.requirements.requirementType, applicability: schema.requirements.applicability })
       .from(schema.requirements)
@@ -45,6 +48,6 @@ export default defineAction({
       .sort((left, right) => areaOrder.indexOf(left.area) - areaOrder.indexOf(right.area) || left.code.localeCompare(right.code, "es", { numeric: true }))
       .map((requirement) => ({ ...requirement, required: assignedRequirements.get(requirement.id) ?? false }))
       .filter((requirement) => canManageRequirements || requirement.required);
-    return { organizations, organization: organization ? { ...organization, rif: organizationPrivateDetails?.rif ?? null, annualRevenue: organizationPrivateDetails?.annualRevenue ?? null } : null, dossier, requirements, canManageRequirements, bitaReport: bitaReport ?? null };
+    return { organizations, organization: organization ? { ...organization, rif: organizationPrivateDetails?.rif ?? null, annualRevenue: organizationPrivateDetails?.annualRevenue ?? null } : null, dossier, requirements, canManageRequirements, bitaReport: bitaReport ?? null, rifDocument: rifDocument ?? null };
   },
 });

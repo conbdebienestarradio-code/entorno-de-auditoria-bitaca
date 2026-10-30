@@ -93,6 +93,19 @@ export const bitaReports = pgTable(
   (table) => [uniqueIndex("cbdb_bita_reports_organization_unique").on(table.organizationId)],
 );
 
+export const rifDocuments = pgTable(
+  "cbdb_rif_documents",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    fileName: text("file_name").notNull(),
+    pdfBase64: text("pdf_base64").notNull(),
+    uploadedBy: text("uploaded_by").notNull(),
+    uploadedAt: text("uploaded_at").notNull().default(sql`now()`),
+  },
+  (table) => [uniqueIndex("cbdb_rif_documents_organization_unique").on(table.organizationId)],
+);
+
 export const dossierRequirements = pgTable(
   "cbdb_certification_dossier_requirements",
   {
