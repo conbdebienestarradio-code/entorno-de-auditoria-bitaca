@@ -76,20 +76,19 @@ function decodeSession(value: string | undefined, secret: string): SupabaseToken
 }
 
 function setSessionCookie(event: H3Event, tokens: SupabaseTokens, secret: string) {
-  const origin = getForwardedRequestOrigin(event);
   const maxAge = SESSION_COOKIE_MAX_AGE;
-  console.info("[supabase-auth] Session cookie issued", { secure: origin.startsWith("https://") });
+  console.info("[supabase-auth] Session cookie issued", { secure: true, sameSite: "none" });
   setCookie(event, SESSION_COOKIE, encodeSession(tokens, secret), {
     httpOnly: true,
-    secure: origin.startsWith("https://"),
-    sameSite: "lax",
+    secure: true,
+    sameSite: "none",
     path: "/",
     maxAge,
   });
 }
 
 export function clearSupabaseSessionCookie(event: H3Event) {
-  deleteCookie(event, SESSION_COOKIE, { path: "/", httpOnly: true, sameSite: "lax" });
+  deleteCookie(event, SESSION_COOKIE, { path: "/", httpOnly: true, secure: true, sameSite: "none" });
 }
 
 export function isSameOriginAuthRequest(event: H3Event) {
