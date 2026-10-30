@@ -15,7 +15,7 @@ const manualDraftSchema = z.object({
     id: z.string().min(1).max(100),
     title: z.string().trim().min(1).max(160),
     body: z.string().trim().min(1).max(20000),
-  })).min(1).max(50),
+  })).min(1).max(250),
 });
 
 export default defineAction({

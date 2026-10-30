@@ -8,7 +8,7 @@ type TariffRangeDraft = { minimumRevenue: string; maximumRevenue: string; applic
 type CertificationManualSection = { id: string; title: string; body: string };
 type CertificationManualContent = { title: string; code: string; version: string; status: string; sections: CertificationManualSection[] };
 type CertificationManualSummary = { draftFileName: string | null; draftUploadedAt: string | null; draftTitle: string; draftCode: string; draftVersion: string; draftStatus: string; draftSections: CertificationManualSection[]; draftContentUpdatedBy: string | null; draftContentUpdatedAt: string | null; publishedFileName: string | null; publishedTitle: string | null; publishedCode: string | null; publishedVersion: string | null; publishedStatus: string | null; publishedAt: string | null };
-const initialManualContent: CertificationManualContent = { title: "Manual de uso del sello de certificación", code: "CBDB-MUS-001", version: "1.0", status: "Aprobado", sections: [{ id: "guia-identidad-aplicacion", title: "Guía de identidad y aplicación", body: "Certificación Empresa Con B de Bienestar" }] };
+const initialManualContent: CertificationManualContent = { title: "Manual de uso del sello de certificación", code: "CBDB-MUS-001", version: "1.0", status: "Aprobado", sections: [] };
 const emptyRangeDraft: TariffRangeDraft = { minimumRevenue: "", maximumRevenue: "", applicationFee: "", annualCertificationFee: "" };
 const createManualSection = (): CertificationManualSection => ({ id: crypto.randomUUID(), title: "", body: "" });
 const areas = ["Gobernanza", "Trabajadores", "Clientes", "Comunidad", "Medio Ambiente"] as const;
@@ -40,6 +40,7 @@ export default function PortalAdminWorkspace() {
   const [manualError, setManualError] = useState("");
   const [manualNotice, setManualNotice] = useState("");
   const [manualUploading, setManualUploading] = useState(false);
+  const [manualReviewPending, setManualReviewPending] = useState(false);
 
   useEffect(() => {
     const savedManual = data?.manual ?? null;
@@ -49,8 +50,9 @@ export default function PortalAdminWorkspace() {
       code: savedManual.draftCode,
       version: savedManual.draftVersion,
       status: savedManual.draftStatus,
-      sections: savedManual.draftSections.length ? savedManual.draftSections : initialManualContent.sections,
+      sections: savedManual.draftSections,
     } : initialManualContent);
+    setManualReviewPending(Boolean(savedManual?.draftUploadedAt && (!savedManual.draftContentUpdatedAt || savedManual.draftUploadedAt >= savedManual.draftContentUpdatedAt)));
   }, [data?.manual]);
 
   useEffect(() => {
@@ -141,17 +143,18 @@ export default function PortalAdminWorkspace() {
     setManualNotice("");
     setManualUploading(true);
     try {
-      const draft = await uploadCertificationManual(manualFile);
+      const { draft, extraction } = await uploadCertificationManual(manualFile);
       setManual((current) => ({
+        ...current,
         draftFileName: draft.draftFileName,
         draftUploadedAt: draft.draftUploadedAt,
-        draftTitle: current?.draftTitle ?? initialManualContent.title,
-        draftCode: current?.draftCode ?? initialManualContent.code,
-        draftVersion: current?.draftVersion ?? initialManualContent.version,
-        draftStatus: current?.draftStatus ?? initialManualContent.status,
-        draftSections: current?.draftSections ?? [],
-        draftContentUpdatedBy: current?.draftContentUpdatedBy ?? null,
-        draftContentUpdatedAt: current?.draftContentUpdatedAt ?? null,
+        draftTitle: draft.draftTitle,
+        draftCode: draft.draftCode,
+        draftVersion: draft.draftVersion,
+        draftStatus: draft.draftStatus,
+        draftSections: draft.draftSections,
+        draftContentUpdatedBy: draft.draftContentUpdatedBy,
+        draftContentUpdatedAt: draft.draftContentUpdatedAt,
         publishedFileName: current?.publishedFileName ?? null,
         publishedTitle: current?.publishedTitle ?? null,
         publishedCode: current?.publishedCode ?? null,
@@ -159,8 +162,12 @@ export default function PortalAdminWorkspace() {
         publishedStatus: current?.publishedStatus ?? null,
         publishedAt: current?.publishedAt ?? null,
       }));
+      if (draft.draftSections.length) {
+        setManualContent({ title: draft.draftTitle, code: draft.draftCode, version: draft.draftVersion, status: draft.draftStatus, sections: draft.draftSections });
+      }
+      setManualReviewPending(true);
       setManualFile(null);
-      setManualNotice("Borrador del manual guardado. Aún no es visible públicamente.");
+      setManualNotice(extraction.warning ?? `Se extrajo texto de ${extraction.pagesWithText} de ${extraction.pageCount} páginas en ${extraction.sectionCount} secciones. Revisa y guarda el borrador; todavía no es público.`);
     } catch (uploadError) {
       setManualError(uploadError instanceof Error ? uploadError.message : "No se pudo guardar el borrador del manual.");
     } finally {
@@ -168,12 +175,12 @@ export default function PortalAdminWorkspace() {
     }
   };
 
-  const savedManualContent: CertificationManualContent = data?.manual ? {
-    title: data.manual.draftTitle,
-    code: data.manual.draftCode,
-    version: data.manual.draftVersion,
-    status: data.manual.draftStatus,
-    sections: data.manual.draftSections,
+  const savedManualContent: CertificationManualContent = manual ? {
+    title: manual.draftTitle,
+    code: manual.draftCode,
+    version: manual.draftVersion,
+    status: manual.draftStatus,
+    sections: manual.draftSections,
   } : { ...initialManualContent, sections: [] };
   const hasUnsavedManualContent = JSON.stringify(manualContent) !== JSON.stringify(savedManualContent);
   const hasCompleteManualContent = manualContent.sections.length > 0 && manualContent.sections.every((section) => section.title.trim() && section.body.trim());
@@ -182,7 +189,25 @@ export default function PortalAdminWorkspace() {
     setManualError("");
     setManualNotice("");
     try {
-      await saveManualContent.mutateAsync(manualContent);
+      const result = await saveManualContent.mutateAsync(manualContent);
+      setManual((current) => ({
+        draftFileName: current?.draftFileName ?? null,
+        draftUploadedAt: current?.draftUploadedAt ?? null,
+        draftTitle: result.manual.draftTitle,
+        draftCode: result.manual.draftCode,
+        draftVersion: result.manual.draftVersion,
+        draftStatus: result.manual.draftStatus,
+        draftSections: result.manual.draftSections,
+        draftContentUpdatedBy: result.manual.draftContentUpdatedBy,
+        draftContentUpdatedAt: result.manual.draftContentUpdatedAt,
+        publishedFileName: current?.publishedFileName ?? null,
+        publishedTitle: current?.publishedTitle ?? null,
+        publishedCode: current?.publishedCode ?? null,
+        publishedVersion: current?.publishedVersion ?? null,
+        publishedStatus: current?.publishedStatus ?? null,
+        publishedAt: current?.publishedAt ?? null,
+      }));
+      setManualReviewPending(false);
       setManualNotice("Contenido guardado como borrador. La página pública no cambia hasta publicarlo.");
     } catch {
       setManualError("No se pudo guardar el contenido del manual.");
@@ -266,7 +291,7 @@ export default function PortalAdminWorkspace() {
         <div className="manual-version-card"><span className="public-info-status">{manual?.publishedAt ? "Publicado" : "Sin publicación"}</span><strong>{manual?.publishedTitle ?? "La página pública espera su primera publicación"}</strong><small>{manual?.publishedCode ? `${manual.publishedCode} · Versión ${manual.publishedVersion} · ${manual.publishedStatus}` : "Solo se mostrará la versión publicada"}</small>{manual?.publishedAt && <small>Publicado {new Date(manual.publishedAt).toLocaleDateString("es")}</small>}</div>
       </div>
       <div className="manual-content-editor">
-        <div className="manual-editor-heading"><div><h3>Contenido del manual</h3><p>El PDF recibido aporta la portada y los datos institucionales. Añade aquí las secciones oficiales para construir la página pública.</p></div></div>
+        <div className="manual-editor-heading"><div><h3>Contenido del manual</h3><p>Al cargar el PDF, se extrae el texto seleccionable de todas sus páginas y se organiza en secciones editables. Revisa el resultado y publícalo solo cuando esté aprobado.</p></div></div>
         <div className="manual-metadata-fields">
           <label>Título<input maxLength={200} value={manualContent.title} onChange={(event) => setManualContent((current) => ({ ...current, title: event.target.value }))} /></label>
           <label>Código<input maxLength={50} value={manualContent.code} onChange={(event) => setManualContent((current) => ({ ...current, code: event.target.value }))} /></label>
@@ -279,10 +304,10 @@ export default function PortalAdminWorkspace() {
           <label>Contenido oficial<textarea required maxLength={20000} rows={6} placeholder="Escribe el texto aprobado. Separa los párrafos con una línea en blanco." value={section.body} onChange={(event) => setManualContent((current) => ({ ...current, sections: current.sections.map((item) => item.id === section.id ? { ...item, body: event.target.value } : item) }))} /></label>
         </article>)}</div>
         <button type="button" className="outline-button" onClick={() => setManualContent((current) => ({ ...current, sections: [...current.sections, createManualSection()] }))}>Añadir sección</button>
-        <div className="manual-actions"><button className="outline-button" type="button" disabled={!hasUnsavedManualContent || saveManualContent.isPending || !hasCompleteManualContent} onClick={saveManualContentDraft}>{saveManualContent.isPending ? "Guardando…" : "Guardar borrador del contenido"}</button><button className="primary-button" type="button" disabled={hasUnsavedManualContent || !hasCompleteManualContent || publishManual.isPending} onClick={publishManualDraft}>{publishManual.isPending ? "Publicando…" : "Publicar página"}</button></div>
-        <p className="tariff-field-hint">{!manualContent.sections.length ? "Todavía no hay políticas cargadas; la portada no contiene las reglas del sello." : hasUnsavedManualContent ? "Hay cambios sin guardar." : !hasCompleteManualContent ? "Completa el título y el contenido de cada sección." : "El borrador está completo y listo para publicación."}</p>
+        <div className="manual-actions"><button className="outline-button" type="button" disabled={(!hasUnsavedManualContent && !manualReviewPending) || saveManualContent.isPending || !hasCompleteManualContent} onClick={saveManualContentDraft}>{saveManualContent.isPending ? "Guardando…" : "Guardar borrador del contenido"}</button><button className="primary-button" type="button" disabled={hasUnsavedManualContent || !hasCompleteManualContent || manualReviewPending || publishManual.isPending} onClick={publishManualDraft}>{publishManual.isPending ? "Publicando…" : "Publicar página"}</button></div>
+        <p className="tariff-field-hint">{!manualContent.sections.length ? "Todavía no hay texto extraído; la portada no contiene las reglas del sello." : manualReviewPending ? "Revisa cada sección extraída y guarda el borrador antes de publicarlo." : hasUnsavedManualContent ? "Hay cambios sin guardar." : !hasCompleteManualContent ? "Completa el título y el contenido de cada sección." : "El borrador está completo y listo para publicación."}</p>
       </div>
-      <div className="manual-upload-form"><label htmlFor="certification-manual-file">PDF de referencia opcional <span>(PDF, máximo 8 MB; se conservará como descarga)</span><input id="certification-manual-file" type="file" accept="application/pdf,.pdf" onChange={(event) => { const file = event.target.files?.[0] ?? null; setManualError(""); if (file && file.size > 8 * 1024 * 1024) { setManualFile(null); setManualError("El PDF del manual no puede superar 8 MB."); return; } setManualFile(file); }} /></label><div className="manual-actions"><button className="outline-button" type="button" disabled={!manualFile || manualUploading} onClick={saveManualDraft}>{manualUploading ? "Guardando…" : "Guardar PDF de referencia"}</button></div></div>
+      <div className="manual-upload-form"><label htmlFor="certification-manual-file">Cargar el manual completo en PDF <span>(PDF, máximo 8 MB; se extraerá el texto y el original quedará disponible como descarga)</span><input id="certification-manual-file" type="file" accept="application/pdf,.pdf" onChange={(event) => { const file = event.target.files?.[0] ?? null; setManualError(""); if (file && file.size > 8 * 1024 * 1024) { setManualFile(null); setManualError("El PDF del manual no puede superar 8 MB."); return; } setManualFile(file); }} /></label><div className="manual-actions"><button className="outline-button" type="button" disabled={!manualFile || manualUploading} onClick={saveManualDraft}>{manualUploading ? "Extrayendo texto…" : "Extraer y guardar borrador"}</button></div></div>
       {manualError && <p className="form-error" role="alert">{manualError}</p>}
       {manualNotice && <p className="tariff-success" role="status">{manualNotice}</p>}
       <a className="manual-public-link" href="/manual-de-marca" target="_blank" rel="noreferrer">Ver página pública del manual</a>

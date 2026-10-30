@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { createError, defineEventHandler, getRequestHeader, readFormData, setResponseHeader } from "h3";
 
+import { extractCertificationManual, ManualPdfExtractionError } from "../../certification-manual-pdf";
 import { getDb, schema } from "../../db";
 import { getSupabaseSession, isSameOriginAuthRequest } from "../../supabase-auth";
 import { getPortalRoles } from "../../portal-roles";
@@ -32,19 +33,38 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: "El archivo seleccionado no es un PDF válido." });
   }
 
+  let extraction: Awaited<ReturnType<typeof extractCertificationManual>>;
+  try {
+    extraction = await extractCertificationManual(pdfBuffer);
+  } catch (error) {
+    if (error instanceof ManualPdfExtractionError) {
+      throw createError({ statusCode: 400, statusMessage: error.message });
+    }
+    throw createError({ statusCode: 400, statusMessage: "No fue posible leer el PDF. Verifica que el archivo no esté dañado." });
+  }
+
   const fileName = file.name.replace(/[^\p{L}\p{N}._-]+/gu, "_").slice(0, 120) || "manual-sello.pdf";
   const uploadedAt = new Date().toISOString();
   const db = getDb();
+  const draftSections = extraction.sections.length ? extraction.sections : undefined;
   await db.insert(schema.certificationManuals).values({
     id: "current",
     draftFileName: fileName,
     draftPdfBase64: pdfBuffer.toString("base64"),
     draftUploadedBy: email,
     draftUploadedAt: uploadedAt,
+    ...(draftSections ? { draftSections, draftContentUpdatedBy: email, draftContentUpdatedAt: uploadedAt } : {}),
   }).onConflictDoUpdate({
     target: schema.certificationManuals.id,
-    set: { draftFileName: fileName, draftPdfBase64: pdfBuffer.toString("base64"), draftUploadedBy: email, draftUploadedAt: uploadedAt },
+    set: {
+      draftFileName: fileName,
+      draftPdfBase64: pdfBuffer.toString("base64"),
+      draftUploadedBy: email,
+      draftUploadedAt: uploadedAt,
+      ...(draftSections ? { draftSections, draftContentUpdatedBy: email, draftContentUpdatedAt: uploadedAt } : {}),
+    },
   });
-  const [manual] = await db.select({ draftFileName: schema.certificationManuals.draftFileName, draftUploadedAt: schema.certificationManuals.draftUploadedAt }).from(schema.certificationManuals).where(eq(schema.certificationManuals.id, "current")).limit(1);
-  return { draft: manual };
+  const [manual] = await db.select({ draftFileName: schema.certificationManuals.draftFileName, draftUploadedAt: schema.certificationManuals.draftUploadedAt, draftTitle: schema.certificationManuals.draftTitle, draftCode: schema.certificationManuals.draftCode, draftVersion: schema.certificationManuals.draftVersion, draftStatus: schema.certificationManuals.draftStatus, draftSections: schema.certificationManuals.draftSections, draftContentUpdatedBy: schema.certificationManuals.draftContentUpdatedBy, draftContentUpdatedAt: schema.certificationManuals.draftContentUpdatedAt }).from(schema.certificationManuals).where(eq(schema.certificationManuals.id, "current")).limit(1);
+  const warning = extraction.pagesWithoutText.length ? `No se detectó texto seleccionable en las páginas ${extraction.pagesWithoutText.join(", ")}. Esas páginas pueden contener imágenes o escaneos; el portal no aplica OCR.` : extraction.sections.length ? null : "No se encontró texto seleccionable en el PDF. El archivo se guardó, pero el contenido deberá transcribirse manualmente.";
+  return { draft: manual, extraction: { pageCount: extraction.pageCount, pagesWithText: extraction.pagesWithText, sectionCount: extraction.sections.length, warning } };
 });
