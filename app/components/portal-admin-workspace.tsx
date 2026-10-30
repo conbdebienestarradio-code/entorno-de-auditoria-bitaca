@@ -1,6 +1,6 @@
 import { useActionMutation, useActionQuery } from "@agent-native/core/client/hooks";
 import { useEffect, useState, type FormEvent } from "react";
-import { IconArrowRight, IconCreditCard, IconFileText, IconLock } from "@tabler/icons-react";
+import { IconArrowRight, IconChevronDown, IconCreditCard, IconFileText, IconLock } from "@tabler/icons-react";
 
 type TariffRange = { id: string; minimumRevenue: number; maximumRevenue: number | null; applicationFee: number; annualCertificationFee: number };
 type TariffRangeDraft = { minimumRevenue: string; maximumRevenue: string; applicationFee: string; annualCertificationFee: string };
@@ -25,6 +25,7 @@ export default function PortalAdminWorkspace() {
   const [tariffError, setTariffError] = useState("");
   const [tariffNotice, setTariffNotice] = useState("");
   const [activeSection, setActiveSection] = useState<"requirements" | "costs">("requirements");
+  const [catalogExpanded, setCatalogExpanded] = useState(false);
 
   useEffect(() => {
     if (!data?.tariffs) return;
@@ -71,6 +72,7 @@ export default function PortalAdminWorkspace() {
       setTitle("");
       setInstructions("");
       setEvidence("");
+      setCatalogExpanded(true);
     } catch {
       setCatalogError("No se pudo agregar el requisito. Verifica que el código no exista.");
     }
@@ -126,7 +128,8 @@ export default function PortalAdminWorkspace() {
         {catalogError && <p className="form-error" role="alert">{catalogError}</p>}
         <button className="primary-button" type="submit" disabled={createRequirement.isPending}>{createRequirement.isPending ? "Guardando…" : "Agregar al catálogo"}<IconArrowRight size={17} /></button>
       </form>
-      <div className="admin-catalog-list">
+      <button className="admin-catalog-toggle" type="button" aria-expanded={catalogExpanded} aria-controls="admin-catalog-list" onClick={() => setCatalogExpanded((expanded) => !expanded)}><span>Lista del catálogo <small>{data?.requirements.length ?? 0} requisitos</small></span><IconChevronDown size={18} /></button>
+      <div id="admin-catalog-list" className="admin-catalog-list" hidden={!catalogExpanded}>
         {data?.requirements.map((requirement) => <article className={`admin-catalog-item ${requirement.active ? "" : "is-archived"}`} key={requirement.id}><div><span>{requirement.area} · {requirement.code}</span><strong>{requirement.title}</strong>{!requirement.active && <small>Archivado</small>}</div><button type="button" className="outline-button small" disabled={setRequirementActive.isPending} onClick={() => toggleRequirement(requirement.id, !requirement.active)}>{requirement.active ? "Archivar" : "Reactivar"}</button></article>)}
         {!isLoading && !data?.requirements.length && <p className="tariff-field-hint">No hay requisitos en el catálogo.</p>}
       </div>

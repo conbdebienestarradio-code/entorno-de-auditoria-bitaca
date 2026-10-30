@@ -443,7 +443,17 @@
 .admin-submenu button:hover{background:#f6f8fb;color:#0e2c55}
 .admin-submenu button.is-active{background:#0e2c55;color:#fff}
 .admin-submenu button:focus-visible{outline:3px solid #f8b333;outline-offset:2px}
-.admin-catalog-list{display:grid;gap:8px;margin-top:16px}
+.admin-catalog-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin-top:16px;padding:12px 14px;border:1px solid #e1e7ef;border-radius:9px;background:#f8fafc;color:#0e2c55;text-align:left;font:inherit;cursor:pointer}
+.admin-catalog-toggle>span{display:flex;align-items:center;gap:10px;font-size:11px;font-weight:700}
+.admin-catalog-toggle small{color:#718096;font-size:9px;font-weight:600}
+.admin-catalog-toggle svg{flex:none;transition:transform .18s ease}
+.admin-catalog-toggle[aria-expanded="true"] svg{transform:rotate(180deg)}
+.admin-catalog-toggle:hover{border-color:#bdcad9;background:#f2f5f9}
+.admin-catalog-toggle:focus-visible{outline:3px solid #f8b333;outline-offset:2px}
+.admin-catalog-list{display:grid;gap:8px;max-height:320px;overflow-y:auto;overscroll-behavior:contain;padding-right:5px}
+.admin-catalog-list[hidden]{display:none}
+.admin-catalog-list::-webkit-scrollbar{width:7px}
+.admin-catalog-list::-webkit-scrollbar-thumb{border-radius:8px;background:#c4cfdd}
 .admin-catalog-item{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px;border:1px solid #e1e7ef;border-radius:9px;background:#f8fafc}
 .admin-catalog-item>div{display:grid;gap:4px;min-width:0}
 .admin-catalog-item>div>span,.admin-catalog-item small{color:#718096;font-size:10px}
