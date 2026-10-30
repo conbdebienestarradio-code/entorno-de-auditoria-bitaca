@@ -260,6 +260,9 @@
 @media(max-width:420px){.topbar-account{font-size:0}.topbar-account:after{content:"Salir";font-size:10px}.metrics-grid{gap:8px}.metric-card{min-height:123px;padding:13px}.metric-card>strong.metric-state{font-size:12px}.welcome-row{gap:8px}.updated-pill{padding:6px 8px}.status-heading{font-size:11px}.panel-heading{flex-direction:column}.panel-heading .outline-button{align-self:flex-start}.area-chip{font-size:8px;padding:6px}.payment-steps{grid-template-columns:1fr;gap:10px}.payment-steps>div{grid-template-columns:30px 1fr;align-items:baseline}.payment-steps small{grid-column:2}}
 
 .portal-sidebar{background:#0e2c55;color:#d9e5ef}
+.brand-lockup{align-items:center;gap:9px}
+.brand-logo{display:block;width:58px;height:84px;flex:none;object-fit:contain;mix-blend-mode:screen}
+.brand-caption{max-width:72px;margin-top:0;font-size:9px;line-height:1.4}
 .brand-mark{border-color:#8ba2c0;color:#f8b333}
 .brand-caption,.org-switcher-copy small,.profile-row small,.profile-chevron{color:#b8c8dc}
 .workspace-label,.nav-section-label{color:#a8bbd3}

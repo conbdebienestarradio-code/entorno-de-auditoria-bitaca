@@ -149,7 +149,8 @@ export default function HomeRoute() {
     <div className="portal-shell">
       <aside className={`portal-sidebar ${mobileOpen ? "is-open" : ""}`}>
         <div className="brand-lockup">
-          <div><div className="brand-name">Con B de Bienestar</div><div className="brand-caption">Portal de certificación</div></div>
+          <img className="brand-logo" src="https://cdn.builder.io/api/v1/image/assets%2Fa06e37a887ba482b85b94f22d08d4f52%2F0700d508e43543ad9a5d6d97cc65acdd?format=webp&width=800&height=1200" alt="Empresa Con B de Bienestar Certificada" />
+          <div className="brand-caption">Portal de certificación</div>
           <button className="icon-button sidebar-close" aria-label="Cerrar menú" onClick={() => setMobileOpen(false)}><IconX size={18} /></button>
         </div>
         <div className="workspace-label">EMPRESAS Y EXPEDIENTES</div>
