@@ -23,7 +23,7 @@ export function meta() {
 
 export default function HomeRoute() {
   const { data, isLoading, error } = useActionQuery("get-certification-dashboard", {});
-  const { data: roleData } = useActionQuery("get-current-user-roles", {});
+  const { data: roleData, isLoading: rolesLoading, error: rolesError } = useActionQuery("get-current-user-roles", {});
   const createOrganization = useActionMutation("create-organization");
   const assignedRoles = roleData?.roles ?? [];
   const isAuditor = assignedRoles.includes("auditor");
@@ -37,6 +37,8 @@ export default function HomeRoute() {
   const [formError, setFormError] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   const requirements = data?.requirements ?? [];
   const filteredRequirements = useMemo(() => requirements.filter((item) => {
     const matchesArea = activeArea === "Todas" || item.area === activeArea;
@@ -46,6 +48,7 @@ export default function HomeRoute() {
   const areasCount = new Set(requirements.map((item) => item.area)).size;
   const organization = data?.organization;
   const dossier = data?.dossier;
+  const accountEmail = roleData?.email ?? organization?.ownerEmail;
 
   const submitOrganization = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -54,6 +57,16 @@ export default function HomeRoute() {
       await createOrganization.mutateAsync({ name: orgName, sector: sector || undefined });
     } catch {
       setFormError("No se pudo guardar la organización. Intenta nuevamente o contacta al equipo de CBDB.");
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (!window.confirm("¿Seguro que deseas cerrar sesión del portal?")) return;
+    setLogoutError("");
+    try {
+      await signOutFromPortal();
+    } catch {
+      setLogoutError("No se pudo cerrar la sesión. Intenta nuevamente.");
     }
   };
 
@@ -77,17 +90,20 @@ export default function HomeRoute() {
             ...(isAuditor ? [{ label: "Auditoría", icon: IconShieldCheck }] : []),
             ...(isAdmin ? [{ label: "Administración", icon: IconLock }] : []),
           ].map(({ label, icon: Icon }) => (
-            <button key={label} className={`nav-item ${activeNav === label ? "active" : ""}`} onClick={() => { setActiveNav(label); setMobileOpen(false); }}><Icon size={19} stroke={1.7} /><span>{label}</span>{label === "Expediente" && <span className="nav-badge">{requirements.length}</span>}</button>
+            <button key={label} className={`nav-item ${activeNav === label ? "active" : ""}`} onClick={() => { setActiveNav(label); setMobileOpen(false); setAccountMenuOpen(false); }}><Icon size={19} stroke={1.7} /><span>{label}</span>{label === "Expediente" && <span className="nav-badge">{requirements.length}</span>}</button>
           ))}
         </nav>
         <div className="sidebar-bottom">
           <div className="help-card"><div className="help-icon"><IconHelpCircle size={18} /></div><strong>¿Necesitas ayuda?</strong><p>El equipo CBDB puede orientarte durante tu proceso.</p><span className="help-contact">Consulta los canales de atención publicados por CBDB.</span></div>
-          <button className="profile-row" onClick={() => signOutFromPortal()}><span className="profile-avatar">{organization?.ownerEmail?.slice(0, 1).toUpperCase() ?? "U"}</span><span><strong>Mi cuenta</strong><small>{roleLabels.length ? `${roleLabels.join(" · ")} · ${organization?.ownerEmail ?? "Cuenta del portal"}` : organization?.ownerEmail ?? "Sesión iniciada"}</small></span><IconChevronRight className="profile-chevron" size={16} /></button>
+          <div className="account-area">
+            <button className="profile-row" type="button" aria-expanded={accountMenuOpen} aria-controls="portal-account-menu" onClick={() => setAccountMenuOpen(!accountMenuOpen)}><span className="profile-avatar">{accountEmail?.slice(0, 1).toUpperCase() ?? "U"}</span><span><strong>Mi cuenta</strong><small>{roleLabels.length ? roleLabels.join(" · ") : rolesLoading ? "Consultando permisos…" : rolesError ? "Permisos no disponibles" : "Sin roles asignados"}</small></span><IconChevronDown className="profile-chevron" size={16} /></button>
+            {accountMenuOpen && <div className="account-menu" id="portal-account-menu"><div className="account-menu-heading"><strong>Cuenta del portal</strong><span>{accountEmail ?? "Sesión iniciada"}</span></div><div className="account-menu-roles" aria-label="Roles asignados">{roleLabels.length ? roleLabels.map((role) => <span className="account-role-pill" key={role}>{role}</span>) : <span className="account-role-status">{rolesLoading ? "Consultando permisos…" : rolesError ? "No fue posible consultar los permisos." : "No hay roles asignados."}</span>}</div>{logoutError && <p className="account-menu-error" role="alert">{logoutError}</p>}<button className="account-menu-action" type="button" onClick={handleSignOut}>Cerrar sesión</button></div>}
+          </div>
         </div>
       </aside>
 
       <main className="portal-main">
-        <header className="topbar"><button className="icon-button mobile-menu" aria-label="Abrir menú" onClick={() => setMobileOpen(true)}><IconMenu2 size={20} /></button><div className="breadcrumbs"><span>Portal privado</span><IconChevronRight size={15} /><strong>{activeNav}</strong></div><div className="topbar-actions"><span className="secure-label"><IconLock size={15} /> Espacio seguro</span><div className="notification-wrap"><button className="notification-button" aria-label="Notificaciones" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><IconBell size={19} /></button>{notificationsOpen && <div className="notification-popover"><strong>Notificaciones</strong><p>Aún no tienes avisos en tu portal.</p></div>}</div><button className="topbar-account" onClick={() => signOutFromPortal()}>Cerrar sesión</button></div></header>
+        <header className="topbar"><button className="icon-button mobile-menu" aria-label="Abrir menú" onClick={() => setMobileOpen(true)}><IconMenu2 size={20} /></button><div className="breadcrumbs"><span>Portal privado</span><IconChevronRight size={15} /><strong>{activeNav}</strong></div><div className="topbar-actions"><span className="secure-label"><IconLock size={15} /> Espacio seguro</span><div className="notification-wrap"><button className="notification-button" aria-label="Notificaciones" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><IconBell size={19} /></button>{notificationsOpen && <div className="notification-popover"><strong>Notificaciones</strong><p>Aún no tienes avisos en tu portal.</p></div>}</div><button className="topbar-account" onClick={handleSignOut}>Cerrar sesión</button></div></header>
 
         <div className="page-content">
           {activeNav === "Inicio" && <>

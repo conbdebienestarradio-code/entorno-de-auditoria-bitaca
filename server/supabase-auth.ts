@@ -231,6 +231,7 @@ export async function getSupabaseSession(event: H3Event) {
   return {
     email: user.email,
     userId: user.id,
+    authUserId: user.id,
     ...(typeof metadataName === "string" ? { name: metadataName } : {}),
     emailVerified: Boolean(user.email_confirmed_at || user.confirmed_at),
   };

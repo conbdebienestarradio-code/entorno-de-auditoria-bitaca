@@ -269,6 +269,17 @@
 .nav-item:hover{background:#21436c;color:#fff}
 .nav-item.active{background:#f8b333;color:#0e2c55}
 .active .nav-badge{background:#0e2c55;color:#fff}
+.account-area{position:relative}
+.account-menu{position:absolute;left:0;bottom:calc(100% + 8px);z-index:40;width:100%;padding:14px;background:#15365e;border:1px solid #355577;border-radius:12px;box-shadow:0 12px 28px #081b3533;color:#fff}
+.account-menu-heading strong,.account-menu-heading span{display:block}
+.account-menu-heading strong{font-size:12px}
+.account-menu-heading span{margin-top:5px;color:#b8c8dc;font-size:10px;line-height:1.4;overflow-wrap:anywhere}
+.account-menu-roles{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.account-role-pill{padding:5px 8px;border-radius:999px;background:#21436c;color:#fff;font-size:10px;font-weight:700}
+.account-role-status{color:#b8c8dc;font-size:10px;line-height:1.4}
+.account-menu-error{margin:0 0 9px;color:#ffc1bb;font-size:11px}
+.account-menu-action{width:100%;padding:9px 10px;border:0;border-radius:8px;background:#f8b333;color:#0e2c55;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.profile-row[aria-expanded="true"] .profile-chevron{transform:rotate(180deg)}
 .help-icon{color:#f8b333}
 .help-card p{color:#c5d3e4}
 .help-card a{color:#f8b333}

@@ -10,8 +10,9 @@ export default defineAction({
   http: { method: "GET" },
   requiresAuth: true,
   run: async () => {
-    const authUserId = getRequestContext()?.authUserId;
+    const session = getRequestContext();
+    const authUserId = session?.authUserId;
     if (!authUserId) fail("Inicia sesión con una cuenta verificada para consultar tus permisos.", { statusCode: 401 });
-    return { roles: await getPortalRoles(authUserId) };
+    return { email: session?.userEmail, roles: await getPortalRoles(authUserId) };
   },
 });
