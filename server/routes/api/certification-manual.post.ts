@@ -39,7 +39,7 @@ export default defineEventHandler(async (event) => {
     const pdfBase64 = existing?.draftPdfBase64 ?? existing?.publishedPdfBase64;
     if (!pdfBase64) throw createError({ statusCode: 404, statusMessage: "No hay un PDF guardado para volver a extraer." });
     pdfBuffer = Buffer.from(pdfBase64, "base64");
-    fileName = existing.draftFileName ?? existing.publishedFileName ?? "manual-sello.pdf";
+    fileName = existing?.draftFileName ?? existing?.publishedFileName ?? "manual-sello.pdf";
   } else {
     throw createError({ statusCode: 400, statusMessage: "Adjunta un PDF de hasta 8 MB." });
   }
@@ -57,7 +57,6 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: "No fue posible leer el PDF. Verifica que el archivo no esté dañado." });
   }
 
-  const fileName = file.name.replace(/[^\p{L}\p{N}._-]+/gu, "_").slice(0, 120) || "manual-sello.pdf";
   const uploadedAt = new Date().toISOString();
   const db = getDb();
   const draftSections = extraction.sections.length ? extraction.sections : undefined;
