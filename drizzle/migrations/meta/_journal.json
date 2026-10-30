@@ -64,6 +64,13 @@
       "when": 1793374892737,
       "tag": "0008_tidy_satana",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1793376369208,
+      "tag": "0009_mighty_sentinels",
+      "breakpoints": true
     }
   ]
 }

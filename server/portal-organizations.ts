@@ -12,10 +12,23 @@ export async function getAccessibleOrganizations() {
 
   const roles = await getPortalRoles({ authUserId: context.authUserId, email });
   const db = getDb();
+  const organizationFields = {
+    id: schema.organizations.id,
+    name: schema.organizations.name,
+    sector: schema.organizations.sector,
+    entityType: schema.organizations.entityType,
+    ownerEmail: schema.organizations.ownerEmail,
+    hasRif: schema.organizations.hasRif,
+    rifPresent: sql<boolean>`${schema.organizations.rif} IS NOT NULL`,
+    workerCountPresent: sql<boolean>`${schema.organizations.workerCount} IS NOT NULL AND (${schema.organizations.registrationDetailsCompleted} = true OR ${schema.organizations.workerCount} <> 0)`,
+    annualRevenuePresent: sql<boolean>`${schema.organizations.annualRevenue} IS NOT NULL`,
+    registrationDetailsCompleted: schema.organizations.registrationDetailsCompleted,
+    status: schema.organizations.status,
+  };
   if (roles.includes("admin") || roles.includes("auditor")) {
-    return db.select().from(schema.organizations).orderBy(asc(schema.organizations.name));
+    return db.select(organizationFields).from(schema.organizations).orderBy(asc(schema.organizations.name));
   }
-  return db.select().from(schema.organizations).where(sql`lower(${schema.organizations.ownerEmail}) = lower(${email})`).orderBy(asc(schema.organizations.name));
+  return db.select(organizationFields).from(schema.organizations).where(sql`lower(${schema.organizations.ownerEmail}) = lower(${email})`).orderBy(asc(schema.organizations.name));
 }
 
 export async function requireAccessibleOrganization(organizationId: string) {
