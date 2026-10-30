@@ -4,7 +4,10 @@ import { createAuthPlugin } from "@agent-native/core/server";
 import { getSupabaseSession } from "../supabase-auth";
 
 export default createAuthPlugin({
-  getSession: getSupabaseSession,
+  getSession: async (event) => {
+    const session = await getSupabaseSession(event);
+    return session?.emailVerified ? session : null;
+  },
   rootAuth: false,
   publicPaths: ["/", "/baremos", "/empresas-certificadas", "/manual-de-marca", "/api/auth/supabase/login", "/api/auth/supabase/logout"],
   workspaceAppPublicPaths: ["/", "/baremos", "/empresas-certificadas", "/manual-de-marca"],

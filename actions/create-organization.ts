@@ -12,13 +12,16 @@ export default defineAction({
     const email = getRequestUserEmail();
     if (!email) fail("Inicia sesión para registrar una organización.", { statusCode: 401 });
     const db = getDb();
-    const [existing] = await db.select({ id: schema.organizations.id }).from(schema.organizations).where(eq(schema.organizations.ownerEmail, email)).limit(1);
-    if (existing) fail("Esta cuenta ya tiene una organización registrada.", { statusCode: 409 });
     const organizationId = crypto.randomUUID();
     const dossierId = crypto.randomUUID();
     const [dossier] = await db.transaction(async (tx) => {
       await tx.insert(schema.organizations).values({ id: organizationId, name: name.trim(), sector: sector?.trim() || null, ownerEmail: email });
-      return tx.insert(schema.dossiers).values({ id: dossierId, organizationId }).returning();
+      const [createdDossier] = await tx.insert(schema.dossiers).values({ id: dossierId, organizationId }).returning();
+      const activeRequirements = await tx.select({ id: schema.requirements.id, requirementType: schema.requirements.requirementType }).from(schema.requirements).where(eq(schema.requirements.active, true));
+      if (activeRequirements.length) {
+        await tx.insert(schema.dossierRequirements).values(activeRequirements.map((requirement) => ({ dossierId, requirementId: requirement.id, required: false, updatedBy: email })));
+      }
+      return [createdDossier];
     });
     return { organizationId, dossierId: dossier.id, status: dossier.status, message: "Organización registrada. El expediente se ha creado como borrador." };
   },

@@ -20,7 +20,7 @@ type LocalEvidence = { file: File; url: string };
 type PaymentKind = "application" | "annualCertification";
 type EvidenceMessage = { id: string; author: DemoRole; sentAt: string; text: string };
 
-const areas: Area[] = ["Todas", "Gobernanza", "Trabajadores", "Comunidad", "Medio Ambiente", "Clientes"];
+const areas: Area[] = ["Todas", "Gobernanza", "Trabajadores", "Clientes", "Comunidad", "Medio Ambiente"];
 const areaColors: Record<string, string> = {
   Gobernanza: "area-green",
   Trabajadores: "area-blue",

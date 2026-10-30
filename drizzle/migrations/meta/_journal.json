@@ -29,6 +29,20 @@
       "when": 1793367444937,
       "tag": "0003_fat_the_renegades",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793371133518,
+      "tag": "0004_short_leech",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793371496850,
+      "tag": "0005_mature_felicia_hardy",
+      "breakpoints": true
     }
   ]
 }

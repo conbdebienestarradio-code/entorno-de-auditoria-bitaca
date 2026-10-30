@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { APP_TITLE } from "@/lib/app-config";
 
 type Area = "Todas" | "Gobernanza" | "Trabajadores" | "Comunidad" | "Medio Ambiente" | "Clientes";
-const areas: Area[] = ["Todas", "Gobernanza", "Trabajadores", "Comunidad", "Medio Ambiente", "Clientes"];
+const areas: Area[] = ["Todas", "Gobernanza", "Trabajadores", "Clientes", "Comunidad", "Medio Ambiente"];
 const areaColors: Record<string, string> = {
   Gobernanza: "area-green",
   Trabajadores: "area-blue",
@@ -22,9 +22,13 @@ export function meta() {
 }
 
 export default function HomeRoute() {
-  const { data, isLoading, error } = useActionQuery("get-certification-dashboard", {});
+  const [selectedOrganizationId, setSelectedOrganizationId] = useState("");
+  const [showCreateOrganization, setShowCreateOrganization] = useState(false);
+  const { data, isLoading, error } = useActionQuery("get-certification-dashboard", { organizationId: selectedOrganizationId || undefined });
   const { data: roleData, isLoading: rolesLoading, error: rolesError } = useActionQuery("get-current-user-roles", {});
   const createOrganization = useActionMutation("create-organization");
+  const createRequirement = useActionMutation("create-catalog-requirement");
+  const setDossierRequirement = useActionMutation("set-dossier-requirement");
   const assignedRoles = roleData?.roles ?? [];
   const isAuditor = assignedRoles.includes("auditor");
   const isAdmin = assignedRoles.includes("admin");
@@ -35,6 +39,12 @@ export default function HomeRoute() {
   const [orgName, setOrgName] = useState("");
   const [sector, setSector] = useState("");
   const [formError, setFormError] = useState("");
+  const [requirementCode, setRequirementCode] = useState("");
+  const [requirementArea, setRequirementArea] = useState<Exclude<Area, "Todas">>("Gobernanza");
+  const [requirementTitle, setRequirementTitle] = useState("");
+  const [requirementInstructions, setRequirementInstructions] = useState("");
+  const [requirementEvidence, setRequirementEvidence] = useState("");
+  const [requirementError, setRequirementError] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -54,9 +64,36 @@ export default function HomeRoute() {
     event.preventDefault();
     setFormError("");
     try {
-      await createOrganization.mutateAsync({ name: orgName, sector: sector || undefined });
+      const result = await createOrganization.mutateAsync({ name: orgName, sector: sector || undefined });
+      setSelectedOrganizationId(result.organizationId);
+      setShowCreateOrganization(false);
+      setOrgName("");
+      setSector("");
     } catch {
       setFormError("No se pudo guardar la organización. Intenta nuevamente o contacta al equipo de CBDB.");
+    }
+  };
+
+  const submitRequirement = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setRequirementError("");
+    try {
+      await createRequirement.mutateAsync({ code: requirementCode.trim().toUpperCase(), area: requirementArea, title: requirementTitle, instructions: requirementInstructions, requestedEvidence: requirementEvidence });
+      setRequirementCode("");
+      setRequirementTitle("");
+      setRequirementInstructions("");
+      setRequirementEvidence("");
+    } catch {
+      setRequirementError("No se pudo agregar el requisito. Verifica el código o intenta nuevamente.");
+    }
+  };
+
+  const handleRequirementToggle = async (requirementId: string, required: boolean) => {
+    if (!data?.dossier) return;
+    try {
+      await setDossierRequirement.mutateAsync({ dossierId: data.dossier.id, requirementId, required });
+    } catch {
+      setRequirementError("No se pudo actualizar la solicitud para este expediente.");
     }
   };
 
@@ -77,8 +114,9 @@ export default function HomeRoute() {
           <div><div className="brand-name">Con B de Bienestar</div><div className="brand-caption">Portal de certificación</div></div>
           <button className="icon-button sidebar-close" aria-label="Cerrar menú" onClick={() => setMobileOpen(false)}><IconX size={18} /></button>
         </div>
-        <div className="workspace-label">ESPACIO DE ORGANIZACIÓN</div>
-        <div className="org-switcher"><span className="org-avatar">{organization?.name?.slice(0, 1).toUpperCase() ?? "O"}</span><span className="org-switcher-copy"><strong>{organization?.name ?? "Mi organización"}</strong><small>{organization ? "Expediente privado" : "Configura tu perfil"}</small></span><IconChevronDown size={15} /></div>
+        <div className="workspace-label">EMPRESAS Y EXPEDIENTES</div>
+        <div className="org-switcher"><span className="org-avatar">{organization?.name?.slice(0, 1).toUpperCase() ?? "O"}</span><span className="org-switcher-copy"><strong>{organization?.name ?? "Selecciona una empresa"}</strong><small>{data?.organizations?.length ?? 0} empresas disponibles</small><select aria-label="Seleccionar empresa" value={organization?.id ?? ""} onChange={(event) => setSelectedOrganizationId(event.target.value)}>{(data?.organizations ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></span><IconChevronDown size={15} /></div>
+        <button className="new-organization-link" type="button" onClick={() => { setShowCreateOrganization(true); setActiveNav("Inicio"); }}>+ Agregar empresa</button>
         <div className="nav-section-label">PRINCIPAL</div>
         <nav className="side-nav" aria-label="Navegación principal">
           {[
@@ -108,7 +146,7 @@ export default function HomeRoute() {
         <div className="page-content">
           {activeNav === "Inicio" && <>
             <div className="welcome-row"><div><div className="eyebrow">TU PROCESO, PASO A PASO</div><h1>Bienvenida a tu espacio<span className="title-period">.</span></h1><p className="page-intro">Aquí podrás gestionar el proceso de reconocimiento Empresa Con B de Bienestar.</p></div><div className="updated-pill"><span className="live-dot" /> Portal privado</div></div>
-            {!organization ? <section className="onboarding-card"><div className="onboarding-icon"><IconBuilding size={23} /></div><div className="onboarding-copy"><span className="eyebrow">PRIMER PASO</span><h2>Registra tu organización</h2><p>Comienza creando tu espacio privado. Luego podrás avanzar con la aplicación y preparar tus evidencias.</p></div><form className="organization-form" onSubmit={submitOrganization}><label htmlFor="org-name">Nombre de la organización</label><input id="org-name" required minLength={2} maxLength={160} value={orgName} onChange={(event) => setOrgName(event.target.value)} placeholder="Ej. Empresa de Bienestar, C.A." /><label htmlFor="org-sector">Sector <span>(opcional)</span></label><input id="org-sector" maxLength={100} value={sector} onChange={(event) => setSector(event.target.value)} placeholder="Ej. Alimentos, servicios, educación" />{formError && <p className="form-error" role="alert">{formError}</p>}<button className="primary-button" type="submit" disabled={createOrganization.isPending}>{createOrganization.isPending ? "Guardando…" : "Crear espacio de organización"}<IconArrowRight size={17} /></button><small className="form-note"><IconLock size={13} /> Tu información solo será visible para usuarios autorizados.</small></form></section> : <>
+            {!organization || showCreateOrganization ? <section className="onboarding-card"><div className="onboarding-icon"><IconBuilding size={23} /></div><div className="onboarding-copy"><span className="eyebrow">{organization ? "NUEVA EMPRESA" : "PRIMER PASO"}</span><h2>{organization ? "Registra otra empresa" : "Registra tu organización"}</h2><p>{organization ? "Cada empresa tendrá su propio expediente, pagos y requisitos solicitados." : "Comienza creando el primer espacio privado para continuar con la aplicación."}</p></div><form className="organization-form" onSubmit={submitOrganization}><label htmlFor="org-name">Nombre de la organización</label><input id="org-name" required minLength={2} maxLength={160} value={orgName} onChange={(event) => setOrgName(event.target.value)} placeholder="Ej. Empresa de Bienestar, C.A." /><label htmlFor="org-sector">Sector <span>(opcional)</span></label><input id="org-sector" maxLength={100} value={sector} onChange={(event) => setSector(event.target.value)} placeholder="Ej. Alimentos, servicios, educación" />{formError && <p className="form-error" role="alert">{formError}</p>}<div className="organization-form-actions"><button className="primary-button" type="submit" disabled={createOrganization.isPending}>{createOrganization.isPending ? "Guardando…" : "Crear expediente"}<IconArrowRight size={17} /></button>{organization && <button className="outline-button" type="button" onClick={() => setShowCreateOrganization(false)}>Cancelar</button>}</div><small className="form-note"><IconLock size={13} /> Los datos de cada empresa se guardan en un expediente independiente.</small></form></section> : <>
               <section className="status-banner"><div className="status-icon"><IconClock size={21} /></div><div className="status-copy"><div className="status-heading">{dossier?.status === "borrador" ? "Tu expediente está en preparación" : "Estado de tu expediente"}<span className="status-tag">{dossier?.status === "borrador" ? "Borrador" : dossier?.status}</span></div><p>El reconocimiento aún no ha sido otorgado. Completa los pasos de aplicación y revisión para avanzar.</p></div><button className="text-action" onClick={() => setActiveNav("Expediente")}>Ver expediente <IconArrowRight size={16} /></button></section>
               <div className="metrics-grid"><article className="metric-card"><span className="metric-icon metric-green"><IconFileText size={19} /></span><span className="metric-label">REQUISITOS EN CATÁLOGO</span><strong>{requirements.length}</strong><small>En {areasCount} áreas de impacto</small></article><article className="metric-card"><span className="metric-icon metric-amber"><IconUpload size={19} /></span><span className="metric-label">EVIDENCIAS ENVIADAS</span><strong>—</strong><small>Comienza desde tu expediente</small></article><article className="metric-card"><span className="metric-icon metric-blue"><IconCreditCard size={19} /></span><span className="metric-label">PAGO DE APLICACIÓN</span><strong className="metric-state">No habilitado</strong><small>Se habilita según el proceso CBDB</small></article><article className="metric-card"><span className="metric-icon metric-violet"><IconShieldCheck size={19} /></span><span className="metric-label">RECONOCIMIENTO</span><strong className="metric-state">No otorgado</strong><small>Requiere evaluación y aprobación</small></article></div>
               <section className="content-grid"><div className="panel requirements-panel"><div className="panel-heading"><div><div className="eyebrow">PREPARA TU EXPEDIENTE</div><h2>Requisitos de evidencia</h2><p>Consulta la documentación solicitada por cada área de impacto.</p></div><button className="outline-button" onClick={() => setActiveNav("Expediente")}>Ver expediente <IconArrowRight size={15} /></button></div><div className="area-shortcuts">{areas.slice(1).map((area) => <button key={area} className={`area-chip ${activeArea === area ? "selected" : ""}`} onClick={() => { setActiveArea(activeArea === area ? "Todas" : area); setActiveNav("Expediente"); }}><span className={`area-dot ${areaColors[area]}`} />{area}<span className="area-count">{requirements.filter((r) => r.area === area).length}</span></button>)}</div><div className="checklist-preview">{requirements.slice(0, 4).map((item) => <div className="preview-row" key={item.id}><div className="file-icon"><IconFileText size={17} /></div><div className="preview-copy"><strong>{item.title}</strong><small>{item.area} · {item.code} · {item.requirementType}</small></div><span className="pending-state">Pendiente</span></div>)}</div><button className="panel-footer-link" onClick={() => setActiveNav("Expediente")}>Explorar catálogo completo <IconArrowRight size={15} /></button></div>
@@ -122,7 +160,7 @@ export default function HomeRoute() {
             {!organization ? <div className="empty-panel"><div className="empty-icon"><IconBuilding size={23} /></div><h2>Aún no hay una organización registrada</h2><p>Registra tu organización en Inicio para crear el expediente privado.</p><button className="primary-button small" onClick={() => setActiveNav("Inicio")}>Ir a Inicio <IconArrowRight size={16} /></button></div> : <>
               <div className="dossier-summary"><div><span className="eyebrow">ORGANIZACIÓN</span><strong>{organization.name}</strong></div><div><span className="eyebrow">ESTADO DEL EXPEDIENTE</span><strong className="neutral-status"><IconClock size={16} /> Borrador</strong></div><div><span className="eyebrow">EVIDENCIAS</span><strong>0 enviadas <span className="muted">de {requirements.length} requisitos</span></strong></div></div>
               <div className="catalog-toolbar"><div className="search-box"><IconSearch size={17} /><input aria-label="Buscar requisito" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar requisito…" /></div><div className="select-wrap"><select aria-label="Filtrar por área" value={activeArea} onChange={(event) => setActiveArea(event.target.value as Area)}>{areas.map((area) => <option key={area}>{area}</option>)}</select><IconChevronDown size={15} /></div></div>
-              <div className="catalog-list">{filteredRequirements.map((item) => <details key={item.id} className="requirement-card"><summary><div className={`area-badge ${areaColors[item.area] ?? ""}`}>{item.area}</div><div className="requirement-main"><strong>{item.title}</strong><span>{item.code} <i>·</i> {item.requirementType}</span></div><span className="requirement-pending"><span />Pendiente de carga</span><IconChevronDown className="requirement-chevron" size={17} /></summary><div className="requirement-details"><p>{item.instructions}</p><div className="detail-grid"><div><span>APLICABILIDAD</span><p>{item.applicability}</p></div><div><span>DOCUMENTO SOLICITADO</span><p>{item.title}</p></div></div><div className="upload-placeholder"><IconLock size={16} /><div><strong>Carga privada de documentos pendiente de configuración</strong><p>Para proteger la confidencialidad, no se almacenarán archivos en una URL pública. El equipo CBDB debe habilitar un proveedor de almacenamiento privado para activar la carga.</p></div></div></div></details>)}{filteredRequirements.length === 0 && <div className="no-results">No hay requisitos que coincidan con tu búsqueda.</div>}</div>
+              <div className="catalog-list">{filteredRequirements.map((item) => <details key={item.id} className="requirement-card"><summary><div className={`area-badge ${areaColors[item.area] ?? ""}`}>{item.area}</div><div className="requirement-main"><strong>{item.title}</strong><span>{item.code} <i>·</i> {item.requirementType}</span></div><span className="requirement-pending"><span />Pendiente de carga</span><IconChevronDown className="requirement-chevron" size={17} /></summary><div className="requirement-details"><p>{item.instructions}</p><div className="detail-grid"><div><span>APLICABILIDAD</span><p>{item.applicability}</p></div><div><span>DOCUMENTO SOLICITADO</span><p>{item.requestedEvidence}</p></div></div><div className="upload-placeholder"><IconLock size={16} /><div><strong>Carga privada de documentos pendiente de configuración</strong><p>Para proteger la confidencialidad, no se almacenarán archivos en una URL pública. El equipo CBDB debe habilitar un proveedor de almacenamiento privado para activar la carga.</p></div></div></div></details>)}{filteredRequirements.length === 0 && <div className="no-results">No hay requisitos que coincidan con tu búsqueda.</div>}</div>
             </>}
           </>}
 
@@ -134,12 +172,12 @@ export default function HomeRoute() {
 
           {activeNav === "Auditoría" && isAuditor && <>
             <div className="welcome-row"><div><div className="eyebrow">ESPACIO DE AUDITORÍA</div><h1>Revisión independiente<span className="title-period">.</span></h1><p className="page-intro">Tu rol de Auditor está asignado para este portal.</p></div><span className="status-tag">Auditor</span></div>
-            <div className="empty-panel"><div className="empty-icon"><IconShieldCheck size={23} /></div><h2>Bandeja de revisión en preparación</h2><p>La asignación del rol ya está activa. La bandeja de evidencias, solicitudes de soporte y decisiones del Auditor estarán disponibles cuando se conecten al flujo persistente del expediente.</p><span className="locked-tag"><IconLock size={13} /> Las revisiones actuales son demostrativas</span></div>
+            {!organization ? <div className="empty-panel"><div className="empty-icon"><IconBuilding size={23} /></div><h2>Selecciona una empresa</h2><p>Elige una empresa en el selector lateral para revisar y activar requisitos por expediente.</p></div> : <section className="panel audit-requirements-panel"><div className="panel-heading"><div><div className="eyebrow">REQUISITOS POR EMPRESA</div><h2>{organization.name}</h2><p>Activa únicamente los requisitos que deban solicitarse a esta empresa.</p></div><span className="status-tag">{requirements.filter((item) => item.required).length} solicitados</span></div>{requirementError && <p className="form-error" role="alert">{requirementError}</p>}<div className="catalog-list">{requirements.map((item) => <article className="requirement-card audit-requirement-row" key={item.id}><div className="requirement-main"><span className={`area-badge ${areaColors[item.area] ?? ""}`}>{item.area}</span><strong>{item.code} · {item.title}</strong><small>{item.instructions}</small></div><button className={`requirement-toggle ${item.required ? "is-required" : ""}`} type="button" aria-pressed={item.required} disabled={!data?.dossier || setDossierRequirement.isPending} onClick={() => handleRequirementToggle(item.id, !item.required)}>{item.required ? "Solicitado" : "No solicitar"}</button></article>)}</div></section>}
           </>}
 
           {activeNav === "Administración" && isAdmin && <>
             <div className="welcome-row"><div><div className="eyebrow">ADMINISTRACIÓN DEL SITIO</div><h1>Gestión del portal<span className="title-period">.</span></h1><p className="page-intro">Tu rol de Administrador está asignado para este espacio.</p></div><span className="status-tag">Administrador</span></div>
-            <div className="empty-panel"><div className="empty-icon"><IconLock size={23} /></div><h2>Controles administrativos en preparación</h2><p>La asignación de roles está activa. La administración de usuarios, baremos, empresas y configuración se habilitará mediante acciones protegidas y datos persistentes.</p><span className="locked-tag"><IconLock size={13} /> La vista de baremos actual es demostrativa</span></div>
+            <section className="panel admin-requirements-panel"><div className="panel-heading"><div><div className="eyebrow">CATÁLOGO DE IMPACTO</div><h2>Agregar requisito</h2><p>Los requisitos nuevos se incorporan al catálogo y el Auditor decide si se solicitan por empresa.</p></div></div><form className="requirement-admin-form" onSubmit={submitRequirement}><label htmlFor="requirement-code">Código</label><input id="requirement-code" required maxLength={24} value={requirementCode} onChange={(event) => setRequirementCode(event.target.value.toUpperCase())} placeholder="Ej. GOB-13" /><label htmlFor="requirement-area">Área</label><select id="requirement-area" value={requirementArea} onChange={(event) => setRequirementArea(event.target.value as Exclude<Area, "Todas">)}>{areas.slice(1).map((area) => <option key={area} value={area}>{area}</option>)}</select><label htmlFor="requirement-title">Nombre del requisito</label><input id="requirement-title" required maxLength={300} value={requirementTitle} onChange={(event) => setRequirementTitle(event.target.value)} /><label htmlFor="requirement-evidence">Evidencia solicitada</label><input id="requirement-evidence" required maxLength={1000} value={requirementEvidence} onChange={(event) => setRequirementEvidence(event.target.value)} /><label htmlFor="requirement-instructions">Instrucciones</label><textarea id="requirement-instructions" required maxLength={5000} rows={4} value={requirementInstructions} onChange={(event) => setRequirementInstructions(event.target.value)} />{requirementError && <p className="form-error" role="alert">{requirementError}</p>}<button className="primary-button" type="submit" disabled={createRequirement.isPending}>{createRequirement.isPending ? "Guardando…" : "Agregar al catálogo"}<IconArrowRight size={17} /></button></form></section><div className="empty-panel"><div className="empty-icon"><IconLock size={23} /></div><h2>Otros controles administrativos en preparación</h2><p>La gestión de usuarios, baremos, pagos y configuración aún requiere acciones persistentes con permisos específicos.</p></div>
           </>}
 
           {error && <p className="load-error" role="alert">No se pudo cargar la información del portal. Actualiza la página para intentarlo nuevamente.</p>}

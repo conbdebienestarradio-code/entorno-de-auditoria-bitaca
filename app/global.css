@@ -280,6 +280,25 @@
 .account-menu-error{margin:0 0 9px;color:#ffc1bb;font-size:11px}
 .account-menu-action{width:100%;padding:9px 10px;border:0;border-radius:8px;background:#f8b333;color:#0e2c55;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
 .profile-row[aria-expanded="true"] .profile-chevron{transform:rotate(180deg)}
+.org-switcher-copy select{display:block;width:100%;margin-top:6px;border:0;background:transparent;color:#b8c8dc;font:inherit;font-size:9px;outline:none}
+.org-switcher-copy select option{color:#0e2c55}
+.new-organization-link{margin:8px 9px 0;padding:0;border:0;background:none;color:#f8b333;text-align:left;font:inherit;font-size:10px;font-weight:700;cursor:pointer}
+.organization-form-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.requirement-admin-form{display:grid;grid-template-columns:1fr;gap:8px}
+.requirement-admin-form label{margin-top:8px;color:#334c67;font-size:12px;font-weight:700}
+.requirement-admin-form input,.requirement-admin-form select,.requirement-admin-form textarea{width:100%;min-height:42px;padding:10px 12px;border:1px solid #d7e0e8;border-radius:9px;background:#fff;color:#203c32;font:inherit;font-size:13px}
+.requirement-admin-form textarea{resize:vertical}
+.requirement-admin-form .primary-button{justify-self:start;margin-top:8px}
+.audit-requirements-panel{margin-top:20px}
+.audit-requirement-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px;border:1px solid #e5eaf0;border-radius:12px;background:#fff}
+.audit-requirement-row+.audit-requirement-row{margin-top:10px}
+.audit-requirement-row .requirement-main{display:grid;gap:6px;min-width:0}
+.audit-requirement-row .requirement-main>strong{color:#0e2c55;font-size:13px}
+.audit-requirement-row .requirement-main>small{color:#708092;font-size:11px;line-height:1.5}
+.requirement-toggle{flex:none;min-width:112px;padding:9px 12px;border:1px solid #c8d4e1;border-radius:9px;background:#fff;color:#455c74;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.requirement-toggle.is-required{border-color:#0e2c55;background:#0e2c55;color:#fff}
+.requirement-toggle:disabled{opacity:.6;cursor:wait}
+@media(max-width:760px){.audit-requirement-row{align-items:flex-start;flex-direction:column}.requirement-toggle{width:100%}}
 .help-icon{color:#f8b333}
 .help-card p{color:#c5d3e4}
 .help-card a{color:#f8b333}

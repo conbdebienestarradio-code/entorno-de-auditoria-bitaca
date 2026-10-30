@@ -14,7 +14,7 @@ export const organizations = pgTable(
     createdAt: text("created_at").notNull().default(sql`now()`),
     updatedAt: text("updated_at").notNull().default(sql`now()`),
   },
-  (table) => [uniqueIndex("cbdb_certification_cbdb_certification_organizations_owner_email_unique").on(table.ownerEmail)],
+  (table) => [index("cbdb_certification_organizations_owner_email_index").on(table.ownerEmail)],
 );
 
 export const requirements = pgTable(
@@ -46,6 +46,7 @@ export const portalUserRoles = pgTable(
   "cbdb_portal_user_roles",
   {
     authUserId: text("auth_user_id").notNull(),
+    userEmail: text("user_email").notNull().default(""),
     role: text("role").$type<PortalRole>().notNull(),
     createdAt: text("created_at").notNull().default(sql`now()`),
   },
@@ -67,4 +68,19 @@ export const dossiers = pgTable(
     updatedAt: text("updated_at").notNull().default(sql`now()`),
   },
   (table) => [uniqueIndex("cbdb_cbdb_certification_dossiers_organization_unique").on(table.organizationId)],
+);
+
+export const dossierRequirements = pgTable(
+  "cbdb_certification_dossier_requirements",
+  {
+    dossierId: text("dossier_id").notNull().references(() => dossiers.id, { onDelete: "cascade" }),
+    requirementId: text("requirement_id").notNull().references(() => requirements.id, { onDelete: "cascade" }),
+    required: boolean("required").notNull().default(false),
+    updatedBy: text("updated_by").notNull(),
+    updatedAt: text("updated_at").notNull().default(sql`now()`),
+  },
+  (table) => [
+    primaryKey({ columns: [table.dossierId, table.requirementId] }),
+    index("cbdb_certification_dossier_requirements_requirement_index").on(table.requirementId),
+  ],
 );
