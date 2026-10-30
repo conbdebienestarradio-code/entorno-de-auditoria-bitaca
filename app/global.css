@@ -290,6 +290,15 @@
 .requirement-admin-form textarea{resize:vertical}
 .requirement-admin-form .primary-button{justify-self:start;margin-top:8px}
 .audit-requirements-panel{margin-top:20px}
+.audit-area-list{display:grid;gap:10px}
+.audit-area-group{overflow:hidden;border:1px solid #dfe6ee;border-radius:12px;background:#fff}
+.audit-area-toggle{width:100%;display:flex;align-items:center;gap:10px;padding:13px 15px;border:0;background:#f8fafc;color:#0e2c55;text-align:left;cursor:pointer}
+.audit-area-toggle:hover{background:#f1f5fa}
+.audit-area-count{margin-left:auto;color:#64778d;font-size:11px;font-weight:600}
+.audit-area-chevron{flex:none;color:#0e2c55;transform:rotate(-90deg);transition:transform .15s ease}
+.audit-area-chevron.is-expanded{transform:rotate(0)}
+.audit-area-content{display:grid;gap:8px;padding:10px}
+.audit-area-content .audit-requirement-row+.audit-requirement-row{margin-top:0}
 .audit-requirement-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px;border:1px solid #e5eaf0;border-radius:12px;background:#fff}
 .audit-requirement-row+.audit-requirement-row{margin-top:10px}
 .audit-requirement-row .requirement-main{display:grid;gap:6px;min-width:0}
