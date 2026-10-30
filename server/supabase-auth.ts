@@ -78,6 +78,7 @@ function decodeSession(value: string | undefined, secret: string): SupabaseToken
 function setSessionCookie(event: H3Event, tokens: SupabaseTokens, secret: string) {
   const origin = getForwardedRequestOrigin(event);
   const maxAge = SESSION_COOKIE_MAX_AGE;
+  console.info("[supabase-auth] Session cookie issued", { secure: origin.startsWith("https://") });
   setCookie(event, SESSION_COOKIE, encodeSession(tokens, secret), {
     httpOnly: true,
     secure: origin.startsWith("https://"),
@@ -179,6 +180,9 @@ export async function getSupabaseSession(event: H3Event) {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_PUBLISHABLE_KEY || !process.env.BETTER_AUTH_SECRET) return null;
   const config = getSupabaseConfig();
   const sessionCookie = getCookie(event, SESSION_COOKIE);
+  if (event.url.pathname === "/portal" || event.url.pathname === "/_agent-native/auth/session") {
+    console.info("[supabase-auth] Session check", { path: event.url.pathname, cookiePresent: Boolean(sessionCookie) });
+  }
   if (!sessionCookie) {
     if (event.url.pathname === "/portal") console.warn("[supabase-auth] Portal request missing session cookie");
     return null;
