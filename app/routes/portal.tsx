@@ -23,7 +23,12 @@ export function meta() {
 
 export default function HomeRoute() {
   const { data, isLoading, error } = useActionQuery("get-certification-dashboard", {});
+  const { data: roleData } = useActionQuery("get-current-user-roles", {});
   const createOrganization = useActionMutation("create-organization");
+  const assignedRoles = roleData?.roles ?? [];
+  const isAuditor = assignedRoles.includes("auditor");
+  const isAdmin = assignedRoles.includes("admin");
+  const roleLabels = [isAdmin ? "Administrador" : null, isAuditor ? "Auditor" : null].filter(Boolean);
   const [activeNav, setActiveNav] = useState("Inicio");
   const [activeArea, setActiveArea] = useState<Area>("Todas");
   const [search, setSearch] = useState("");
@@ -63,13 +68,21 @@ export default function HomeRoute() {
         <div className="org-switcher"><span className="org-avatar">{organization?.name?.slice(0, 1).toUpperCase() ?? "O"}</span><span className="org-switcher-copy"><strong>{organization?.name ?? "Mi organización"}</strong><small>{organization ? "Expediente privado" : "Configura tu perfil"}</small></span><IconChevronDown size={15} /></div>
         <div className="nav-section-label">PRINCIPAL</div>
         <nav className="side-nav" aria-label="Navegación principal">
-          {[{ label: "Inicio", icon: IconLayoutDashboard }, { label: "Expediente", icon: IconFileText }, { label: "Pagos", icon: IconCreditCard }, { label: "Certificación", icon: IconShieldCheck }, { label: "Perfil institucional", icon: IconBuilding }].map(({ label, icon: Icon }) => (
+          {[
+            { label: "Inicio", icon: IconLayoutDashboard },
+            { label: "Expediente", icon: IconFileText },
+            { label: "Pagos", icon: IconCreditCard },
+            { label: "Certificación", icon: IconShieldCheck },
+            { label: "Perfil institucional", icon: IconBuilding },
+            ...(isAuditor ? [{ label: "Auditoría", icon: IconShieldCheck }] : []),
+            ...(isAdmin ? [{ label: "Administración", icon: IconLock }] : []),
+          ].map(({ label, icon: Icon }) => (
             <button key={label} className={`nav-item ${activeNav === label ? "active" : ""}`} onClick={() => { setActiveNav(label); setMobileOpen(false); }}><Icon size={19} stroke={1.7} /><span>{label}</span>{label === "Expediente" && <span className="nav-badge">{requirements.length}</span>}</button>
           ))}
         </nav>
         <div className="sidebar-bottom">
           <div className="help-card"><div className="help-icon"><IconHelpCircle size={18} /></div><strong>¿Necesitas ayuda?</strong><p>El equipo CBDB puede orientarte durante tu proceso.</p><span className="help-contact">Consulta los canales de atención publicados por CBDB.</span></div>
-          <button className="profile-row" onClick={() => signOutFromPortal()}><span className="profile-avatar">{organization?.ownerEmail?.slice(0, 1).toUpperCase() ?? "U"}</span><span><strong>Mi cuenta</strong><small>{organization?.ownerEmail ?? "Sesión iniciada"}</small></span><IconChevronRight className="profile-chevron" size={16} /></button>
+          <button className="profile-row" onClick={() => signOutFromPortal()}><span className="profile-avatar">{organization?.ownerEmail?.slice(0, 1).toUpperCase() ?? "U"}</span><span><strong>Mi cuenta</strong><small>{roleLabels.length ? `${roleLabels.join(" · ")} · ${organization?.ownerEmail ?? "Cuenta del portal"}` : organization?.ownerEmail ?? "Sesión iniciada"}</small></span><IconChevronRight className="profile-chevron" size={16} /></button>
         </div>
       </aside>
 
@@ -102,6 +115,16 @@ export default function HomeRoute() {
           {activeNav === "Certificación" && <><div className="welcome-row"><div><div className="eyebrow">VIGENCIA Y RENOVACIÓN</div><h1>Certificación<span className="title-period">.</span></h1><p className="page-intro">Consulta las condiciones del reconocimiento y sus próximos pasos.</p></div></div><div className="empty-panel certification-empty"><div className="cert-seal"><IconShieldCheck size={27} /></div><span className="eyebrow">RECONOCIMIENTO AÚN NO OTORGADO</span><h2>El proceso todavía no ha finalizado</h2><p>El reconocimiento requiere una evaluación satisfactoria, evidencias aceptadas, clasificación económica, pagos verificados y aprobación formal de CBDB. La evaluación de Bítaca por sí sola no otorga la certificación.</p><button className="outline-button" onClick={() => setActiveNav("Expediente")}>Consultar mi expediente <IconArrowRight size={15} /></button></div><div className="renewal-info"><IconClock size={18} /><span>La vigencia será de tres años desde el otorgamiento formal. El pago anual de mantenimiento no extiende por sí mismo el período de vigencia.</span></div></>}
 
           {activeNav === "Perfil institucional" && <><div className="welcome-row"><div><div className="eyebrow">DIRECTORIO PÚBLICO</div><h1>Perfil institucional<span className="title-period">.</span></h1><p className="page-intro">Gestiona la información que podrá mostrarse públicamente después de la habilitación.</p></div></div><div className="empty-panel profile-empty"><div className="empty-icon"><IconBuilding size={23} /></div><h2>Tu perfil aún no está habilitado</h2><p>El perfil institucional se habilita cuando CBDB lo autoriza. La aprobación y publicación corresponden exclusivamente al administrador de contenido.</p><span className="locked-tag"><IconLock size={13} /> Bloqueado hasta cumplir condiciones</span></div></>}
+
+          {activeNav === "Auditoría" && isAuditor && <>
+            <div className="welcome-row"><div><div className="eyebrow">ESPACIO DE AUDITORÍA</div><h1>Revisión independiente<span className="title-period">.</span></h1><p className="page-intro">Tu rol de Auditor está asignado para este portal.</p></div><span className="status-tag">Auditor</span></div>
+            <div className="empty-panel"><div className="empty-icon"><IconShieldCheck size={23} /></div><h2>Bandeja de revisión en preparación</h2><p>La asignación del rol ya está activa. La bandeja de evidencias, solicitudes de soporte y decisiones del Auditor estarán disponibles cuando se conecten al flujo persistente del expediente.</p><span className="locked-tag"><IconLock size={13} /> Las revisiones actuales son demostrativas</span></div>
+          </>}
+
+          {activeNav === "Administración" && isAdmin && <>
+            <div className="welcome-row"><div><div className="eyebrow">ADMINISTRACIÓN DEL SITIO</div><h1>Gestión del portal<span className="title-period">.</span></h1><p className="page-intro">Tu rol de Administrador está asignado para este espacio.</p></div><span className="status-tag">Administrador</span></div>
+            <div className="empty-panel"><div className="empty-icon"><IconLock size={23} /></div><h2>Controles administrativos en preparación</h2><p>La asignación de roles está activa. La administración de usuarios, baremos, empresas y configuración se habilitará mediante acciones protegidas y datos persistentes.</p><span className="locked-tag"><IconLock size={13} /> La vista de baremos actual es demostrativa</span></div>
+          </>}
 
           {error && <p className="load-error" role="alert">No se pudo cargar la información del portal. Actualiza la página para intentarlo nuevamente.</p>}
           {isLoading && <div className="loading-screen"><span className="loading-spinner" /> Cargando información segura del expediente…</div>}
