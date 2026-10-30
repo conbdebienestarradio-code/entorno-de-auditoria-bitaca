@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, pgTable, primaryKey, text, uniqueIndex } from "drizzle-orm/pg-core";
 
 export const organizations = pgTable(
   "cbdb_certification_organizations",
@@ -38,6 +38,21 @@ export const requirements = pgTable(
     active: boolean("active").notNull().default(true),
   },
   (table) => [uniqueIndex("cbdb_cbdb_certification_requirements_code_unique").on(table.code), index("cbdb_cbdb_certification_requirements_area_index").on(table.area)],
+);
+
+export type PortalRole = "admin" | "auditor";
+
+export const portalUserRoles = pgTable(
+  "cbdb_portal_user_roles",
+  {
+    authUserId: text("auth_user_id").notNull(),
+    role: text("role").$type<PortalRole>().notNull(),
+    createdAt: text("created_at").notNull().default(sql`now()`),
+  },
+  (table) => [
+    primaryKey({ columns: [table.authUserId, table.role] }),
+    check("cbdb_portal_user_roles_role_check", sql`${table.role} in ('admin', 'auditor')`),
+  ],
 );
 
 export const dossiers = pgTable(

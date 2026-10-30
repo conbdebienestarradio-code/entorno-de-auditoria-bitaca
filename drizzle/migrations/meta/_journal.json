@@ -15,6 +15,20 @@
       "when": 1793138716861,
       "tag": "0001_reorder_governance_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793367315547,
+      "tag": "0002_silly_medusa",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793367444937,
+      "tag": "0003_fat_the_renegades",
+      "breakpoints": true
     }
   ]
 }

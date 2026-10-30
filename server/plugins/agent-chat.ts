@@ -6,12 +6,20 @@ import {
 
 import actionsRegistry from "../../.generated/actions-registry.js";
 import { appOperationFinalResponseGuard } from "../agent/app-operation-guard.js";
+import { getSupabaseSession } from "../supabase-auth";
 
 export default createAgentChatPlugin({
   appId: "app",
   actions: loadActionsFromStaticRegistry(actionsRegistry),
   mcp: { connectorCatalog: [] },
   nativeActionsInDev: true,
+  actionRouteAuth: {
+    resolveCaller: async (event) => {
+      const session = await getSupabaseSession(event);
+      if (!session?.emailVerified || !session.userId) return null;
+      return { owner: session.email, anonymous: false, authUserId: session.userId, name: session.name };
+    },
+  },
   finalResponseGuard: appOperationFinalResponseGuard,
   resolveOrgId: async (event) => (await getOrgContext(event)).orgId,
   systemPrompt: `You are this app's agent. Help the user inspect, explain, and extend the app.

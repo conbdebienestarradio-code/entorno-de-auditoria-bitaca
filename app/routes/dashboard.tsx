@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { useActionQuery } from "@agent-native/core/client/hooks";
 import { useLocation } from "react-router";
 import { IconArrowRight, IconBuilding, IconChevronDown, IconChevronRight, IconClock, IconCreditCard, IconFileCheck, IconFileText, IconLayoutDashboard, IconLock, IconMenu2, IconSearch, IconShieldCheck, IconX } from "@tabler/icons-react";
 
@@ -118,6 +119,11 @@ export function meta() {
 
 export default function DashboardRoute() {
   const location = useLocation();
+  const { data: roleData } = useActionQuery("get-current-user-roles", {});
+  const assignedRoles = roleData?.roles ?? [];
+  const availableRoles: DemoRole[] = ["Empresa"];
+  if (assignedRoles.includes("auditor")) availableRoles.push("Auditor");
+  if (assignedRoles.includes("admin")) availableRoles.push("Administración");
   const [activeRole, setActiveRole] = useState<DemoRole>("Empresa");
   const [activeSection, setActiveSection] = useState<Section>("Expediente");
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -144,13 +150,17 @@ export default function DashboardRoute() {
   }, []);
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    const requestedRole = params.get("role");
-    if (requestedRole === "Empresa" || requestedRole === "Auditor" || requestedRole === "Administración") setActiveRole(requestedRole);
-    else if (params.get("area") === "Revisión auditor") setActiveRole("Auditor");
-    else setActiveRole("Empresa");
+    const requestedRole = params.get("role") as DemoRole | null;
+    const nextRole = requestedRole && availableRoles.includes(requestedRole) ? requestedRole : "Empresa";
+    setActiveRole(nextRole);
     const requestedSection = params.get("area");
-    if (sections.some((section) => section === requestedSection)) setActiveSection(requestedSection as Section);
-  }, [location.search]);
+    if (sections.some((section) => section === requestedSection)) {
+      const section = requestedSection as Section;
+      const requiresAuditor = section === "Revisión auditor" && nextRole !== "Auditor";
+      const requiresAdmin = section === "Baremos" && nextRole !== "Administración";
+      setActiveSection(requiresAuditor || requiresAdmin ? "Expediente" : section);
+    }
+  }, [location.search, assignedRoles.join(",")]);
 
   const additionalSupportCountFor = (item: (typeof requirements)[number]) => (additionalSupportsByRequirement[item.code] ?? 0) + (supportRequestsByArea[item.area] ?? 0);
   const requirementsWithFiles = requirements.filter((item) => evidenceSlotsFor(item, additionalSupportCountFor(item)).some((slot) => (selectedFilesByEvidence[slot.id] ?? []).length > 0)).length;
@@ -169,6 +179,7 @@ export default function DashboardRoute() {
     setMobileOpen(false);
   };
   const switchRole = (role: DemoRole) => {
+    if (!availableRoles.includes(role)) return;
     const section = role === "Auditor" ? "Revisión auditor" : role === "Administración" ? "Baremos" : "Expediente";
     setActiveRole(role);
     setActiveSection(section);
@@ -298,7 +309,7 @@ export default function DashboardRoute() {
         </div>
         <div className="workspace-label">ESPACIO DE DEMOSTRACIÓN</div>
         <div className="org-switcher"><span className="org-avatar">E</span><span className="org-switcher-copy"><strong>Empresa de ejemplo</strong><small>{activeRole === "Auditor" ? "Vista de auditor" : activeRole === "Administración" ? "Pagos y baremos" : "Expediente demostrativo"}</small></span><IconChevronRight size={15} /></div>
-        <div className="demo-role-switcher"><label htmlFor="demo-role">Simular perfil</label><select id="demo-role" value={activeRole} onChange={(event) => switchRole(event.target.value as DemoRole)}><option>Empresa</option><option>Auditor</option><option>Administración</option></select></div>
+        <div className="demo-role-switcher"><label htmlFor="demo-role">Perfil disponible</label><select id="demo-role" value={activeRole} onChange={(event) => switchRole(event.target.value as DemoRole)}>{availableRoles.map((role) => <option key={role}>{role}</option>)}</select></div>
         <div className="nav-section-label">{activeRole === "Auditor" ? "REVISIÓN" : activeRole === "Administración" ? "ADMINISTRACIÓN" : "PORTAL DE EMPRESA"}</div>
         <nav className="side-nav" aria-label="Navegación de demostración">
           {companyNavigation.map((section) => {
