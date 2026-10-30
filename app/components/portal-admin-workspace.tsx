@@ -1,9 +1,11 @@
 import { useActionMutation, useActionQuery } from "@agent-native/core/client/hooks";
 import { useEffect, useState, type FormEvent } from "react";
-import { IconArrowRight, IconChevronDown, IconCreditCard, IconFileText, IconLock } from "@tabler/icons-react";
+import { IconArrowRight, IconBook2, IconChevronDown, IconCreditCard, IconFileText, IconLock } from "@tabler/icons-react";
+import { uploadCertificationManual } from "@/lib/certification-manual";
 
 type TariffRange = { id: string; minimumRevenue: number; maximumRevenue: number | null; applicationFee: number; annualCertificationFee: number };
 type TariffRangeDraft = { minimumRevenue: string; maximumRevenue: string; applicationFee: string; annualCertificationFee: string };
+type CertificationManualSummary = { draftFileName: string | null; draftUploadedAt: string | null; publishedFileName: string | null; publishedAt: string | null };
 const emptyRangeDraft: TariffRangeDraft = { minimumRevenue: "", maximumRevenue: "", applicationFee: "", annualCertificationFee: "" };
 const areas = ["Gobernanza", "Trabajadores", "Clientes", "Comunidad", "Medio Ambiente"] as const;
 
@@ -19,13 +21,23 @@ export default function PortalAdminWorkspace() {
   const [evidence, setEvidence] = useState("");
   const saveTariffs = useActionMutation("save-certification-tariffs");
   const publishTariffs = useActionMutation("publish-certification-tariffs");
+  const publishManual = useActionMutation("publish-certification-manual");
   const [currency, setCurrency] = useState("");
   const [ranges, setRanges] = useState<TariffRange[]>([]);
   const [rangeDraft, setRangeDraft] = useState<TariffRangeDraft>(emptyRangeDraft);
   const [tariffError, setTariffError] = useState("");
   const [tariffNotice, setTariffNotice] = useState("");
-  const [activeSection, setActiveSection] = useState<"requirements" | "costs">("requirements");
+  const [activeSection, setActiveSection] = useState<"requirements" | "costs" | "manual">("requirements");
   const [catalogExpanded, setCatalogExpanded] = useState(false);
+  const [manualFile, setManualFile] = useState<File | null>(null);
+  const [manual, setManual] = useState<CertificationManualSummary | null>(null);
+  const [manualError, setManualError] = useState("");
+  const [manualNotice, setManualNotice] = useState("");
+  const [manualUploading, setManualUploading] = useState(false);
+
+  useEffect(() => {
+    setManual(data?.manual ?? null);
+  }, [data?.manual]);
 
   useEffect(() => {
     if (!data?.tariffs) return;
@@ -109,6 +121,45 @@ export default function PortalAdminWorkspace() {
     }
   };
 
+  const saveManualDraft = async () => {
+    if (!manualFile) return;
+    setManualError("");
+    setManualNotice("");
+    setManualUploading(true);
+    try {
+      const draft = await uploadCertificationManual(manualFile);
+      setManual((current) => ({
+        draftFileName: draft.draftFileName,
+        draftUploadedAt: draft.draftUploadedAt,
+        publishedFileName: current?.publishedFileName ?? null,
+        publishedAt: current?.publishedAt ?? null,
+      }));
+      setManualFile(null);
+      setManualNotice("Borrador del manual guardado. Aún no es visible públicamente.");
+    } catch (uploadError) {
+      setManualError(uploadError instanceof Error ? uploadError.message : "No se pudo guardar el borrador del manual.");
+    } finally {
+      setManualUploading(false);
+    }
+  };
+
+  const publishManualDraft = async () => {
+    setManualError("");
+    setManualNotice("");
+    try {
+      const result = await publishManual.mutateAsync({});
+      setManual((current) => ({
+        draftFileName: current?.draftFileName ?? result.fileName,
+        draftUploadedAt: current?.draftUploadedAt ?? null,
+        publishedFileName: result.fileName,
+        publishedAt: result.publishedAt,
+      }));
+      setManualNotice("El manual se publicó en la página pública.");
+    } catch {
+      setManualError("No se pudo publicar el manual. Guarda primero un borrador válido.");
+    }
+  };
+
   const publishedCurrency = data?.tariffs?.publishedCurrency;
   const publishedRanges = data?.tariffs?.publishedRanges ?? [];
 
@@ -116,6 +167,7 @@ export default function PortalAdminWorkspace() {
     <nav className="admin-submenu" aria-label="Secciones de administración" role="tablist">
       <button id="admin-requirements-tab" type="button" role="tab" aria-selected={activeSection === "requirements"} aria-controls="admin-requirements-panel" className={activeSection === "requirements" ? "is-active" : ""} onClick={() => setActiveSection("requirements")}><IconFileText size={18} /><span>Gestionar requisitos</span></button>
       <button id="admin-costs-tab" type="button" role="tab" aria-selected={activeSection === "costs"} aria-controls="admin-costs-panel" className={activeSection === "costs" ? "is-active" : ""} onClick={() => setActiveSection("costs")}><IconCreditCard size={18} /><span>Gestionar costos</span></button>
+      <button id="admin-manual-tab" type="button" role="tab" aria-selected={activeSection === "manual"} aria-controls="admin-manual-panel" className={activeSection === "manual" ? "is-active" : ""} onClick={() => setActiveSection("manual")}><IconBook2 size={18} /><span>Manual del sello</span></button>
     </nav>
     <section id="admin-requirements-panel" className="panel admin-requirements-panel" role="tabpanel" aria-labelledby="admin-requirements-tab" tabIndex={0} hidden={activeSection !== "requirements"}>
       <div className="panel-heading"><div><div className="eyebrow">CATÁLOGO DE IMPACTO</div><h2>Gestionar requisitos</h2><p>Agrega requisitos y archiva o reactiva entradas sin borrar el historial.</p></div></div>
@@ -156,6 +208,19 @@ export default function PortalAdminWorkspace() {
       {tariffError && <p className="file-error" role="alert">{tariffError}</p>}
       <p className="tariff-field-hint">{hasUnsavedChanges ? "Hay cambios sin guardar." : `Borrador guardado${data?.tariffs?.updatedBy ? ` por ${data.tariffs.updatedBy}` : ""}.`}</p>
       <div className="published-tariff-summary"><div className="eyebrow">VERSIÓN PÚBLICA ACTUAL</div>{publishedCurrency && publishedRanges.length ? <><strong>{publishedRanges.length} tramo(s) · {publishedCurrency}</strong><ul>{publishedRanges.map((range) => <li key={range.id}>{formatAmount(range.minimumRevenue, publishedCurrency)} — {range.maximumRevenue === null ? "Sin límite superior" : formatAmount(range.maximumRevenue, publishedCurrency)} · Aplicación {formatAmount(range.applicationFee, publishedCurrency)} · Certificación {formatAmount(range.annualCertificationFee, publishedCurrency)}</li>)}</ul><small>Publicada {data?.tariffs?.publishedAt ? new Date(data.tariffs.publishedAt).toLocaleString("es") : ""}</small></> : <p>Aún no hay costos publicados.</p>}<span className="locked-tag"><IconLock size={13} /> Solo la versión publicada se muestra en /baremos.</span></div>
+    </section>
+
+    <section id="admin-manual-panel" className="panel admin-manual-panel" role="tabpanel" aria-labelledby="admin-manual-tab" tabIndex={0} hidden={activeSection !== "manual"}>
+      <div className="panel-heading"><div><div className="eyebrow">IDENTIDAD Y RECONOCIMIENTO</div><h2>Manual de Uso del sello de certificación</h2><p>Guarda el documento aprobado como borrador y publícalo explícitamente para hacerlo visible en la página pública.</p></div><IconBook2 size={22} /></div>
+      <div className="manual-version-grid">
+        <div className="manual-version-card"><span className="public-info-status">{manual?.draftFileName ? "Borrador guardado" : "Sin borrador"}</span><strong>{manual?.draftFileName ?? "Carga un PDF para preparar una versión"}</strong>{manual?.draftUploadedAt && <small>Actualizado {new Date(manual.draftUploadedAt).toLocaleDateString("es")}</small>}</div>
+        <div className="manual-version-card"><span className="public-info-status">{manual?.publishedFileName ? "Publicado" : "Sin publicación"}</span><strong>{manual?.publishedFileName ?? "La página pública muestra que el manual está en preparación"}</strong>{manual?.publishedAt && <small>Publicado {new Date(manual.publishedAt).toLocaleDateString("es")}</small>}</div>
+      </div>
+      <div className="manual-upload-form"><label htmlFor="certification-manual-file">PDF oficial aprobado <span>(PDF, máximo 8 MB)</span><input id="certification-manual-file" type="file" accept="application/pdf,.pdf" onChange={(event) => { const file = event.target.files?.[0] ?? null; setManualError(""); if (file && file.size > 8 * 1024 * 1024) { setManualFile(null); setManualError("El PDF del manual no puede superar 8 MB."); return; } setManualFile(file); }} /></label><div className="manual-actions"><button className="outline-button" type="button" disabled={!manualFile || manualUploading} onClick={saveManualDraft}>{manualUploading ? "Guardando…" : "Guardar como borrador"}</button><button className="primary-button" type="button" disabled={!manual?.draftFileName || Boolean(manualFile) || manualUploading || publishManual.isPending} onClick={publishManualDraft}>{publishManual.isPending ? "Publicando…" : "Publicar manual"}</button></div></div>
+      {manualError && <p className="form-error" role="alert">{manualError}</p>}
+      {manualNotice && <p className="tariff-success" role="status">{manualNotice}</p>}
+      <a className="manual-public-link" href="/manual-de-marca" target="_blank" rel="noreferrer">Ver página pública del manual</a>
+      <p className="tariff-field-hint">Subir un borrador no lo hace público; solo la publicación explícita reemplaza el manual vigente.</p>
     </section>
   </div>;
 }

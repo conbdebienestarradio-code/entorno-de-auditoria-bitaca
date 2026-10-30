@@ -385,7 +385,7 @@
 .requirement-toggle{flex:none;min-width:112px;padding:9px 12px;border:1px solid #c8d4e1;border-radius:9px;background:#fff;color:#455c74;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
 .requirement-toggle.is-required{border-color:#0e2c55;background:#0e2c55;color:#fff}
 .requirement-toggle:disabled{opacity:.6;cursor:wait}
-@media(max-width:760px){.audit-requirement-row{align-items:flex-start;flex-direction:column}.requirement-toggle{width:100%}.dossier-private-fields,.dossier-score-grid{grid-template-columns:1fr}}
+@media(max-width:760px){.audit-requirement-row{align-items:flex-start;flex-direction:column}.requirement-toggle{width:100%}.dossier-private-fields,.dossier-score-grid,.manual-version-grid{grid-template-columns:1fr}}
 .help-icon{color:#f8b333}
 .help-card p{color:#c5d3e4}
 .help-card a{color:#f8b333}
@@ -517,7 +517,19 @@
 .tariff-field-hint{margin:-6px 0 0;color:#718096;font-size:9px}
 .portal-admin-workspace{display:grid;gap:16px}
 .admin-requirements-panel,.tariff-configuration-panel{padding:24px}
-.admin-submenu{display:flex;gap:8px;padding:6px;border:1px solid #e1e7ef;border-radius:12px;background:#fff}
+.admin-submenu{display:flex;flex-wrap:wrap;gap:8px;padding:6px;border:1px solid #e1e7ef;border-radius:12px;background:#fff}
+.admin-manual-panel{display:grid;gap:16px;padding:24px}
+.admin-manual-panel .panel-heading{margin:0}
+.manual-version-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.manual-version-card{display:grid;gap:7px;min-width:0;padding:14px;border:1px solid #dfe6ee;border-radius:9px;background:#f8fafc}
+.manual-version-card strong{color:#0e2c55;font-size:11px;overflow-wrap:anywhere}
+.manual-version-card small{color:#718096;font-size:9px}
+.manual-upload-form,.manual-upload-form label{display:grid;gap:10px}
+.manual-upload-form label{color:#0e2c55;font-size:11px;font-weight:700}
+.manual-upload-form label>span{color:#718096;font-size:10px;font-weight:500}
+.manual-upload-form input[type=file]{width:100%;min-width:0;padding:10px;border:1px dashed #bdcad9;border-radius:8px;background:#f8fafc;color:#526176;font:inherit;font-size:10px}
+.manual-actions{display:flex;gap:10px;flex-wrap:wrap}
+.manual-public-link{width:fit-content;color:#0e2c55;font-size:11px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .admin-submenu button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:0 16px;border:0;border-radius:8px;background:transparent;color:#526176;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
 .admin-submenu button:hover{background:#f6f8fb;color:#0e2c55}
 .admin-submenu button.is-active{background:#0e2c55;color:#fff}

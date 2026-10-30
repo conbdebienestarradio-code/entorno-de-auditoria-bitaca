@@ -16,6 +16,7 @@ export default defineAction({
     const areaOrder = ["Gobernanza", "Trabajadores", "Clientes", "Comunidad", "Medio Ambiente"];
     requirements.sort((left, right) => areaOrder.indexOf(left.area) - areaOrder.indexOf(right.area) || left.code.localeCompare(right.code, "es", { numeric: true }));
     const [tariffs] = await db.select().from(schema.certificationTariffs).where(eq(schema.certificationTariffs.id, "current")).limit(1);
-    return { requirements, tariffs: tariffs ?? null };
+    const [manual] = await db.select({ draftFileName: schema.certificationManuals.draftFileName, draftUploadedAt: schema.certificationManuals.draftUploadedAt, publishedFileName: schema.certificationManuals.publishedFileName, publishedAt: schema.certificationManuals.publishedAt }).from(schema.certificationManuals).where(eq(schema.certificationManuals.id, "current")).limit(1);
+    return { requirements, tariffs: tariffs ?? null, manual: manual ?? null };
   },
 });

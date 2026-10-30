@@ -142,3 +142,19 @@ export const certificationTariffs = pgTable(
   },
   (table) => [check("cbdb_certification_tariffs_singleton_check", sql`${table.id} = 'current'`)],
 );
+
+export const certificationManuals = pgTable(
+  "cbdb_certification_manuals",
+  {
+    id: text("id").primaryKey(),
+    draftFileName: text("draft_file_name"),
+    draftPdfBase64: text("draft_pdf_base64"),
+    draftUploadedBy: text("draft_uploaded_by"),
+    draftUploadedAt: text("draft_uploaded_at"),
+    publishedFileName: text("published_file_name"),
+    publishedPdfBase64: text("published_pdf_base64"),
+    publishedBy: text("published_by"),
+    publishedAt: text("published_at"),
+  },
+  (table) => [check("cbdb_certification_manuals_singleton_check", sql`${table.id} = 'current'`)],
+);
