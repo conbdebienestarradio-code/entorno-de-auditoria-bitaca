@@ -75,6 +75,24 @@ export const dossiers = pgTable(
   (table) => [uniqueIndex("cbdb_cbdb_certification_dossiers_organization_unique").on(table.organizationId)],
 );
 
+export const bitaReports = pgTable(
+  "cbdb_bita_reports",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    fileName: text("file_name").notNull(),
+    pdfBase64: text("pdf_base64").notNull(),
+    extractedScore: text("extracted_score"),
+    finalScore: text("final_score"),
+    scoreStatus: text("score_status").notNull().default("pendiente_revision"),
+    uploadedBy: text("uploaded_by").notNull(),
+    uploadedAt: text("uploaded_at").notNull().default(sql`now()`),
+    reviewedBy: text("reviewed_by"),
+    reviewedAt: text("reviewed_at"),
+  },
+  (table) => [uniqueIndex("cbdb_bita_reports_organization_unique").on(table.organizationId)],
+);
+
 export const dossierRequirements = pgTable(
   "cbdb_certification_dossier_requirements",
   {

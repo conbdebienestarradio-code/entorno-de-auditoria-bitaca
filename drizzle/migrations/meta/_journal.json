@@ -71,6 +71,13 @@
       "when": 1793376369208,
       "tag": "0009_mighty_sentinels",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793380076667,
+      "tag": "0010_great_roughhouse",
+      "breakpoints": true
     }
   ]
 }

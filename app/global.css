@@ -312,6 +312,28 @@
 .registration-details-form>.primary-button{justify-self:start;margin-top:4px}
 .registration-details-complete{display:grid;gap:5px;padding:14px;border:1px solid #dce9df;border-radius:9px;background:#f5faf6;color:#25533b;font-size:11px}
 .registration-details-complete span{color:#647b6d;line-height:1.5}
+.bita-report-panel{display:grid;gap:14px;max-width:720px;padding:24px}
+.bita-report-panel .panel-heading{margin:0}
+.bita-report-panel .panel-heading p{max-width:560px}
+.bita-report-upload{display:grid;gap:12px}
+.bita-report-upload>p{margin:0;color:#526176;font-size:11px;line-height:1.6}
+.bita-report-upload>label,.bita-score-review>label{display:grid;gap:7px;color:#0e2c55;font-size:11px;font-weight:700}
+.bita-report-upload>label>span{color:#718096;font-size:10px;font-weight:500}
+.bita-report-upload input[type="file"]{width:100%;min-width:0;padding:10px;border:1px dashed #bdcad9;border-radius:8px;background:#f8fafc;color:#526176;font:inherit;font-size:10px}
+.bita-report-upload>.primary-button{justify-self:start}
+.bita-score-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.bita-score-grid>div{display:grid;gap:7px;padding:14px;border:1px solid #dfe6ee;border-radius:9px;background:#f8fafc}
+.bita-score-grid span{color:#718096;font-size:9px;font-weight:750;letter-spacing:.04em}
+.bita-score-grid strong{color:#0e2c55;font-size:21px}
+.bita-score-grid small{color:#64748b;font-size:10px;line-height:1.4}
+.bita-report-link{width:fit-content;color:#0e2c55;font-size:11px;font-weight:700;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.bita-score-review{display:grid;gap:11px;padding-top:12px;border-top:1px solid #e5eaf0}
+.bita-score-review input{width:100%;height:42px;padding:0 12px;border:1px solid #dbe4dc;border-radius:8px;background:#fff;color:#203c32;font:inherit;font-size:12px;font-weight:400}
+.bita-score-review input:focus{outline:2px solid #0e2c5533;border-color:#0e2c55}
+.bita-score-review>.primary-button{justify-self:start}
+.bita-report-notice{margin:0;padding:10px 12px;border:1px solid #dce9df;border-radius:8px;background:#f5faf6;color:#18734a;font-size:11px;line-height:1.5}
+.organization-report-selected{color:#64748b;font-size:10px;overflow-wrap:anywhere}
+.registration-notice{margin:12px 0;padding:10px 12px;border:1px solid #dce9df;border-radius:8px;background:#f5faf6;color:#18734a;font-size:11px;line-height:1.5}
 .requirement-admin-form{display:grid;grid-template-columns:1fr;gap:8px}
 .requirement-admin-form label{margin-top:8px;color:#334c67;font-size:12px;font-weight:700}
 .requirement-admin-form input,.requirement-admin-form select,.requirement-admin-form textarea{width:100%;min-height:42px;padding:10px 12px;border:1px solid #d7e0e8;border-radius:9px;background:#fff;color:#203c32;font:inherit;font-size:13px}
