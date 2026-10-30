@@ -2,6 +2,7 @@ import { useActionMutation, useActionQuery } from "@agent-native/core/client/hoo
 import { useEffect, useState, type FormEvent } from "react";
 import { IconArrowRight, IconBook2, IconChevronDown, IconCreditCard, IconFileText, IconLock } from "@tabler/icons-react";
 import { reextractCertificationManual, uploadCertificationManual } from "@/lib/certification-manual";
+import { certificationManualSharedContent } from "@/lib/certification-manual-shared-content";
 
 type TariffRange = { id: string; minimumRevenue: number; maximumRevenue: number | null; applicationFee: number; annualCertificationFee: number };
 type TariffRangeDraft = { minimumRevenue: string; maximumRevenue: string; applicationFee: string; annualCertificationFee: string };
@@ -44,15 +45,17 @@ export default function PortalAdminWorkspace() {
 
   useEffect(() => {
     const savedManual = data?.manual ?? null;
+    const hasCoverOnlyPlaceholder = savedManual?.draftSections.length === 1 && savedManual.draftSections[0].id === "guia-identidad-aplicacion" && savedManual.draftSections[0].body === "Certificación Empresa Con B de Bienestar";
     setManual(savedManual);
     setManualContent(savedManual ? {
       title: savedManual.draftTitle,
       code: savedManual.draftCode,
       version: savedManual.draftVersion,
       status: savedManual.draftStatus,
-      sections: savedManual.draftSections,
+      sections: hasCoverOnlyPlaceholder ? certificationManualSharedContent.sections : savedManual.draftSections,
     } : initialManualContent);
-    setManualReviewPending(Boolean(savedManual?.draftUploadedAt && (!savedManual.draftContentUpdatedAt || savedManual.draftUploadedAt >= savedManual.draftContentUpdatedAt)));
+    setManualReviewPending(Boolean(hasCoverOnlyPlaceholder || (savedManual?.draftUploadedAt && (!savedManual.draftContentUpdatedAt || savedManual.draftUploadedAt >= savedManual.draftContentUpdatedAt))));
+    if (hasCoverOnlyPlaceholder) setManualNotice("Se cargó la transcripción compartida en 18 secciones. Revísala y guarda el borrador antes de publicar.");
   }, [data?.manual]);
 
   useEffect(() => {
