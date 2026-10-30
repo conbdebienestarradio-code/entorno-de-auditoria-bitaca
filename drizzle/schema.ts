@@ -10,6 +10,7 @@ export const organizations = pgTable(
     hasRif: boolean("has_rif").notNull().default(false),
     rif: text("rif"),
     ownerEmail: text("owner_email").notNull(),
+    workerCount: integer("worker_count"),
     annualRevenue: text("annual_revenue"),
     revenueVerified: boolean("revenue_verified").notNull().default(false),
     status: text("status").notNull().default("borrador"),
