@@ -178,8 +178,14 @@ async function fetchSupabaseUser(accessToken: string, publishableKey: string) {
 export async function getSupabaseSession(event: H3Event) {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_PUBLISHABLE_KEY || !process.env.BETTER_AUTH_SECRET) return null;
   const config = getSupabaseConfig();
-  let tokens = decodeSession(getCookie(event, SESSION_COOKIE), config.signingSecret);
+  const sessionCookie = getCookie(event, SESSION_COOKIE);
+  if (!sessionCookie) {
+    if (event.url.pathname === "/portal") console.warn("[supabase-auth] Portal request missing session cookie");
+    return null;
+  }
+  let tokens = decodeSession(sessionCookie, config.signingSecret);
   if (!tokens) {
+    console.warn("[supabase-auth] Portal session cookie could not be decoded");
     clearSupabaseSessionCookie(event);
     return null;
   }
@@ -206,6 +212,7 @@ export async function getSupabaseSession(event: H3Event) {
     response = await fetchSupabaseUser(tokens.accessToken, config.publishableKey);
   }
   if (!response.ok) {
+    console.warn("[supabase-auth] Supabase rejected the portal session", { status: response.status });
     if (response.status >= 500 || response.status === 429) throw new Error("Supabase Auth is temporarily unavailable.");
     clearSupabaseSessionCookie(event);
     return null;

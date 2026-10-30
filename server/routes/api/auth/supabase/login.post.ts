@@ -23,7 +23,10 @@ export default defineEventHandler(async (event) => {
 
   try {
     const result = await signInWithSupabase(event, email, password);
-    if (result.ok) return { ok: true };
+    if (result.ok) {
+      console.info("[supabase-auth] Portal sign-in accepted");
+      return { ok: true };
+    }
     console.warn("[supabase-auth] Sign-in rejected", { status: result.status, errorCode: result.errorCode });
     setResponseStatus(event, result.status === 429 ? 429 : result.status >= 500 ? 503 : 401);
     return { error: result.status === 429 ? "Intenta nuevamente en unos minutos." : "No se pudo iniciar sesión con esas credenciales." };
