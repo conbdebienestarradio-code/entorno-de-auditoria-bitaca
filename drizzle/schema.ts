@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, pgTable, primaryKey, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex } from "drizzle-orm/pg-core";
 
 export const organizations = pgTable(
   "cbdb_certification_organizations",
@@ -83,4 +83,26 @@ export const dossierRequirements = pgTable(
     primaryKey({ columns: [table.dossierId, table.requirementId] }),
     index("cbdb_certification_dossier_requirements_requirement_index").on(table.requirementId),
   ],
+);
+
+export type CertificationTariffRange = {
+  id: string;
+  minimumRevenue: number;
+  maximumRevenue: number | null;
+  applicationFee: number;
+  annualCertificationFee: number;
+};
+
+export const certificationTariffs = pgTable(
+  "cbdb_certification_tariffs",
+  {
+    id: text("id").primaryKey(),
+    draftCurrency: text("draft_currency").notNull().default(""),
+    draftRanges: jsonb("draft_ranges").$type<CertificationTariffRange[]>().notNull().default(sql`'[]'::jsonb`),
+    publishedCurrency: text("published_currency"),
+    publishedRanges: jsonb("published_ranges").$type<CertificationTariffRange[]>(),
+    publishedAt: text("published_at"),
+    updatedBy: text("updated_by").notNull(),
+  },
+  (table) => [check("cbdb_certification_tariffs_singleton_check", sql`${table.id} = 'current'`)],
 );

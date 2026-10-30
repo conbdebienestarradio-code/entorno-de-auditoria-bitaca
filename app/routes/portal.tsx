@@ -1,5 +1,6 @@
 import { useActionMutation, useActionQuery } from "@agent-native/core/client/hooks";
 import { signOutFromPortal } from "@/lib/supabase-auth";
+import PortalAdminWorkspace from "@/components/portal-admin-workspace";
 import { IconArrowRight, IconBell, IconBook2, IconBuilding, IconChevronDown, IconChevronRight, IconClock, IconCreditCard, IconFileCheck, IconFileText, IconHelpCircle, IconLayoutDashboard, IconLock, IconMenu2, IconSearch, IconShieldCheck, IconUpload, IconX } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { APP_TITLE } from "@/lib/app-config";
@@ -28,7 +29,6 @@ export default function HomeRoute() {
   const { data, isLoading, error } = useActionQuery("get-certification-dashboard", { organizationId: selectedOrganizationId || undefined });
   const { data: roleData, isLoading: rolesLoading, error: rolesError } = useActionQuery("get-current-user-roles", {});
   const createOrganization = useActionMutation("create-organization");
-  const createRequirement = useActionMutation("create-catalog-requirement");
   const setDossierRequirement = useActionMutation("set-dossier-requirement");
   const assignedRoles = roleData?.roles ?? [];
   const isAuditor = assignedRoles.includes("auditor");
@@ -40,11 +40,6 @@ export default function HomeRoute() {
   const [orgName, setOrgName] = useState("");
   const [sector, setSector] = useState("");
   const [formError, setFormError] = useState("");
-  const [requirementCode, setRequirementCode] = useState("");
-  const [requirementArea, setRequirementArea] = useState<Exclude<Area, "Todas">>("Gobernanza");
-  const [requirementTitle, setRequirementTitle] = useState("");
-  const [requirementInstructions, setRequirementInstructions] = useState("");
-  const [requirementEvidence, setRequirementEvidence] = useState("");
   const [requirementError, setRequirementError] = useState("");
   const [expandedAuditAreas, setExpandedAuditAreas] = useState<Set<Exclude<Area, "Todas">>>(() => new Set());
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -73,20 +68,6 @@ export default function HomeRoute() {
       setSector("");
     } catch {
       setFormError("No se pudo guardar la organización. Intenta nuevamente o contacta al equipo de CBDB.");
-    }
-  };
-
-  const submitRequirement = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setRequirementError("");
-    try {
-      await createRequirement.mutateAsync({ code: requirementCode.trim().toUpperCase(), area: requirementArea, title: requirementTitle, instructions: requirementInstructions, requestedEvidence: requirementEvidence });
-      setRequirementCode("");
-      setRequirementTitle("");
-      setRequirementInstructions("");
-      setRequirementEvidence("");
-    } catch {
-      setRequirementError("No se pudo agregar el requisito. Verifica el código o intenta nuevamente.");
     }
   };
 
@@ -194,7 +175,7 @@ export default function HomeRoute() {
 
           {activeNav === "Administración" && isAdmin && <>
             <div className="welcome-row"><div><div className="eyebrow">ADMINISTRACIÓN DEL SITIO</div><h1>Gestión del portal<span className="title-period">.</span></h1><p className="page-intro">Tu rol de Administrador está asignado para este espacio.</p></div><span className="status-tag">Administrador</span></div>
-            <section className="panel admin-requirements-panel"><div className="panel-heading"><div><div className="eyebrow">CATÁLOGO DE IMPACTO</div><h2>Agregar requisito</h2><p>Los requisitos nuevos se incorporan al catálogo y el Auditor decide si se solicitan por empresa.</p></div></div><form className="requirement-admin-form" onSubmit={submitRequirement}><label htmlFor="requirement-code">Código</label><input id="requirement-code" required maxLength={24} value={requirementCode} onChange={(event) => setRequirementCode(event.target.value.toUpperCase())} placeholder="Ej. GOB-13" /><label htmlFor="requirement-area">Área</label><select id="requirement-area" value={requirementArea} onChange={(event) => setRequirementArea(event.target.value as Exclude<Area, "Todas">)}>{impactAreas.map((area) => <option key={area} value={area}>{area}</option>)}</select><label htmlFor="requirement-title">Nombre del requisito</label><input id="requirement-title" required maxLength={300} value={requirementTitle} onChange={(event) => setRequirementTitle(event.target.value)} /><label htmlFor="requirement-evidence">Evidencia solicitada</label><input id="requirement-evidence" required maxLength={1000} value={requirementEvidence} onChange={(event) => setRequirementEvidence(event.target.value)} /><label htmlFor="requirement-instructions">Instrucciones</label><textarea id="requirement-instructions" required maxLength={5000} rows={4} value={requirementInstructions} onChange={(event) => setRequirementInstructions(event.target.value)} />{requirementError && <p className="form-error" role="alert">{requirementError}</p>}<button className="primary-button" type="submit" disabled={createRequirement.isPending}>{createRequirement.isPending ? "Guardando…" : "Agregar al catálogo"}<IconArrowRight size={17} /></button></form></section><div className="empty-panel"><div className="empty-icon"><IconLock size={23} /></div><h2>Otros controles administrativos en preparación</h2><p>La gestión de usuarios, baremos, pagos y configuración aún requiere acciones persistentes con permisos específicos.</p></div>
+            <PortalAdminWorkspace />
           </>}
 
           {error && <p className="load-error" role="alert">No se pudo cargar la información del portal. Actualiza la página para intentarlo nuevamente.</p>}

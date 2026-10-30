@@ -43,6 +43,13 @@
       "when": 1793371496850,
       "tag": "0005_mature_felicia_hardy",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793372843345,
+      "tag": "0006_slim_cargill",
+      "breakpoints": true
     }
   ]
 }
