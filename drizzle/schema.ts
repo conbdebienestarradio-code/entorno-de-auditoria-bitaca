@@ -7,6 +7,8 @@ export const organizations = pgTable(
     id: text("id").primaryKey(),
     name: text("name").notNull(),
     sector: text("sector"),
+    hasRif: boolean("has_rif").notNull().default(false),
+    rif: text("rif"),
     ownerEmail: text("owner_email").notNull(),
     annualRevenue: text("annual_revenue"),
     revenueVerified: boolean("revenue_verified").notNull().default(false),

@@ -50,6 +50,13 @@
       "when": 1793372843345,
       "tag": "0006_slim_cargill",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793374624491,
+      "tag": "0007_mean_ken_ellis",
+      "breakpoints": true
     }
   ]
 }
