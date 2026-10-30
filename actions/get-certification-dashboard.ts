@@ -20,6 +20,9 @@ export default defineAction({
       : organizations[0];
     if (organizationId && !organization) fail("No se encontró la organización.", { statusCode: 404 });
     const db = getDb();
+    const [organizationPrivateDetails] = organization
+      ? await db.select({ rif: schema.organizations.rif, annualRevenue: schema.organizations.annualRevenue }).from(schema.organizations).where(eq(schema.organizations.id, organization.id)).limit(1)
+      : [];
     const dossier = organization
       ? (await db.select().from(schema.dossiers).where(eq(schema.dossiers.organizationId, organization.id)).limit(1))[0] ?? null
       : null;
@@ -42,6 +45,6 @@ export default defineAction({
       .sort((left, right) => areaOrder.indexOf(left.area) - areaOrder.indexOf(right.area) || left.code.localeCompare(right.code, "es", { numeric: true }))
       .map((requirement) => ({ ...requirement, required: assignedRequirements.get(requirement.id) ?? false }))
       .filter((requirement) => canManageRequirements || requirement.required);
-    return { organizations, organization: organization ?? null, dossier, requirements, canManageRequirements, bitaReport: bitaReport ?? null };
+    return { organizations, organization: organization ? { ...organization, rif: organizationPrivateDetails?.rif ?? null, annualRevenue: organizationPrivateDetails?.annualRevenue ?? null } : null, dossier, requirements, canManageRequirements, bitaReport: bitaReport ?? null };
   },
 });

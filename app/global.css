@@ -315,6 +315,14 @@
 .bita-dashboard-score{display:grid;gap:14px;max-width:720px;margin-top:20px;padding:24px}
 .bita-dashboard-score .panel-heading{margin:0}
 .bita-dashboard-empty{margin:0;padding:14px;border:1px solid #dfe6ee;border-radius:9px;background:#f8fafc;color:#64748b;font-size:11px;line-height:1.5}
+.dossier-top-summary{display:grid;gap:12px;margin:18px 0}
+.dossier-organization-card{display:grid;gap:14px;padding:18px;border:1px solid #dfe6ee;border-radius:12px;background:#fff}
+.dossier-organization-card h2{margin:5px 0 0;color:#0e2c55;font-size:17px}
+.dossier-private-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dossier-private-fields>div{display:grid;gap:6px;min-width:0;padding:12px;border-radius:9px;background:#f8fafc}
+.dossier-private-fields span{color:#718096;font-size:9px;font-weight:750;letter-spacing:.04em}
+.dossier-private-fields strong{color:#0e2c55;font-size:12px;overflow-wrap:anywhere}
+.dossier-score-grid{margin:0}
 .bita-report-panel{display:grid;gap:14px;max-width:720px;padding:24px}
 .bita-report-panel .panel-heading{margin:0}
 .bita-report-panel .panel-heading p{max-width:560px}
@@ -360,7 +368,7 @@
 .requirement-toggle{flex:none;min-width:112px;padding:9px 12px;border:1px solid #c8d4e1;border-radius:9px;background:#fff;color:#455c74;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
 .requirement-toggle.is-required{border-color:#0e2c55;background:#0e2c55;color:#fff}
 .requirement-toggle:disabled{opacity:.6;cursor:wait}
-@media(max-width:760px){.audit-requirement-row{align-items:flex-start;flex-direction:column}.requirement-toggle{width:100%}}
+@media(max-width:760px){.audit-requirement-row{align-items:flex-start;flex-direction:column}.requirement-toggle{width:100%}.dossier-private-fields,.dossier-score-grid{grid-template-columns:1fr}}
 .help-icon{color:#f8b333}
 .help-card p{color:#c5d3e4}
 .help-card a{color:#f8b333}
