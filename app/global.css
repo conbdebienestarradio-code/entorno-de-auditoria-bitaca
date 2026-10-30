@@ -260,7 +260,7 @@
 @media(max-width:420px){.topbar-account{font-size:0}.topbar-account:after{content:"Salir";font-size:10px}.metrics-grid{gap:8px}.metric-card{min-height:123px;padding:13px}.metric-card>strong.metric-state{font-size:12px}.welcome-row{gap:8px}.updated-pill{padding:6px 8px}.status-heading{font-size:11px}.panel-heading{flex-direction:column}.panel-heading .outline-button{align-self:flex-start}.area-chip{font-size:8px;padding:6px}.payment-steps{grid-template-columns:1fr;gap:10px}.payment-steps>div{grid-template-columns:30px 1fr;align-items:baseline}.payment-steps small{grid-column:2}}
 
 .portal-sidebar{background:#0e2c55;color:#d9e5ef}
-.brand-lockup{position:relative;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:0 7px 24px}
+.brand-lockup{position:relative;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:0 7px 22px;margin-bottom:20px;border-bottom:2px solid #f8b333}
 .brand-lockup>.sidebar-close{position:absolute;top:0;right:0;margin:0}
 .brand-logo{display:block;width:30mm;max-width:100%;height:auto;flex:none;object-fit:contain;mix-blend-mode:screen}
 .brand-caption{max-width:none;margin:0;text-align:center;font-size:10px;line-height:1.4}
