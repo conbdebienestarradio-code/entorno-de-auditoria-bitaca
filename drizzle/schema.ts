@@ -75,6 +75,45 @@ export const dossiers = pgTable(
   (table) => [uniqueIndex("cbdb_cbdb_certification_dossiers_organization_unique").on(table.organizationId)],
 );
 
+export const paymentMailSettings = pgTable(
+  "cbdb_payment_mail_settings",
+  {
+    id: text("id").primaryKey().default("current"),
+    recipientEmail: text("recipient_email").notNull().default("Janeth.perez@jorgealvarado.net"),
+    senderEmail: text("sender_email").notNull().default(""),
+    updatedBy: text("updated_by").notNull().default(""),
+    updatedAt: text("updated_at").notNull().default(sql`now()`),
+  },
+  (table) => [check("cbdb_payment_mail_settings_singleton_check", sql`${table.id} = 'current'`)],
+);
+
+export const paymentProofs = pgTable(
+  "cbdb_certification_payment_proofs",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    dossierId: text("dossier_id").notNull().references(() => dossiers.id, { onDelete: "cascade" }),
+    paymentType: text("payment_type").notNull(),
+    amount: text("amount").notNull(),
+    fileName: text("file_name").notNull(),
+    fileContentType: text("file_content_type").notNull(),
+    fileBase64: text("file_base64").notNull(),
+    status: text("status").notNull().default("pendiente_revision"),
+    submittedBy: text("submitted_by").notNull(),
+    submittedAt: text("submitted_at").notNull().default(sql`now()`),
+    reviewedBy: text("reviewed_by"),
+    reviewedAt: text("reviewed_at"),
+    reviewNote: text("review_note"),
+    notificationStatus: text("notification_status").notNull().default("pendiente"),
+    notificationSentAt: text("notification_sent_at"),
+  },
+  (table) => [
+    check("cbdb_certification_payment_proofs_type_check", sql`${table.paymentType} in ('application', 'certification')`),
+    check("cbdb_certification_payment_proofs_status_check", sql`${table.status} in ('pendiente_revision', 'validado', 'rechazado')`),
+    index("cbdb_certification_payment_proofs_org_index").on(table.organizationId, table.submittedAt),
+  ],
+);
+
 export const bitaReports = pgTable(
   "cbdb_bita_reports",
   {

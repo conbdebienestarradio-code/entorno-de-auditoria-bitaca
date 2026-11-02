@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { IconArrowRight, IconBook2, IconChevronDown, IconCreditCard, IconFileText, IconLock } from "@tabler/icons-react";
 import { reextractCertificationManual, uploadCertificationManual } from "@/lib/certification-manual";
 import { certificationManualSharedContent } from "@/lib/certification-manual-shared-content";
+import { getPaymentMailSettings, savePaymentMailSettings } from "@/lib/payments";
 
 type TariffRange = { id: string; minimumRevenue: number; maximumRevenue: number | null; applicationFee: number; annualCertificationFee: number };
 type TariffRangeDraft = { minimumRevenue: string; maximumRevenue: string; applicationFee: string; annualCertificationFee: string };
@@ -38,7 +39,15 @@ export default function PortalAdminWorkspace() {
   const [rangeDraft, setRangeDraft] = useState<TariffRangeDraft>(emptyRangeDraft);
   const [tariffError, setTariffError] = useState("");
   const [tariffNotice, setTariffNotice] = useState("");
-  const [activeSection, setActiveSection] = useState<"requirements" | "costs" | "manual">("requirements");
+  const [activeSection, setActiveSection] = useState<"requirements" | "costs" | "payments" | "manual">("requirements");
+  const [paymentRecipient, setPaymentRecipient] = useState("Janeth.perez@jorgealvarado.net");
+  const [paymentSender, setPaymentSender] = useState("");
+  const [resendApiKey, setResendApiKey] = useState("");
+  const [paymentApiKeyConfigured, setPaymentApiKeyConfigured] = useState(false);
+  const [paymentSettingsError, setPaymentSettingsError] = useState("");
+  const [paymentSettingsNotice, setPaymentSettingsNotice] = useState("");
+  const [paymentSettingsLoading, setPaymentSettingsLoading] = useState(true);
+  const [paymentSettingsSaving, setPaymentSettingsSaving] = useState(false);
   const [catalogExpanded, setCatalogExpanded] = useState(false);
   const [manualFile, setManualFile] = useState<File | null>(null);
   const [manual, setManual] = useState<CertificationManualSummary | null>(null);
@@ -68,6 +77,14 @@ export default function PortalAdminWorkspace() {
     setCurrency(data.tariffs.draftCurrency);
     setRanges(data.tariffs.draftRanges);
   }, [data?.tariffs]);
+
+  useEffect(() => {
+    getPaymentMailSettings().then((settings) => {
+      setPaymentRecipient(settings.recipientEmail);
+      setPaymentSender(settings.senderEmail);
+      setPaymentApiKeyConfigured(settings.apiKeyConfigured);
+    }).catch(() => setPaymentSettingsError("No se pudo consultar la configuración de correo.")).finally(() => setPaymentSettingsLoading(false));
+  }, []);
 
   const savedCurrency = data?.tariffs?.draftCurrency ?? "";
   const savedRanges = data?.tariffs?.draftRanges ?? [];
@@ -167,6 +184,25 @@ export default function PortalAdminWorkspace() {
       setTariffNotice("Los costos se publicaron en la página pública.");
     } catch {
       setTariffError("Guarda un borrador válido con al menos un tramo antes de publicar.");
+    }
+  };
+
+  const savePaymentSettings = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPaymentSettingsError("");
+    setPaymentSettingsNotice("");
+    setPaymentSettingsSaving(true);
+    try {
+      const saved = await savePaymentMailSettings({ recipientEmail: paymentRecipient, senderEmail: paymentSender, resendApiKey });
+      setPaymentRecipient(saved.recipientEmail);
+      setPaymentSender(saved.senderEmail);
+      setPaymentApiKeyConfigured(saved.apiKeyConfigured);
+      setResendApiKey("");
+      setPaymentSettingsNotice("La configuración de avisos de pago se guardó.");
+    } catch (error) {
+      setPaymentSettingsError(error instanceof Error ? error.message : "No se pudo guardar la configuración de avisos.");
+    } finally {
+      setPaymentSettingsSaving(false);
     }
   };
 
@@ -277,6 +313,7 @@ export default function PortalAdminWorkspace() {
     <nav className="admin-submenu" aria-label="Secciones de administración" role="tablist">
       <button id="admin-requirements-tab" type="button" role="tab" aria-selected={activeSection === "requirements"} aria-controls="admin-requirements-panel" className={activeSection === "requirements" ? "is-active" : ""} onClick={() => setActiveSection("requirements")}><IconFileText size={18} /><span>Gestionar requisitos</span></button>
       <button id="admin-costs-tab" type="button" role="tab" aria-selected={activeSection === "costs"} aria-controls="admin-costs-panel" className={activeSection === "costs" ? "is-active" : ""} onClick={() => setActiveSection("costs")}><IconCreditCard size={18} /><span>Gestionar costos</span></button>
+      <button id="admin-payments-tab" type="button" role="tab" aria-selected={activeSection === "payments"} aria-controls="admin-payments-panel" className={activeSection === "payments" ? "is-active" : ""} onClick={() => setActiveSection("payments")}><IconCreditCard size={18} /><span>Pagos manuales</span></button>
       <button id="admin-manual-tab" type="button" role="tab" aria-selected={activeSection === "manual"} aria-controls="admin-manual-panel" className={activeSection === "manual" ? "is-active" : ""} onClick={() => setActiveSection("manual")}><IconBook2 size={18} /><span>Manual de Uso de Sello de certificación</span></button>
     </nav>
     <section id="admin-requirements-panel" className="panel admin-requirements-panel" role="tabpanel" aria-labelledby="admin-requirements-tab" tabIndex={0} hidden={activeSection !== "requirements"}>
@@ -328,6 +365,21 @@ export default function PortalAdminWorkspace() {
       {tariffError && <p className="file-error" role="alert">{tariffError}</p>}
       <p className="tariff-field-hint">{hasUnsavedChanges ? "Hay cambios sin guardar." : `Borrador guardado${data?.tariffs?.updatedBy ? ` por ${data.tariffs.updatedBy}` : ""}.`}</p>
       <div className="published-tariff-summary"><div className="eyebrow">VERSIÓN PÚBLICA ACTUAL</div>{publishedCurrency && publishedRanges.length ? <><strong>{publishedRanges.length} tramo(s) · {publishedCurrency}</strong><ul>{publishedRanges.map((range) => <li key={range.id}>{formatAmount(range.minimumRevenue, publishedCurrency)} — {range.maximumRevenue === null ? "Sin límite superior" : formatAmount(range.maximumRevenue, publishedCurrency)} · Aplicación {formatAmount(range.applicationFee, publishedCurrency)} · Certificación {formatAmount(range.annualCertificationFee, publishedCurrency)}</li>)}</ul><small>Publicada {data?.tariffs?.publishedAt ? new Date(data.tariffs.publishedAt).toLocaleString("es") : ""}</small></> : <p>Aún no hay costos publicados.</p>}<span className="locked-tag"><IconLock size={13} /> Solo la versión publicada se muestra en /baremos.</span></div>
+    </section>
+
+    <section id="admin-payments-panel" className="panel admin-payments-panel" role="tabpanel" aria-labelledby="admin-payments-tab" tabIndex={0} hidden={activeSection !== "payments"}>
+      <div className="panel-heading"><div><div className="eyebrow">NOTIFICACIONES DE PAGOS</div><h2>Comprobantes y correo institucional</h2><p>Los comprobantes se guardan de forma privada y el estado del pago siempre requiere revisión humana.</p></div><IconCreditCard size={22} /></div>
+      <form className="admin-payment-settings-form" onSubmit={savePaymentSettings}>
+        <label htmlFor="payment-recipient-email">Correo destinatario<input id="payment-recipient-email" type="email" required value={paymentRecipient} onChange={(event) => setPaymentRecipient(event.target.value)} /></label>
+        <label htmlFor="payment-sender-email">Remitente verificado en Resend<input id="payment-sender-email" type="email" required value={paymentSender} onChange={(event) => setPaymentSender(event.target.value)} placeholder="pagos@dominio-institucional.org" /></label>
+        <p className="tariff-field-hint">El remitente debe pertenecer a un dominio verificado en Resend. El correo de acceso a Resend no tiene que ser el remitente.</p>
+        <label htmlFor="resend-api-key">Clave API de Resend<input id="resend-api-key" type="password" autoComplete="new-password" value={resendApiKey} onChange={(event) => setResendApiKey(event.target.value)} placeholder={paymentApiKeyConfigured ? "Clave guardada de forma cifrada; deja vacío para conservarla" : "re_…"} /></label>
+        {paymentApiKeyConfigured && <span className="locked-tag"><IconLock size={13} /> Clave configurada y almacenada cifrada</span>}
+        {paymentSettingsError && <p className="form-error" role="alert">{paymentSettingsError}</p>}
+        <button className="primary-button small" type="submit" disabled={paymentSettingsSaving || paymentSettingsLoading}>{paymentSettingsSaving ? "Guardando…" : "Guardar configuración"}</button>
+      </form>
+      {paymentSettingsNotice && <p className="tariff-success" role="status">{paymentSettingsNotice}</p>}
+      {paymentSettingsLoading && <p className="tariff-field-hint">Consultando configuración…</p>}
     </section>
 
     <section id="admin-manual-panel" className="panel admin-manual-panel" role="tabpanel" aria-labelledby="admin-manual-tab" tabIndex={0} hidden={activeSection !== "manual"}>
