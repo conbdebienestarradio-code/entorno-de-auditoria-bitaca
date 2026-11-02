@@ -43,7 +43,7 @@ export default defineEventHandler(async (event) => {
   if (currentStatus === "no_habilitado") throw createError({ statusCode: 409, statusMessage: "Este concepto de pago todavía no está habilitado por CBDB." });
   if (currentStatus === "validado") throw createError({ statusCode: 409, statusMessage: "Este concepto de pago ya fue validado." });
   const [tariffs] = await db.select({ currency: schema.certificationTariffs.publishedCurrency, ranges: schema.certificationTariffs.publishedRanges }).from(schema.certificationTariffs).where(eq(schema.certificationTariffs.id, "current")).limit(1);
-  const revenue = Number(organization.annualRevenue);
+  const revenue = organization.annualRevenue ? Number(organization.annualRevenue) : Number.NaN;
   const range = Number.isFinite(revenue) ? tariffs?.ranges?.find((item) => revenue >= item.minimumRevenue && (item.maximumRevenue === null || revenue <= item.maximumRevenue)) : undefined;
   const amount = paymentType === "application" ? range?.applicationFee : range?.annualCertificationFee;
   const currencyValue = tariffs?.currency;

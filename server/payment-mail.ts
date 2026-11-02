@@ -30,7 +30,7 @@ export async function sendPaymentProofEmail(options: {
 
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
-    headers: { Authorization: `Bearer ${secret.value}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${secret.value}`, "Content-Type": "application/json", "User-Agent": "cbdb-certification-portal" },
     body: JSON.stringify({
       from: `CBDB <${options.from}>`,
       to: [options.to],

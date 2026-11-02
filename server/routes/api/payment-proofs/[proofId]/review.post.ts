@@ -1,8 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { createError, defineEventHandler, getRouterParam, readBody, setResponseHeader } from "h3";
 
-import { getDb, schema } from "../../../db";
-import { requirePaymentActor } from "../../../payment-access";
+import { getDb, schema } from "../../../../db";
+import { requirePaymentActor } from "../../../../payment-access";
 
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, "Cache-Control", "private, no-store");
