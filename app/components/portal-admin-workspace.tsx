@@ -6,6 +6,8 @@ import { certificationManualSharedContent } from "@/lib/certification-manual-sha
 
 type TariffRange = { id: string; minimumRevenue: number; maximumRevenue: number | null; applicationFee: number; annualCertificationFee: number };
 type TariffRangeDraft = { minimumRevenue: string; maximumRevenue: string; applicationFee: string; annualCertificationFee: string };
+type CatalogRequirementDraft = { code: string; area: (typeof areas)[number]; title: string; instructions: string; requestedEvidence: string };
+type CatalogRequirement = { id: string; code: string; area: string; title: string; instructions: string; requestedEvidence: string; active: boolean };
 type CertificationManualSection = { id: string; title: string; body: string };
 type CertificationManualContent = { title: string; code: string; version: string; status: string; sections: CertificationManualSection[] };
 type CertificationManualSummary = { draftFileName: string | null; draftUploadedAt: string | null; draftTitle: string; draftCode: string; draftVersion: string; draftStatus: string; draftSections: CertificationManualSection[]; draftContentUpdatedBy: string | null; draftContentUpdatedAt: string | null; publishedFileName: string | null; publishedTitle: string | null; publishedCode: string | null; publishedVersion: string | null; publishedStatus: string | null; publishedAt: string | null };
@@ -17,8 +19,11 @@ const areas = ["Gobernanza", "Trabajadores", "Clientes", "Comunidad", "Medio Amb
 export default function PortalAdminWorkspace() {
   const { data, isLoading, error } = useActionQuery("get-administration-data", {});
   const createRequirement = useActionMutation("create-catalog-requirement");
+  const updateRequirement = useActionMutation("update-catalog-requirement");
   const setRequirementActive = useActionMutation("set-catalog-requirement-active");
   const [catalogError, setCatalogError] = useState("");
+  const [editingRequirementId, setEditingRequirementId] = useState<string | null>(null);
+  const [requirementDraft, setRequirementDraft] = useState<CatalogRequirementDraft | null>(null);
   const [code, setCode] = useState("");
   const [area, setArea] = useState<(typeof areas)[number]>("Gobernanza");
   const [title, setTitle] = useState("");
@@ -106,6 +111,31 @@ export default function PortalAdminWorkspace() {
       setCatalogExpanded(true);
     } catch {
       setCatalogError("No se pudo agregar el requisito. Verifica que el código no exista.");
+    }
+  };
+
+  const beginRequirementEdit = (requirement: CatalogRequirement) => {
+    setEditingRequirementId(requirement.id);
+    setRequirementDraft({
+      code: requirement.code,
+      area: requirement.area as (typeof areas)[number],
+      title: requirement.title,
+      instructions: requirement.instructions,
+      requestedEvidence: requirement.requestedEvidence,
+    });
+    setCatalogError("");
+  };
+
+  const saveRequirementEdit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingRequirementId || !requirementDraft) return;
+    setCatalogError("");
+    try {
+      await updateRequirement.mutateAsync({ requirementId: editingRequirementId, ...requirementDraft });
+      setEditingRequirementId(null);
+      setRequirementDraft(null);
+    } catch {
+      setCatalogError("No se pudo actualizar el requisito. Verifica que el código no esté usado por otro requisito.");
     }
   };
 
@@ -262,7 +292,17 @@ export default function PortalAdminWorkspace() {
       </form>
       <button className="admin-catalog-toggle" type="button" aria-expanded={catalogExpanded} aria-controls="admin-catalog-list" onClick={() => setCatalogExpanded((expanded) => !expanded)}><span>Lista del catálogo <small>{data?.requirements.length ?? 0} requisitos</small></span><IconChevronDown size={18} /></button>
       <div id="admin-catalog-list" className="admin-catalog-list" hidden={!catalogExpanded}>
-        {data?.requirements.map((requirement) => <article className={`admin-catalog-item ${requirement.active ? "" : "is-archived"}`} key={requirement.id}><div><span>{requirement.area} · {requirement.code}</span><strong>{requirement.title}</strong>{!requirement.active && <small>Archivado</small>}</div><button type="button" className="outline-button small" disabled={setRequirementActive.isPending} onClick={() => toggleRequirement(requirement.id, !requirement.active)}>{requirement.active ? "Archivar" : "Reactivar"}</button></article>)}
+        {data?.requirements.map((requirement) => <article className={`admin-catalog-item ${requirement.active ? "" : "is-archived"}`} key={requirement.id}>
+          {editingRequirementId === requirement.id && requirementDraft ? <form className="requirement-admin-form admin-catalog-edit-form" onSubmit={saveRequirementEdit}>
+            <div className="admin-catalog-edit-heading"><strong>Editar {requirement.code}</strong><button type="button" className="outline-button small" onClick={() => { setEditingRequirementId(null); setRequirementDraft(null); }}>Cancelar</button></div>
+            <label htmlFor={`edit-requirement-code-${requirement.id}`}>Código</label><input id={`edit-requirement-code-${requirement.id}`} required maxLength={24} value={requirementDraft.code} onChange={(event) => setRequirementDraft((current) => current ? { ...current, code: event.target.value.toUpperCase() } : current)} />
+            <label htmlFor={`edit-requirement-area-${requirement.id}`}>Área</label><select id={`edit-requirement-area-${requirement.id}`} value={requirementDraft.area} onChange={(event) => setRequirementDraft((current) => current ? { ...current, area: event.target.value as (typeof areas)[number] } : current)}>{areas.map((item) => <option key={item}>{item}</option>)}</select>
+            <label htmlFor={`edit-requirement-title-${requirement.id}`}>Nombre del requisito</label><input id={`edit-requirement-title-${requirement.id}`} required maxLength={300} value={requirementDraft.title} onChange={(event) => setRequirementDraft((current) => current ? { ...current, title: event.target.value } : current)} />
+            <label htmlFor={`edit-requirement-evidence-${requirement.id}`}>Evidencia solicitada</label><input id={`edit-requirement-evidence-${requirement.id}`} required maxLength={1000} value={requirementDraft.requestedEvidence} onChange={(event) => setRequirementDraft((current) => current ? { ...current, requestedEvidence: event.target.value } : current)} />
+            <label htmlFor={`edit-requirement-instructions-${requirement.id}`}>Instrucciones</label><textarea id={`edit-requirement-instructions-${requirement.id}`} required maxLength={5000} rows={4} value={requirementDraft.instructions} onChange={(event) => setRequirementDraft((current) => current ? { ...current, instructions: event.target.value } : current)} />
+            <button className="primary-button" type="submit" disabled={updateRequirement.isPending}>{updateRequirement.isPending ? "Guardando…" : "Guardar cambios"}<IconArrowRight size={17} /></button>
+          </form> : <><div><span>{requirement.area} · {requirement.code}</span><strong>{requirement.title}</strong>{!requirement.active && <small>Archivado</small>}</div><div className="admin-catalog-item-actions"><button type="button" className="outline-button small" onClick={() => beginRequirementEdit(requirement)}>Editar</button><button type="button" className="outline-button small" disabled={setRequirementActive.isPending} onClick={() => toggleRequirement(requirement.id, !requirement.active)}>{requirement.active ? "Archivar" : "Reactivar"}</button></div></>}
+        </article>)}
         {!isLoading && !data?.requirements.length && <p className="tariff-field-hint">No hay requisitos en el catálogo.</p>}
       </div>
       {error && <p className="form-error" role="alert">No se pudo cargar la configuración de Administración.</p>}
