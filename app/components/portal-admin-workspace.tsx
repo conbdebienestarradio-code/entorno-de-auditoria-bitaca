@@ -12,7 +12,7 @@ type CatalogRequirement = { id: string; code: string; area: string; title: strin
 type CertificationManualSection = { id: string; title: string; body: string };
 type CertificationManualContent = { title: string; code: string; version: string; status: string; sections: CertificationManualSection[] };
 type CertificationManualSummary = { draftFileName: string | null; draftUploadedAt: string | null; draftTitle: string; draftCode: string; draftVersion: string; draftStatus: string; draftSections: CertificationManualSection[]; draftContentUpdatedBy: string | null; draftContentUpdatedAt: string | null; publishedFileName: string | null; publishedTitle: string | null; publishedCode: string | null; publishedVersion: string | null; publishedStatus: string | null; publishedAt: string | null };
-const initialManualContent: CertificationManualContent = { title: "Manual de uso del sello de certificación", code: "CBDB-MUS-001", version: "1.0", status: "Aprobado", sections: [] };
+const initialManualContent: CertificationManualContent = { title: "Manual de Uso del Sello de Certificación", code: "CBDB-MUS-001", version: "1.0", status: "Propuesta para aprobación institucional", sections: [] };
 const emptyRangeDraft: TariffRangeDraft = { minimumRevenue: "", maximumRevenue: "", applicationFee: "", annualCertificationFee: "" };
 const createManualSection = (): CertificationManualSection => ({ id: crypto.randomUUID(), title: "", body: "" });
 const areas = ["Gobernanza", "Trabajadores", "Clientes", "Comunidad", "Medio Ambiente"] as const;
@@ -69,7 +69,7 @@ export default function PortalAdminWorkspace() {
       sections: hasCoverOnlyPlaceholder ? certificationManualSharedContent.sections : savedManual.draftSections,
     } : initialManualContent);
     setManualReviewPending(Boolean(hasCoverOnlyPlaceholder || (savedManual?.draftUploadedAt && (!savedManual.draftContentUpdatedAt || savedManual.draftUploadedAt >= savedManual.draftContentUpdatedAt))));
-    if (hasCoverOnlyPlaceholder) setManualNotice("Se cargó la transcripción compartida en 18 secciones. Revísala y guarda el borrador antes de publicar.");
+    if (hasCoverOnlyPlaceholder) setManualNotice("Se cargó la transcripción del manual adjunto en 20 secciones. Revísala y guarda el borrador antes de publicar.");
   }, [data?.manual]);
 
   useEffect(() => {
@@ -263,8 +263,8 @@ export default function PortalAdminWorkspace() {
     try {
       const result = await saveManualContent.mutateAsync(manualContent);
       setManual((current) => ({
-        draftFileName: current?.draftFileName ?? null,
-        draftUploadedAt: current?.draftUploadedAt ?? null,
+        draftFileName: null,
+        draftUploadedAt: null,
         draftTitle: result.manual.draftTitle,
         draftCode: result.manual.draftCode,
         draftVersion: result.manual.draftVersion,
@@ -390,6 +390,7 @@ export default function PortalAdminWorkspace() {
       </div>
       <div className="manual-content-editor">
         <div className="manual-editor-heading"><div><h3>Contenido del manual</h3><p>Al cargar el PDF, se extrae el texto seleccionable de todas sus páginas y se organiza en secciones editables. Revisa el resultado y publícalo solo cuando esté aprobado.</p></div></div>
+        <button className="outline-button" type="button" onClick={() => { setManualContent(certificationManualSharedContent); setManualReviewPending(true); setManualNotice("Se cargó la transcripción del PDF adjunto en 20 secciones. Revisa el contenido y guarda el borrador; todavía no es público."); }}>Cargar transcripción del PDF adjunto</button>
         <div className="manual-metadata-fields">
           <label>Título<input maxLength={200} value={manualContent.title} onChange={(event) => setManualContent((current) => ({ ...current, title: event.target.value }))} /></label>
           <label>Código<input maxLength={50} value={manualContent.code} onChange={(event) => setManualContent((current) => ({ ...current, code: event.target.value }))} /></label>
