@@ -12,7 +12,7 @@ type CatalogRequirement = { id: string; code: string; area: string; title: strin
 type CertificationManualSection = { id: string; title: string; body: string };
 type CertificationManualContent = { title: string; code: string; version: string; status: string; sections: CertificationManualSection[] };
 type CertificationManualSummary = { draftFileName: string | null; draftUploadedAt: string | null; draftTitle: string; draftCode: string; draftVersion: string; draftStatus: string; draftSections: CertificationManualSection[]; draftContentUpdatedBy: string | null; draftContentUpdatedAt: string | null; publishedFileName: string | null; publishedTitle: string | null; publishedCode: string | null; publishedVersion: string | null; publishedStatus: string | null; publishedAt: string | null };
-const initialManualContent: CertificationManualContent = { title: "Manual de Uso del Sello de Certificación", code: "CBDB-MUS-001", version: "1.0", status: "Propuesta para aprobación institucional", sections: [] };
+const initialManualContent: CertificationManualContent = { title: "Manual de Uso del Sello de Certificación", code: "CBDB-MUS-001", version: "1.0", status: "Primera versión oficial", sections: [] };
 const emptyRangeDraft: TariffRangeDraft = { minimumRevenue: "", maximumRevenue: "", applicationFee: "", annualCertificationFee: "" };
 const createManualSection = (): CertificationManualSection => ({ id: crypto.randomUUID(), title: "", body: "" });
 const areas = ["Gobernanza", "Trabajadores", "Clientes", "Comunidad", "Medio Ambiente"] as const;
