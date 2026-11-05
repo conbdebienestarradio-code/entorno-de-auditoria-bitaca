@@ -594,7 +594,7 @@
 .manual-application-scene{position:relative;display:grid;min-width:0;min-height:220px;place-items:center;overflow:hidden;padding:28px 10px 12px;border:1px solid #e5eaf0;border-radius:10px;background:#edf2f8}
 .manual-application-marker{position:absolute;top:9px;right:10px;z-index:1;padding:5px 8px;border:1px solid #e3e8ef;border-radius:20px;background:#fff;color:#526176;font-size:7px;font-weight:750;letter-spacing:.06em}
 .manual-application-scene--pop{background:#e8edf4}
-.manual-application-scene--packaging{background:#f3eee5}
+.manual-application-scene--packaging{min-height:310px;background:#f3eee5}
 .manual-application-scene--textile{background:#edf2f8}
 .manual-application-scene--digital{background:#edf2f8}
 .manual-mockup-paper{display:flex;width:min(100%,440px);min-height:218px;flex-direction:column;padding:22px;background:#fff;box-shadow:0 8px 24px #0e2c551c}
@@ -611,11 +611,11 @@
 .manual-mockup-pop-panel .manual-mockup-brand{color:#f8b333}
 .manual-mockup-pop-panel strong{margin-top:18px;font-size:clamp(19px,4vw,30px);line-height:1.05;letter-spacing:-.03em}
 .manual-mockup-pop-panel .manual-seal-placement{align-self:flex-end;width:54px;height:81px;margin-top:8px}
-.manual-mockup-package{position:relative;display:flex;width:205px;min-height:155px;flex-direction:column;padding:20px;background:#e3d3b5;box-shadow:0 12px 22px #45351d24}
+.manual-mockup-package{position:relative;display:flex;width:232px;min-height:235px;flex-direction:column;padding:20px;background:#e3d3b5;box-shadow:0 12px 22px #45351d24}
 .manual-mockup-package::after{position:absolute;top:0;right:-25px;width:25px;height:100%;background:#cbb894;content:"";transform:skewY(-26deg);transform-origin:left top}
 .manual-mockup-package .manual-mockup-lines{gap:5px;margin-top:20px}
 .manual-mockup-package .manual-mockup-lines i{height:3px;background:#c7b58f}
-.manual-mockup-package .manual-seal-placement{align-self:flex-end;width:46px;height:69px;margin-top:auto}
+.manual-mockup-package .manual-seal-placement{align-self:flex-end;width:88px;height:132px;margin-top:auto}
 .manual-mockup-shirt-wrap{display:grid;min-height:220px;place-items:center}
 .manual-mockup-shirt{position:relative;width:178px;height:210px;background:#fff;filter:drop-shadow(0 8px 12px #0e2c5520);clip-path:polygon(28% 0,42% 0,50% 12%,58% 0,72% 0,100% 22%,83% 39%,74% 32%,74% 100%,26% 100%,26% 32%,17% 39%,0 22%)}
 .manual-mockup-shirt .manual-seal-placement{position:absolute;top:30%;left:28%;width:42px;height:63px}
@@ -629,7 +629,7 @@
 .manual-mockup-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;color:#607083;font-size:7px}
 .manual-mockup-footer .manual-seal-placement{width:39px;height:58px}
 @media(max-width:760px){.manual-application-example{grid-template-columns:1fr;gap:14px;padding:16px}.manual-application-copy{max-width:540px}.manual-application-scene{min-height:230px}}
-@media(max-width:460px){.manual-application-example{padding:13px}.manual-application-cases{gap:7px}.manual-application-case figcaption{font-size:8px}.manual-application-scene{min-height:190px;padding:28px 7px 10px}.manual-mockup-paper{min-height:160px;padding:12px}.manual-mockup-pop-panel{min-height:168px;padding:14px}.manual-mockup-pop-panel .manual-seal-placement{width:43px;height:65px;margin-top:8px}.manual-mockup-package{width:148px;min-height:128px;padding:14px}.manual-mockup-package .manual-seal-placement{width:38px;height:57px}.manual-mockup-shirt{width:132px;height:160px}.manual-mockup-shirt .manual-seal-placement{width:34px;height:51px}.manual-mockup-footer{gap:4px;padding:8px}.manual-mockup-footer .manual-seal-placement{width:32px;height:48px}}
+@media(max-width:460px){.manual-application-example{padding:13px}.manual-application-cases{gap:7px}.manual-application-case figcaption{font-size:8px}.manual-application-scene{min-height:190px;padding:28px 7px 10px}.manual-mockup-paper{min-height:160px;padding:12px}.manual-mockup-pop-panel{min-height:168px;padding:14px}.manual-mockup-pop-panel .manual-seal-placement{width:43px;height:65px;margin-top:8px}.manual-application-scene--packaging{min-height:280px}.manual-mockup-package{width:190px;min-height:220px;padding:14px}.manual-mockup-package .manual-seal-placement{width:72px;height:108px}.manual-mockup-shirt{width:132px;height:160px}.manual-mockup-shirt .manual-seal-placement{width:34px;height:51px}.manual-mockup-footer{gap:4px;padding:8px}.manual-mockup-footer .manual-seal-placement{width:32px;height:48px}}
 .admin-submenu button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:0 16px;border:0;border-radius:8px;background:transparent;color:#526176;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
 .admin-submenu button:hover{background:#f6f8fb;color:#0e2c55}
 .admin-submenu button.is-active{background:#0e2c55;color:#fff}

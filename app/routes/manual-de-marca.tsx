@@ -21,7 +21,7 @@ const manualApplicationExamples: Record<string, { title: string; guidance: strin
   },
   "productos-empaques-etiquetas": {
     title: "Empaque y etiqueta",
-    guidance: "Aplícalo en una cara principal, con fondo sólido y sin competir con otros gráficos.",
+    guidance: "Referencia de prueba: 25 mm de ancho, uno de los tamaños sugeridos en el manual. Validar legibilidad sobre el empaque real; no es un mínimo aprobado.",
     variant: "packaging",
   },
   "uniformes-textiles": {
