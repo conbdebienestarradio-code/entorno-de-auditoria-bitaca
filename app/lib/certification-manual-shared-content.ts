@@ -6,7 +6,7 @@ export const certificationManualSharedContent = {
   sections: [
     {
       id: "portada",
-      title: "Portada",
+      title: "Identificación del documento",
       body: "CON B DE BIENESTAR · DOCUMENTO INSTITUCIONAL\n\nMANUAL DE USO DEL SELLO DE CERTIFICACIÓN\n\nCertificación Empresa Con B de Bienestar\n\nCódigo: CBDB-MUS-001\n\nVersión: 1.0\n\nEstado: Primera versión oficial\n\nSello oficial blanco · Empresa Con B de Bienestar\n\nSello oficial negro · Emprendimiento Con B de Bienestar\n\nCon B de Bienestar (CBDB)\n\nDocumento institucional para distribución digital e impresión\n\nCBDB-MUS-001 · Versión 1.0 · Página 1",
     },
     {
@@ -16,8 +16,8 @@ export const certificationManualSharedContent = {
     },
     {
       id: "indice-presentacion",
-      title: "Índice y presentación",
-      body: "ÍNDICE\n\n1. Presentación y objetivos · Página 3\n\n2. Identidad y nomenclatura · Página 4\n\n3. Versiones oficiales e integridad gráfica · Página 5\n\n4. Especificaciones técnicas · Página 6\n\n5. Convivencia con la marca · Página 7\n\n6. Materiales impresos · Página 8\n\n7. Material POP y promocional · Página 9\n\n8. Productos, empaques y etiquetas · Página 10\n\n9. Uniformes y textiles · Página 11\n\n10. Medios digitales · Página 12\n\n11. Usos prohibidos · Páginas 13 y 14\n\n12. Autorización y uso por terceros · Página 15\n\n13. Vigencia y pago · Página 16\n\n14. Matriz de autorización · Página 17\n\n15. Solicitudes especiales · Página 18\n\n16. Lista de verificación · Página 19\n\n17. Preguntas frecuentes · Página 20\n\n1. PRESENTACIÓN\n\nLa certificación de Con B de Bienestar reconoce a organizaciones evaluadas conforme a los criterios establecidos por la iniciativa. El sello comunica este reconocimiento y exige un uso claro, coherente y verificable. La B es de Bienestar. Una certificación de Con B de Bienestar.\n\nObjetivos: establecer criterios uniformes; proteger la identidad; orientar aplicaciones; prevenir usos engañosos; regular el uso por terceros; establecer condiciones de suspensión y retiro.\n\nCBDB-MUS-001 · Versión 1.0 · Primera versión oficial · Página 3",
+      title: "Presentación y objetivos",
+      body: "La certificación de Con B de Bienestar reconoce a organizaciones evaluadas conforme a los criterios establecidos por la iniciativa. El sello comunica este reconocimiento y exige un uso claro, coherente y verificable. La B es de Bienestar. Una certificación de Con B de Bienestar.\n\nObjetivos: establecer criterios uniformes; proteger la identidad; orientar aplicaciones; prevenir usos engañosos; regular el uso por terceros; establecer condiciones de suspensión y retiro.\n\nCBDB-MUS-001 · Versión 1.0 · Primera versión oficial · Página 3",
     },
     {
       id: "identidad-nomenclatura",
@@ -32,7 +32,7 @@ export const certificationManualSharedContent = {
     {
       id: "especificaciones-tecnicas",
       title: "Especificaciones técnicas",
-      body: "Los archivos de referencia tienen estas dimensiones de lienzo: sello blanco de Empresa, 865 × 1080 px; sello negro de Emprendimiento, 1638 × 2048 px. Las dimensiones del lienzo no equivalen a las dimensiones visibles del sello ni determinan por sí solas su tamaño mínimo.\n\nPara el archivo digital maestro se recomienda una exportación de al menos 2000 px en su dimensión mayor, conservando el diseño original. Para impresión rasterizada, se recomienda 300 ppp al tamaño final. Para bordado, serigrafía u otros procesos, solicitar prueba técnica al proveedor. Los tamaños mínimos definitivos deberán determinarse mediante pruebas de legibilidad con los archivos reales.\n\nPruebas sugeridas de impresión: 15, 20, 25 y 30 mm de ancho.\n\nPruebas sugeridas en pantalla: 40, 80, 120 y 160 px de ancho.\n\nNo presentar estos valores como mínimos ya aprobados. La menor medida aceptable será aquella en la que todos los elementos y textos mantengan legibilidad.\n\nÁREA DE PROTECCIÓN\n\nDefinir el área de protección a partir del archivo maestro. El 10 % del ancho del sello por lado puede presentarse únicamente como propuesta inicial sujeta a validación institucional, no como regla técnica definitiva.\n\nPendiente de validación institucional.\n\nCBDB-MUS-001 · Versión 1.0 · Primera versión oficial · Página 6",
+      body: "Los archivos de referencia tienen estas dimensiones de lienzo: sello blanco de Empresa, 865 × 1080 px; sello negro de Emprendimiento, 1638 × 2048 px. Las dimensiones del lienzo no equivalen a las dimensiones visibles del sello ni determinan por sí solas su tamaño mínimo.\n\nPara el archivo digital maestro se recomienda una exportación de al menos 2000 px en su dimensión mayor, conservando el diseño original. Para impresión rasterizada, se recomienda 300 ppp al tamaño final. Para bordado, serigrafía u otros procesos, solicitar prueba técnica al proveedor. Los tamaños mínimos definitivos deberán determinarse mediante pruebas de legibilidad con los archivos reales.\n\nMedidas mínimas sugeridas: 30 mm de ancho para impresión y 160 px de ancho para medios digitales.\n\nConfirmar la legibilidad de todos los elementos y textos del sello en el soporte y proceso final. Las medidas definitivas quedan sujetas a validación institucional.\n\nÁREA DE PROTECCIÓN\n\nDefinir el área de protección a partir del archivo maestro. El 10 % del ancho del sello por lado puede presentarse únicamente como propuesta inicial sujeta a validación institucional, no como regla técnica definitiva.\n\nPendiente de validación institucional.\n\nCBDB-MUS-001 · Versión 1.0 · Primera versión oficial · Página 6",
     },
     {
       id: "convivencia-marca",

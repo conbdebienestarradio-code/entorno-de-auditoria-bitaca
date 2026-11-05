@@ -51,39 +51,6 @@ const manualApplicationMockups: Record<string, { title: string; caption: string;
   },
 };
 
-const manualCertificationSeals = [
-  {
-    name: "Empresa Con B de Bienestar certificada",
-    black: "/certification-seal-company-black.webp",
-    white: "/certification-seal-company-white.webp",
-  },
-  {
-    name: "Emprendimiento Con B de Bienestar certificado",
-    black: "/certification-seal-entrepreneurship-black.webp",
-    white: "/certification-seal-entrepreneurship-white.webp",
-  },
-];
-
-function ManualPieceMockup({ variant, seal }: { variant: string; seal: (typeof manualCertificationSeals)[number] }) {
-  const sealSrc = variant === "pop" || variant === "textile" ? seal.white : seal.black;
-  const sealAlt = `Sello oficial ${seal.name}`;
-  const sealImage = <img className="manual-seal-image" src={sealSrc} alt={sealAlt} />;
-
-  if (variant === "print") {
-    return <div className="manual-mockup-paper"><span className="manual-mockup-brand">MARCA DE LA EMPRESA</span><span className="manual-mockup-lines"><i /><i /><i /><i /></span><span className="manual-seal-placement">{sealImage}</span></div>;
-  }
-  if (variant === "pop") {
-    return <div className="manual-mockup-pop-panel"><span className="manual-mockup-brand">STAND · FERIA</span><strong>COMPROMISO<br />CON EL BIENESTAR</strong><span className="manual-seal-placement">{sealImage}</span></div>;
-  }
-  if (variant === "packaging") {
-    return <div className="manual-mockup-package"><span className="manual-mockup-brand">PRODUCTO</span><span className="manual-mockup-lines"><i /><i /><i /></span><span className="manual-seal-placement">{sealImage}</span></div>;
-  }
-  if (variant === "textile") {
-    return <div className="manual-mockup-shirt-wrap"><div className="manual-mockup-shirt"><span className="manual-seal-placement">{sealImage}</span></div></div>;
-  }
-  return <div className="manual-mockup-browser"><span className="manual-mockup-browser-bar"><i /><i /><i /></span><span className="manual-mockup-brand">SITIO WEB</span><span className="manual-mockup-digital-content"><i /><i /><i /></span><span className="manual-mockup-footer"><span>Contacto · Nosotros</span><span className="manual-seal-placement">{sealImage}</span></span></div>;
-}
-
 function ManualSectionBody({ body }: { body: string }) {
   const paragraphs = body.split(/\n\s*\n/).filter((paragraph) => paragraph.trim());
 
@@ -101,34 +68,20 @@ function ManualSectionBody({ body }: { body: string }) {
 
 function ManualApplicationExample({ sectionId }: { sectionId: string }) {
   const example = manualApplicationExamples[sectionId];
-  if (!example) return null;
   const mockup = manualApplicationMockups[sectionId];
+  if (!example || !mockup) return null;
 
   return (
-    <aside className="manual-application-example" aria-label={`Ejemplos visuales: ${example.title}`}>
+    <aside className="manual-application-example" aria-label={`Aplicación: ${example.title}`}>
       <div className="manual-application-copy">
         <span className="manual-application-kicker">APLICACIÓN EN PIEZAS</span>
         <h3>{example.title}</h3>
         <p>{example.guidance}</p>
-        <p className="manual-application-note">Ejemplos orientativos. Usar cada sello oficial sin modificar su forma, proporción ni color.</p>
       </div>
-      <div className="manual-application-cases">
-        {manualCertificationSeals.map((seal) => (
-          <figure className="manual-application-case" key={seal.name}>
-            <figcaption>{seal.name}</figcaption>
-            <div className={`manual-application-scene manual-application-scene--${example.variant}`}>
-              <span className="manual-application-marker">UBICACIÓN DEL SELLO</span>
-              <ManualPieceMockup variant={example.variant} seal={seal} />
-            </div>
-          </figure>
-        ))}
-      </div>
-      {mockup && (
-        <figure className="manual-application-gallery">
-          <figcaption><span>{mockup.title}</span><small>{mockup.caption}</small></figcaption>
-          <img src={mockup.src} alt={mockup.alt} loading="lazy" />
-        </figure>
-      )}
+      <figure className="manual-application-gallery">
+        <figcaption><span>{mockup.title}</span><small>{mockup.caption}</small></figcaption>
+        <img src={mockup.src} alt={mockup.alt} loading="lazy" />
+      </figure>
     </aside>
   );
 }
@@ -138,6 +91,23 @@ export default function BrandManualRoute() {
   const manual = data?.manual && data.manual.sections.length >= certificationManualSharedContent.sections.length
     ? data.manual
     : { ...certificationManualSharedContent, publishedAt: null, fileName: null };
+  const sections = manual.sections.map((section) => {
+    if (section.id === "portada") return { ...section, title: "Identificación del documento" };
+    if (section.id === "indice-presentacion") {
+      return {
+        ...section,
+        title: "Presentación y objetivos",
+        body: section.body.replace(/^ÍNDICE\s*\n[\s\S]*?1\. PRESENTACIÓN\s*\n+/i, ""),
+      };
+    }
+    if (section.id === "especificaciones-tecnicas") {
+      return {
+        ...section,
+        body: section.body.replace(/Pruebas sugeridas de impresión:[^\n]*\n\nPruebas sugeridas en pantalla:[^\n]*\n\nNo presentar estos valores como mínimos ya aprobados\. La menor medida aceptable será aquella en la que todos los elementos y textos mantengan legibilidad\./, "Medidas mínimas sugeridas: 30 mm de ancho para impresión y 160 px de ancho para medios digitales.\n\nConfirmar la legibilidad de todos los elementos y textos del sello en el soporte y proceso final. Las medidas definitivas quedan sujetas a validación institucional."),
+      };
+    }
+    return section;
+  });
   return (
     <div className="public-info-shell">
       <header className="public-info-header">
@@ -156,8 +126,8 @@ export default function BrandManualRoute() {
         <p className="public-info-lead">Guía de identidad y aplicación de la Certificación Empresa Con B de Bienestar.</p>
         <>
           <section className="public-info-panel manual-public-intro"><span className="public-info-status">{manual.status} · Versión {manual.version}</span><h2>{manual.title}</h2><p>Documento institucional · Código {manual.code}</p>{manual.fileName && <a className="public-info-cta" href="/api/certification-manual" target="_blank" rel="noreferrer">Descargar PDF de referencia</a>}</section>
-          {manual.sections.length > 0 && <nav className="manual-table-of-contents" aria-label="Contenido del manual"><h2>Contenido</h2><ol>{manual.sections.map((section, index) => <li key={section.id}><a href={`#${section.id}`}>{index + 1}. {section.title}</a></li>)}</ol></nav>}
-          <div className="manual-public-sections">{manual.sections.map((section, index) => <section id={section.id} className="manual-public-section" key={section.id}><header className="manual-public-section-heading"><span className="manual-public-section-number">{String(index + 1).padStart(2, "0")}</span><div><span className="manual-public-section-kicker">MANUAL DE USO · {manual.code}</span><h2>{section.title}</h2></div><span className="manual-public-section-version">{manual.version}</span></header><ManualApplicationExample sectionId={section.id} /><ManualSectionBody body={section.body} /></section>)}</div>
+          {sections.length > 0 && <nav className="manual-table-of-contents" aria-label="Contenido del manual"><h2>Contenido</h2><ol>{sections.map((section, index) => <li key={section.id}><a href={`#${section.id}`}>{index + 1}. {section.title}</a></li>)}</ol></nav>}
+          <div className="manual-public-sections">{sections.map((section, index) => <section id={section.id} className="manual-public-section" key={section.id}><header className="manual-public-section-heading"><span className="manual-public-section-number">{String(index + 1).padStart(2, "0")}</span><div><span className="manual-public-section-kicker">MANUAL DE USO · {manual.code}</span><h2>{section.title}</h2></div><span className="manual-public-section-version">{manual.version}</span></header><ManualApplicationExample sectionId={section.id} /><ManualSectionBody body={section.body} /></section>)}</div>
           {manual.publishedAt && <small className="manual-public-updated">Publicado {new Date(manual.publishedAt).toLocaleDateString("es")}</small>}
         </>
       </main>
