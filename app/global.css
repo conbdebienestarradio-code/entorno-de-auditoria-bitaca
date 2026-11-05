@@ -588,7 +588,10 @@
 .manual-application-copy h3{margin:0;color:#0e2c55;font-size:16px;line-height:1.3}
 .manual-application-copy p{margin:0;color:#526176;font-size:11px;line-height:1.7}
 .manual-application-copy .manual-application-note{padding-top:7px;border-top:1px solid #e6ebf1;color:#718096;font-size:10px}
-.manual-application-scene{position:relative;display:grid;min-width:0;min-height:250px;place-items:center;overflow:hidden;padding:26px 20px 20px;border:1px solid #e5eaf0;border-radius:10px;background:#edf2f8}
+.manual-application-cases{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0}
+.manual-application-case{display:grid;align-content:start;gap:7px;min-width:0;margin:0}
+.manual-application-case figcaption{min-height:28px;color:#526176;font-size:9px;font-weight:700;line-height:1.4}
+.manual-application-scene{position:relative;display:grid;min-width:0;min-height:220px;place-items:center;overflow:hidden;padding:28px 10px 12px;border:1px solid #e5eaf0;border-radius:10px;background:#edf2f8}
 .manual-application-marker{position:absolute;top:9px;right:10px;z-index:1;padding:5px 8px;border:1px solid #e3e8ef;border-radius:20px;background:#fff;color:#526176;font-size:7px;font-weight:750;letter-spacing:.06em}
 .manual-application-scene--pop{background:#e8edf4}
 .manual-application-scene--packaging{background:#f3eee5}
@@ -601,20 +604,21 @@
 .manual-mockup-lines i:nth-child(2){width:90%}
 .manual-mockup-lines i:nth-child(3){width:82%}
 .manual-mockup-lines i:nth-child(4){width:57%}
-.manual-seal-placeholder{display:grid;width:94px;min-height:46px;place-items:center;padding:5px;border:1px dashed #68798d;border-radius:3px;background:#fff;color:#0e2c55;font-size:7px;font-weight:750;line-height:1.4;text-align:center;letter-spacing:.05em}
-.manual-mockup-paper .manual-seal-placeholder{align-self:flex-end;margin-top:auto}
+.manual-seal-placement{display:grid;width:56px;height:84px;place-items:center;flex:none}
+.manual-seal-image{display:block;width:100%;height:100%;object-fit:contain}
+.manual-mockup-paper .manual-seal-placement{align-self:flex-end;margin-top:auto}
 .manual-mockup-pop-panel{display:flex;width:min(100%,520px);min-height:208px;flex-direction:column;align-items:flex-start;justify-content:center;padding:24px 30px;border-radius:5px;background:#0e2c55;color:#fff;box-shadow:0 10px 28px #0e2c5533}
 .manual-mockup-pop-panel .manual-mockup-brand{color:#f8b333}
 .manual-mockup-pop-panel strong{margin-top:18px;font-size:clamp(19px,4vw,30px);line-height:1.05;letter-spacing:-.03em}
-.manual-mockup-pop-panel .manual-seal-placeholder{align-self:flex-end;margin-top:-38px}
+.manual-mockup-pop-panel .manual-seal-placement{align-self:flex-end;width:54px;height:81px;margin-top:8px}
 .manual-mockup-package{position:relative;display:flex;width:205px;min-height:155px;flex-direction:column;padding:20px;background:#e3d3b5;box-shadow:0 12px 22px #45351d24}
 .manual-mockup-package::after{position:absolute;top:0;right:-25px;width:25px;height:100%;background:#cbb894;content:"";transform:skewY(-26deg);transform-origin:left top}
 .manual-mockup-package .manual-mockup-lines{gap:5px;margin-top:20px}
 .manual-mockup-package .manual-mockup-lines i{height:3px;background:#c7b58f}
-.manual-mockup-package .manual-seal-placeholder{align-self:flex-end;width:78px;min-height:36px;margin-top:auto;font-size:6px}
+.manual-mockup-package .manual-seal-placement{align-self:flex-end;width:46px;height:69px;margin-top:auto}
 .manual-mockup-shirt-wrap{display:grid;min-height:220px;place-items:center}
 .manual-mockup-shirt{position:relative;width:178px;height:210px;background:#fff;filter:drop-shadow(0 8px 12px #0e2c5520);clip-path:polygon(28% 0,42% 0,50% 12%,58% 0,72% 0,100% 22%,83% 39%,74% 32%,74% 100%,26% 100%,26% 32%,17% 39%,0 22%)}
-.manual-mockup-shirt .manual-seal-placeholder{position:absolute;top:30%;left:28%;width:60px;min-height:34px;font-size:6px}
+.manual-mockup-shirt .manual-seal-placement{position:absolute;top:30%;left:28%;width:42px;height:63px}
 .manual-mockup-browser{width:min(100%,500px);overflow:hidden;border:1px solid #d8e0e9;border-radius:8px;background:#fff;box-shadow:0 9px 26px #0e2c551c}
 .manual-mockup-browser-bar{display:flex;gap:4px;padding:9px 11px;border-bottom:1px solid #e7ebf0;background:#f7f9fb}
 .manual-mockup-browser-bar i{width:5px;height:5px;border-radius:50%;background:#bdc8d5}
@@ -623,9 +627,9 @@
 .manual-mockup-digital-content i{display:block;width:57%;height:5px;border-radius:4px;background:#dbe3ec}
 .manual-mockup-digital-content i:first-child{width:38%;height:10px;background:#b9c8da}
 .manual-mockup-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;color:#607083;font-size:7px}
-.manual-mockup-footer .manual-seal-placeholder{width:76px;min-height:32px;font-size:6px}
+.manual-mockup-footer .manual-seal-placement{width:39px;height:58px}
 @media(max-width:760px){.manual-application-example{grid-template-columns:1fr;gap:14px;padding:16px}.manual-application-copy{max-width:540px}.manual-application-scene{min-height:230px}}
-@media(max-width:460px){.manual-application-scene{min-height:205px;padding:26px 12px 14px}.manual-mockup-paper{min-height:180px;padding:16px}.manual-mockup-pop-panel{min-height:180px;padding:20px}.manual-mockup-pop-panel .manual-seal-placeholder{margin-top:10px}.manual-mockup-package{width:170px;min-height:140px}.manual-mockup-shirt{width:150px;height:180px}}
+@media(max-width:460px){.manual-application-example{padding:13px}.manual-application-cases{gap:7px}.manual-application-case figcaption{font-size:8px}.manual-application-scene{min-height:190px;padding:28px 7px 10px}.manual-mockup-paper{min-height:160px;padding:12px}.manual-mockup-pop-panel{min-height:168px;padding:14px}.manual-mockup-pop-panel .manual-seal-placement{width:43px;height:65px;margin-top:8px}.manual-mockup-package{width:148px;min-height:128px;padding:14px}.manual-mockup-package .manual-seal-placement{width:38px;height:57px}.manual-mockup-shirt{width:132px;height:160px}.manual-mockup-shirt .manual-seal-placement{width:34px;height:51px}.manual-mockup-footer{gap:4px;padding:8px}.manual-mockup-footer .manual-seal-placement{width:32px;height:48px}}
 .admin-submenu button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:0 16px;border:0;border-radius:8px;background:transparent;color:#526176;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
 .admin-submenu button:hover{background:#f6f8fb;color:#0e2c55}
 .admin-submenu button.is-active{background:#0e2c55;color:#fff}

@@ -36,54 +36,61 @@ const manualApplicationExamples: Record<string, { title: string; guidance: strin
   },
 };
 
+const manualCertificationSeals = [
+  {
+    name: "Empresa Con B de Bienestar certificada",
+    black: "/certification-seal-company-black.webp",
+    white: "/certification-seal-company-white.webp",
+  },
+  {
+    name: "Emprendimiento Con B de Bienestar certificado",
+    black: "/certification-seal-entrepreneurship-black.webp",
+    white: "/certification-seal-entrepreneurship-white.webp",
+  },
+];
+
+function ManualPieceMockup({ variant, seal }: { variant: string; seal: (typeof manualCertificationSeals)[number] }) {
+  const sealSrc = variant === "pop" ? seal.white : seal.black;
+  const sealAlt = `Sello oficial ${seal.name}`;
+  const sealImage = <img className="manual-seal-image" src={sealSrc} alt={sealAlt} />;
+
+  if (variant === "print") {
+    return <div className="manual-mockup-paper"><span className="manual-mockup-brand">MARCA DE LA EMPRESA</span><span className="manual-mockup-lines"><i /><i /><i /><i /></span><span className="manual-seal-placement">{sealImage}</span></div>;
+  }
+  if (variant === "pop") {
+    return <div className="manual-mockup-pop-panel"><span className="manual-mockup-brand">STAND · FERIA</span><strong>COMPROMISO<br />CON EL BIENESTAR</strong><span className="manual-seal-placement">{sealImage}</span></div>;
+  }
+  if (variant === "packaging") {
+    return <div className="manual-mockup-package"><span className="manual-mockup-brand">PRODUCTO</span><span className="manual-mockup-lines"><i /><i /><i /></span><span className="manual-seal-placement">{sealImage}</span></div>;
+  }
+  if (variant === "textile") {
+    return <div className="manual-mockup-shirt-wrap"><div className="manual-mockup-shirt"><span className="manual-seal-placement">{sealImage}</span></div></div>;
+  }
+  return <div className="manual-mockup-browser"><span className="manual-mockup-browser-bar"><i /><i /><i /></span><span className="manual-mockup-brand">SITIO WEB</span><span className="manual-mockup-digital-content"><i /><i /><i /></span><span className="manual-mockup-footer"><span>Contacto · Nosotros</span><span className="manual-seal-placement">{sealImage}</span></span></div>;
+}
+
 function ManualApplicationExample({ sectionId }: { sectionId: string }) {
   const example = manualApplicationExamples[sectionId];
   if (!example) return null;
 
   return (
-    <aside className="manual-application-example" aria-label={`Ejemplo visual: ${example.title}`}>
+    <aside className="manual-application-example" aria-label={`Ejemplos visuales: ${example.title}`}>
       <div className="manual-application-copy">
         <span className="manual-application-kicker">APLICACIÓN EN PIEZAS</span>
         <h3>{example.title}</h3>
         <p>{example.guidance}</p>
-        <p className="manual-application-note">Esquema orientativo. Sustituye el recuadro por el archivo oficial correspondiente, sin modificarlo.</p>
+        <p className="manual-application-note">Ejemplos orientativos. Usar cada sello oficial sin modificar su forma, proporción ni color.</p>
       </div>
-      <div className={`manual-application-scene manual-application-scene--${example.variant}`} aria-hidden="true">
-        <span className="manual-application-marker">UBICACIÓN DEL SELLO</span>
-        {example.variant === "print" && (
-          <div className="manual-mockup-paper">
-            <span className="manual-mockup-brand">MARCA DE LA EMPRESA</span>
-            <span className="manual-mockup-lines"><i /><i /><i /><i /></span>
-            <span className="manual-seal-placeholder">ESPACIO DEL<br />SELLO OFICIAL</span>
-          </div>
-        )}
-        {example.variant === "pop" && (
-          <div className="manual-mockup-pop-panel">
-            <span className="manual-mockup-brand">STAND · FERIA</span>
-            <strong>COMPROMISO<br />CON EL BIENESTAR</strong>
-            <span className="manual-seal-placeholder">ESPACIO DEL SELLO OFICIAL</span>
-          </div>
-        )}
-        {example.variant === "packaging" && (
-          <div className="manual-mockup-package">
-            <span className="manual-mockup-brand">PRODUCTO</span>
-            <span className="manual-mockup-lines"><i /><i /><i /></span>
-            <span className="manual-seal-placeholder">SELLO OFICIAL</span>
-          </div>
-        )}
-        {example.variant === "textile" && (
-          <div className="manual-mockup-shirt-wrap">
-            <div className="manual-mockup-shirt"><span className="manual-seal-placeholder">SELLO<br />OFICIAL</span></div>
-          </div>
-        )}
-        {example.variant === "digital" && (
-          <div className="manual-mockup-browser">
-            <span className="manual-mockup-browser-bar"><i /><i /><i /></span>
-            <span className="manual-mockup-brand">SITIO WEB</span>
-            <span className="manual-mockup-digital-content"><i /><i /><i /></span>
-            <span className="manual-mockup-footer"><span>Contacto · Nosotros</span><span className="manual-seal-placeholder">SELLO OFICIAL</span></span>
-          </div>
-        )}
+      <div className="manual-application-cases">
+        {manualCertificationSeals.map((seal) => (
+          <figure className="manual-application-case" key={seal.name}>
+            <figcaption>{seal.name}</figcaption>
+            <div className={`manual-application-scene manual-application-scene--${example.variant}`}>
+              <span className="manual-application-marker">UBICACIÓN DEL SELLO</span>
+              <ManualPieceMockup variant={example.variant} seal={seal} />
+            </div>
+          </figure>
+        ))}
       </div>
     </aside>
   );
