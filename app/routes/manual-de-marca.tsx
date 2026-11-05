@@ -8,6 +8,87 @@ export function meta() {
   ];
 }
 
+const manualApplicationExamples: Record<string, { title: string; guidance: string; variant: string }> = {
+  "materiales-impresos": {
+    title: "Papelería e informes",
+    guidance: "Ubica el sello en la esquina inferior derecha, en negro sobre fondo claro.",
+    variant: "print",
+  },
+  "material-pop-promocional": {
+    title: "Stand y material POP",
+    guidance: "Colócalo en el panel frontal, centrado o en la esquina superior derecha, sobre fondo sólido.",
+    variant: "pop",
+  },
+  "productos-empaques-etiquetas": {
+    title: "Empaque y etiqueta",
+    guidance: "Aplícalo en una cara principal, con fondo sólido y sin competir con otros gráficos.",
+    variant: "packaging",
+  },
+  "uniformes-textiles": {
+    title: "Uniforme y textil",
+    guidance: "Ubícalo en el pecho izquierdo y valida legibilidad con una prueba del proceso de producción.",
+    variant: "textile",
+  },
+  "medios-digitales": {
+    title: "Sitio web y medios digitales",
+    guidance: "En el sitio web, úsalo en el pie de página, alineado a la derecha sobre fondo sólido.",
+    variant: "digital",
+  },
+};
+
+function ManualApplicationExample({ sectionId }: { sectionId: string }) {
+  const example = manualApplicationExamples[sectionId];
+  if (!example) return null;
+
+  return (
+    <aside className="manual-application-example" aria-label={`Ejemplo visual: ${example.title}`}>
+      <div className="manual-application-copy">
+        <span className="manual-application-kicker">APLICACIÓN EN PIEZAS</span>
+        <h3>{example.title}</h3>
+        <p>{example.guidance}</p>
+        <p className="manual-application-note">Esquema orientativo. Sustituye el recuadro por el archivo oficial correspondiente, sin modificarlo.</p>
+      </div>
+      <div className={`manual-application-scene manual-application-scene--${example.variant}`} aria-hidden="true">
+        <span className="manual-application-marker">UBICACIÓN DEL SELLO</span>
+        {example.variant === "print" && (
+          <div className="manual-mockup-paper">
+            <span className="manual-mockup-brand">MARCA DE LA EMPRESA</span>
+            <span className="manual-mockup-lines"><i /><i /><i /><i /></span>
+            <span className="manual-seal-placeholder">ESPACIO DEL<br />SELLO OFICIAL</span>
+          </div>
+        )}
+        {example.variant === "pop" && (
+          <div className="manual-mockup-pop-panel">
+            <span className="manual-mockup-brand">STAND · FERIA</span>
+            <strong>COMPROMISO<br />CON EL BIENESTAR</strong>
+            <span className="manual-seal-placeholder">ESPACIO DEL SELLO OFICIAL</span>
+          </div>
+        )}
+        {example.variant === "packaging" && (
+          <div className="manual-mockup-package">
+            <span className="manual-mockup-brand">PRODUCTO</span>
+            <span className="manual-mockup-lines"><i /><i /><i /></span>
+            <span className="manual-seal-placeholder">SELLO OFICIAL</span>
+          </div>
+        )}
+        {example.variant === "textile" && (
+          <div className="manual-mockup-shirt-wrap">
+            <div className="manual-mockup-shirt"><span className="manual-seal-placeholder">SELLO<br />OFICIAL</span></div>
+          </div>
+        )}
+        {example.variant === "digital" && (
+          <div className="manual-mockup-browser">
+            <span className="manual-mockup-browser-bar"><i /><i /><i /></span>
+            <span className="manual-mockup-brand">SITIO WEB</span>
+            <span className="manual-mockup-digital-content"><i /><i /><i /></span>
+            <span className="manual-mockup-footer"><span>Contacto · Nosotros</span><span className="manual-seal-placeholder">SELLO OFICIAL</span></span>
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+}
+
 export default function BrandManualRoute() {
   const { data } = useActionQuery("get-published-certification-manual", {});
   const manual = data?.manual && data.manual.sections.length >= certificationManualSharedContent.sections.length
@@ -32,7 +113,7 @@ export default function BrandManualRoute() {
         <>
           <section className="public-info-panel manual-public-intro"><span className="public-info-status">{manual.status} · Versión {manual.version}</span><h2>{manual.title}</h2><p>Documento institucional · Código {manual.code}</p>{manual.fileName && <a className="public-info-cta" href="/api/certification-manual" target="_blank" rel="noreferrer">Descargar PDF de referencia</a>}</section>
           {manual.sections.length > 0 && <nav className="manual-table-of-contents" aria-label="Contenido del manual"><h2>Contenido</h2><ol>{manual.sections.map((section, index) => <li key={section.id}><a href={`#${section.id}`}>{index + 1}. {section.title}</a></li>)}</ol></nav>}
-          <div className="manual-public-sections">{manual.sections.map((section, index) => <section id={section.id} className="manual-public-section" key={section.id}><span className="public-info-eyebrow">SECCIÓN {String(index + 1).padStart(2, "0")}</span><h2>{section.title}</h2>{section.body.split(/\n\s*\n/).filter((paragraph) => paragraph.trim()).map((paragraph, paragraphIndex) => <p key={paragraphIndex}>{paragraph}</p>)}</section>)}</div>
+          <div className="manual-public-sections">{manual.sections.map((section, index) => <section id={section.id} className="manual-public-section" key={section.id}><span className="public-info-eyebrow">SECCIÓN {String(index + 1).padStart(2, "0")}</span><h2>{section.title}</h2><ManualApplicationExample sectionId={section.id} />{section.body.split(/\n\s*\n/).filter((paragraph) => paragraph.trim()).map((paragraph, paragraphIndex) => <p key={paragraphIndex}>{paragraph}</p>)}</section>)}</div>
           {manual.publishedAt && <small className="manual-public-updated">Publicado {new Date(manual.publishedAt).toLocaleDateString("es")}</small>}
         </>
       </main>
