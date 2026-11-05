@@ -51,6 +51,35 @@ const manualApplicationMockups: Record<string, { title: string; caption: string;
   },
 };
 
+const manualCertificationSeals = [
+  { name: "Empresa Con B de Bienestar", variant: "Versión negra · fondos claros", src: "/certification-seal-company-black.webp", tone: "light" },
+  { name: "Empresa Con B de Bienestar", variant: "Versión blanca · fondos oscuros", src: "/certification-seal-company-white.webp", tone: "dark" },
+  { name: "Emprendimiento Con B de Bienestar", variant: "Versión negra · fondos claros", src: "/certification-seal-entrepreneurship-black.webp", tone: "light" },
+  { name: "Emprendimiento Con B de Bienestar", variant: "Versión blanca · fondos oscuros", src: "/certification-seal-entrepreneurship-white.webp", tone: "dark" },
+];
+
+function ManualCertificationSealSamples() {
+  return (
+    <div className="manual-seal-samples">
+      <div className="manual-seal-samples-heading">
+        <span className="manual-application-kicker">SELLOS OFICIALES</span>
+        <h3>Versiones aprobadas</h3>
+        <p>Elige la versión según la categoría certificada y el contraste del fondo.</p>
+      </div>
+      <div className="manual-seal-samples-grid">
+        {manualCertificationSeals.map((seal) => (
+          <figure className="manual-seal-sample" key={seal.src}>
+            <div className={`manual-seal-sample-art${seal.tone === "dark" ? " is-dark" : ""}`}>
+              <img src={seal.src} alt={`${seal.name}, ${seal.variant}`} loading="lazy" />
+            </div>
+            <figcaption><strong>{seal.name}</strong><span>{seal.variant}</span></figcaption>
+          </figure>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function ManualSectionBody({ body }: { body: string }) {
   const paragraphs = body.split(/\n\s*\n/).filter((paragraph) => paragraph.trim());
 
@@ -127,7 +156,7 @@ export default function BrandManualRoute() {
         <>
           <section className="public-info-panel manual-public-intro"><span className="public-info-status">{manual.status} · Versión {manual.version}</span><h2>{manual.title}</h2><p>Documento institucional · Código {manual.code}</p>{manual.fileName && <a className="public-info-cta" href="/api/certification-manual" target="_blank" rel="noreferrer">Descargar PDF de referencia</a>}</section>
           {sections.length > 0 && <nav className="manual-table-of-contents" aria-label="Contenido del manual"><h2>Contenido</h2><ol>{sections.map((section, index) => <li key={section.id}><a href={`#${section.id}`}>{index + 1}. {section.title}</a></li>)}</ol></nav>}
-          <div className="manual-public-sections">{sections.map((section, index) => <section id={section.id} className="manual-public-section" key={section.id}><header className="manual-public-section-heading"><span className="manual-public-section-number">{String(index + 1).padStart(2, "0")}</span><div><span className="manual-public-section-kicker">MANUAL DE USO · {manual.code}</span><h2>{section.title}</h2></div><span className="manual-public-section-version">{manual.version}</span></header><ManualApplicationExample sectionId={section.id} /><ManualSectionBody body={section.body} /></section>)}</div>
+          <div className="manual-public-sections">{sections.map((section, index) => <section id={section.id} className="manual-public-section" key={section.id}><header className="manual-public-section-heading"><span className="manual-public-section-number">{String(index + 1).padStart(2, "0")}</span><div><span className="manual-public-section-kicker">MANUAL DE USO · {manual.code}</span><h2>{section.title}</h2></div><span className="manual-public-section-version">{manual.version}</span></header>{section.id === "versiones-integridad-grafica" && <ManualCertificationSealSamples />}<ManualApplicationExample sectionId={section.id} /><ManualSectionBody body={section.body} /></section>)}</div>
           {manual.publishedAt && <small className="manual-public-updated">Publicado {new Date(manual.publishedAt).toLocaleDateString("es")}</small>}
         </>
       </main>

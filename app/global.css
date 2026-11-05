@@ -582,6 +582,19 @@
 .manual-public-section-kicker{color:#8b6a2b;font-size:8px;font-weight:800;letter-spacing:.14em}
 .manual-public-section h2{margin:5px 0 0;color:#0e2c55;font-size:clamp(19px,2.5vw,25px);line-height:1.2;letter-spacing:-.03em}
 .manual-public-section-version{align-self:start;padding:6px 9px;border:1px solid #e3e9f0;border-radius:20px;color:#718096;font-size:9px;font-weight:700}
+.manual-seal-samples{display:grid;gap:16px;margin:22px 0 8px;padding:20px;border:1px solid #e1e7ef;border-radius:14px;background:linear-gradient(140deg,#f8fafc,#fff)}
+.manual-seal-samples-heading h3{margin:5px 0;color:#0e2c55;font-size:17px}
+.manual-seal-samples-heading p{margin:0;color:#718096;font-size:11px;line-height:1.6}
+.manual-seal-samples-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.manual-seal-sample{display:grid;gap:10px;min-width:0;margin:0;padding:10px;border:1px solid #e1e7ef;border-radius:11px;background:#fff}
+.manual-seal-sample-art{display:grid;min-height:200px;place-items:center;padding:14px;border-radius:8px;background:#f3f5f7}
+.manual-seal-sample-art.is-dark{background:#0e2c55}
+.manual-seal-sample-art img{display:block;width:100%;max-width:160px;height:190px;object-fit:contain}
+.manual-seal-sample figcaption{display:grid;gap:4px}
+.manual-seal-sample figcaption strong{color:#0e2c55;font-size:10px;line-height:1.4}
+.manual-seal-sample figcaption span{color:#718096;font-size:9px;line-height:1.4}
+@media(max-width:760px){.manual-seal-samples-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.manual-seal-sample-art{min-height:180px}.manual-seal-sample-art img{height:165px}}
+@media(max-width:460px){.manual-seal-samples{padding:14px}.manual-seal-samples-grid{gap:8px}.manual-seal-sample{padding:8px}.manual-seal-sample-art{min-height:150px;padding:8px}.manual-seal-sample-art img{height:140px}}
 .manual-section-body{display:grid;gap:11px;margin-top:21px}
 .manual-public-section .manual-section-body p{max-width:760px;margin:0;color:#526176;font-size:13px;line-height:1.8;white-space:pre-wrap}
 .manual-section-subheading{display:flex;align-items:center;gap:10px;margin:9px 0 -3px;color:#0e2c55;font-size:10px;font-weight:800;letter-spacing:.1em;line-height:1.5}
