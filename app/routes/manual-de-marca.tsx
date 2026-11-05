@@ -36,6 +36,21 @@ const manualApplicationExamples: Record<string, { title: string; guidance: strin
   },
 };
 
+const manualApplicationMockups: Record<string, { title: string; caption: string; src: string; alt: string }> = {
+  "material-pop-promocional": {
+    title: "Aplicaciones promocionales",
+    caption: "Polo, gorra, bolso, taza, libreta y banner",
+    src: "/manual-promotional-mockups.webp",
+    alt: "Mockups del sello de certificación aplicado a ropa y artículos promocionales",
+  },
+  "uniformes-textiles": {
+    title: "Ubicaciones en uniforme",
+    caption: "Vistas frontal, lateral y posterior",
+    src: "/manual-uniform-mockup.webp",
+    alt: "Vistas frontal, lateral y posterior de un uniforme con el sello de certificación",
+  },
+};
+
 const manualCertificationSeals = [
   {
     name: "Empresa Con B de Bienestar certificada",
@@ -50,7 +65,7 @@ const manualCertificationSeals = [
 ];
 
 function ManualPieceMockup({ variant, seal }: { variant: string; seal: (typeof manualCertificationSeals)[number] }) {
-  const sealSrc = variant === "pop" ? seal.white : seal.black;
+  const sealSrc = variant === "pop" || variant === "textile" ? seal.white : seal.black;
   const sealAlt = `Sello oficial ${seal.name}`;
   const sealImage = <img className="manual-seal-image" src={sealSrc} alt={sealAlt} />;
 
@@ -69,9 +84,25 @@ function ManualPieceMockup({ variant, seal }: { variant: string; seal: (typeof m
   return <div className="manual-mockup-browser"><span className="manual-mockup-browser-bar"><i /><i /><i /></span><span className="manual-mockup-brand">SITIO WEB</span><span className="manual-mockup-digital-content"><i /><i /><i /></span><span className="manual-mockup-footer"><span>Contacto · Nosotros</span><span className="manual-seal-placement">{sealImage}</span></span></div>;
 }
 
+function ManualSectionBody({ body }: { body: string }) {
+  const paragraphs = body.split(/\n\s*\n/).filter((paragraph) => paragraph.trim());
+
+  return (
+    <div className="manual-section-body">
+      {paragraphs.map((paragraph, index) => {
+        const isSubheading = paragraph.length <= 64 && paragraph === paragraph.toLocaleUpperCase("es") && /[A-ZÁÉÍÓÚÜÑ]/.test(paragraph) && !/[.!?]$/.test(paragraph);
+        return isSubheading
+          ? <h3 className="manual-section-subheading" key={index}>{paragraph}</h3>
+          : <p key={index}>{paragraph}</p>;
+      })}
+    </div>
+  );
+}
+
 function ManualApplicationExample({ sectionId }: { sectionId: string }) {
   const example = manualApplicationExamples[sectionId];
   if (!example) return null;
+  const mockup = manualApplicationMockups[sectionId];
 
   return (
     <aside className="manual-application-example" aria-label={`Ejemplos visuales: ${example.title}`}>
@@ -92,6 +123,12 @@ function ManualApplicationExample({ sectionId }: { sectionId: string }) {
           </figure>
         ))}
       </div>
+      {mockup && (
+        <figure className="manual-application-gallery">
+          <figcaption><span>{mockup.title}</span><small>{mockup.caption}</small></figcaption>
+          <img src={mockup.src} alt={mockup.alt} loading="lazy" />
+        </figure>
+      )}
     </aside>
   );
 }
@@ -120,7 +157,7 @@ export default function BrandManualRoute() {
         <>
           <section className="public-info-panel manual-public-intro"><span className="public-info-status">{manual.status} · Versión {manual.version}</span><h2>{manual.title}</h2><p>Documento institucional · Código {manual.code}</p>{manual.fileName && <a className="public-info-cta" href="/api/certification-manual" target="_blank" rel="noreferrer">Descargar PDF de referencia</a>}</section>
           {manual.sections.length > 0 && <nav className="manual-table-of-contents" aria-label="Contenido del manual"><h2>Contenido</h2><ol>{manual.sections.map((section, index) => <li key={section.id}><a href={`#${section.id}`}>{index + 1}. {section.title}</a></li>)}</ol></nav>}
-          <div className="manual-public-sections">{manual.sections.map((section, index) => <section id={section.id} className="manual-public-section" key={section.id}><span className="public-info-eyebrow">SECCIÓN {String(index + 1).padStart(2, "0")}</span><h2>{section.title}</h2><ManualApplicationExample sectionId={section.id} />{section.body.split(/\n\s*\n/).filter((paragraph) => paragraph.trim()).map((paragraph, paragraphIndex) => <p key={paragraphIndex}>{paragraph}</p>)}</section>)}</div>
+          <div className="manual-public-sections">{manual.sections.map((section, index) => <section id={section.id} className="manual-public-section" key={section.id}><header className="manual-public-section-heading"><span className="manual-public-section-number">{String(index + 1).padStart(2, "0")}</span><div><span className="manual-public-section-kicker">MANUAL DE USO · {manual.code}</span><h2>{section.title}</h2></div><span className="manual-public-section-version">{manual.version}</span></header><ManualApplicationExample sectionId={section.id} /><ManualSectionBody body={section.body} /></section>)}</div>
           {manual.publishedAt && <small className="manual-public-updated">Publicado {new Date(manual.publishedAt).toLocaleDateString("es")}</small>}
         </>
       </main>
