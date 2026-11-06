@@ -21,7 +21,7 @@ const manualApplicationExamples: Record<string, { title: string; guidance: strin
   },
   "productos-empaques-etiquetas": {
     title: "Empaque y etiqueta",
-    guidance: "Referencia de prueba: 25 mm de ancho, uno de los tamaños sugeridos en el manual. Validar legibilidad sobre el empaque real; no es un mínimo aprobado.",
+    guidance: "Ubica el sello en un área visible del frente o lateral, con una medida mínima sugerida de 30 mm y contraste suficiente.",
     variant: "packaging",
   },
   "uniformes-textiles": {
@@ -52,11 +52,22 @@ const manualApplicationMockups: Record<string, { title: string; caption: string;
 };
 
 const manualCertificationSeals = [
-  { name: "Empresa Con B de Bienestar", variant: "Versión negra · fondos claros", src: "/certification-seal-company-black.webp", tone: "light" },
-  { name: "Empresa Con B de Bienestar", variant: "Versión blanca · fondos oscuros", src: "/certification-seal-company-white.webp", tone: "dark" },
-  { name: "Emprendimiento Con B de Bienestar", variant: "Versión negra · fondos claros", src: "/certification-seal-entrepreneurship-black.webp", tone: "light" },
-  { name: "Emprendimiento Con B de Bienestar", variant: "Versión blanca · fondos oscuros", src: "/certification-seal-entrepreneurship-white.webp", tone: "dark" },
+  {
+    name: "Empresa Con B de Bienestar certificada",
+    black: "/certification-seal-company-black.webp",
+    white: "/certification-seal-company-white.webp",
+  },
+  {
+    name: "Emprendimiento Con B de Bienestar certificado",
+    black: "/certification-seal-entrepreneurship-black.webp",
+    white: "/certification-seal-entrepreneurship-white.webp",
+  },
 ];
+
+const manualCertificationSealSamples = manualCertificationSeals.flatMap((seal) => [
+  { name: seal.name, variant: "Versión negra · fondos claros", src: seal.black, tone: "light" },
+  { name: seal.name, variant: "Versión blanca · fondos oscuros", src: seal.white, tone: "dark" },
+]);
 
 function ManualCertificationSealSamples() {
   return (
@@ -67,7 +78,7 @@ function ManualCertificationSealSamples() {
         <p>Elige la versión según la categoría certificada y el contraste del fondo.</p>
       </div>
       <div className="manual-seal-samples-grid">
-        {manualCertificationSeals.map((seal) => (
+        {manualCertificationSealSamples.map((seal) => (
           <figure className="manual-seal-sample" key={seal.src}>
             <div className={`manual-seal-sample-art${seal.tone === "dark" ? " is-dark" : ""}`}>
               <img src={seal.src} alt={`${seal.name}, ${seal.variant}`} loading="lazy" />
@@ -78,6 +89,19 @@ function ManualCertificationSealSamples() {
       </div>
     </div>
   );
+}
+
+function ManualPieceMockup({ variant, seal }: { variant: string; seal: (typeof manualCertificationSeals)[number] }) {
+  const sealSrc = variant === "pop" || variant === "textile" ? seal.white : seal.black;
+  const sealImage = <img className="manual-seal-image" src={sealSrc} alt={`Sello oficial ${seal.name}`} />;
+
+  if (variant === "print") {
+    return <div className="manual-mockup-paper"><span className="manual-mockup-brand">MARCA DE LA EMPRESA</span><span className="manual-mockup-lines"><i /><i /><i /><i /></span><span className="manual-seal-placement">{sealImage}</span></div>;
+  }
+  if (variant === "packaging") {
+    return <div className="manual-mockup-package"><span className="manual-mockup-brand">PRODUCTO</span><span className="manual-mockup-lines"><i /><i /><i /></span><span className="manual-seal-placement">{sealImage}</span></div>;
+  }
+  return <div className="manual-mockup-browser"><span className="manual-mockup-browser-bar"><i /><i /><i /></span><span className="manual-mockup-brand">SITIO WEB</span><span className="manual-mockup-digital-content"><i /><i /><i /></span><span className="manual-mockup-footer"><span>Contacto · Nosotros</span><span className="manual-seal-placement">{sealImage}</span></span></div>;
 }
 
 function ManualSectionBody({ body }: { body: string }) {
@@ -98,7 +122,7 @@ function ManualSectionBody({ body }: { body: string }) {
 function ManualApplicationExample({ sectionId }: { sectionId: string }) {
   const example = manualApplicationExamples[sectionId];
   const mockup = manualApplicationMockups[sectionId];
-  if (!example || !mockup) return null;
+  if (!example) return null;
 
   return (
     <aside className="manual-application-example" aria-label={`Aplicación: ${example.title}`}>
@@ -107,10 +131,23 @@ function ManualApplicationExample({ sectionId }: { sectionId: string }) {
         <h3>{example.title}</h3>
         <p>{example.guidance}</p>
       </div>
-      <figure className="manual-application-gallery">
-        <figcaption><span>{mockup.title}</span><small>{mockup.caption}</small></figcaption>
-        <img src={mockup.src} alt={mockup.alt} loading="lazy" />
-      </figure>
+      {mockup ? (
+        <figure className="manual-application-gallery">
+          <figcaption><span>{mockup.title}</span><small>{mockup.caption}</small></figcaption>
+          <img src={mockup.src} alt={mockup.alt} loading="lazy" />
+        </figure>
+      ) : (
+        <div className="manual-application-cases">
+          {manualCertificationSeals.map((seal) => (
+            <figure className="manual-application-case" key={seal.name}>
+              <figcaption>{seal.name}</figcaption>
+              <div className={`manual-application-scene manual-application-scene--${example.variant}`}>
+                <ManualPieceMockup variant={example.variant} seal={seal} />
+              </div>
+            </figure>
+          ))}
+        </div>
+      )}
     </aside>
   );
 }
