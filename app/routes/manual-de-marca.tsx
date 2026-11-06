@@ -1,4 +1,3 @@
-import { useActionQuery } from "@agent-native/core/client/hooks";
 import { certificationManualSharedContent } from "@/lib/certification-manual-shared-content";
 
 export function meta() {
@@ -227,10 +226,7 @@ function ManualApplicationExample({ sectionId }: { sectionId: string }) {
 }
 
 export default function BrandManualRoute() {
-  const { data } = useActionQuery("get-published-certification-manual", {});
-  const manual = data?.manual && data.manual.sections.length >= certificationManualSharedContent.sections.length
-    ? data.manual
-    : { ...certificationManualSharedContent, publishedAt: null, fileName: null };
+  const manual = certificationManualSharedContent;
   const prohibitedContinuation = manual.sections.find((section) => section.id === "usos-prohibidos-continuacion");
   const sections = manual.sections
     .filter((section) => section.id !== "usos-prohibidos-continuacion")
@@ -345,10 +341,9 @@ export default function BrandManualRoute() {
         <h1>Manual de Uso del Sello de Certificación</h1>
         <p className="public-info-lead">Guía de identidad y aplicación de la Certificación Empresa Con B de Bienestar.</p>
         <>
-          <section className="public-info-panel manual-public-intro"><span className="public-info-status">{manual.status} · Versión {manual.version}</span><h2>{manual.title}</h2><p>Documento institucional · Código {manual.code}</p>{manual.fileName && <a className="public-info-cta" href="/api/certification-manual" target="_blank" rel="noreferrer">Descargar PDF de referencia</a>}</section>
+          <section className="public-info-panel manual-public-intro"><span className="public-info-status">{manual.status} · Versión {manual.version}</span><h2>{manual.title}</h2><p>Documento institucional · Código {manual.code}</p></section>
           {consistentSections.length > 0 && <nav className="manual-table-of-contents" aria-label="Contenido del manual"><h2>Contenido</h2><ol>{consistentSections.map((section, index) => <li key={section.id}><a href={`#${section.id}`}>{index + 1}. {section.title}</a></li>)}</ol></nav>}
           <div className="manual-public-sections">{consistentSections.map((section, index) => <section id={section.id} className="manual-public-section" key={section.id}><header className="manual-public-section-heading"><span className="manual-public-section-number">{String(index + 1).padStart(2, "0")}</span><div><span className="manual-public-section-kicker">MANUAL DE USO · {manual.code}</span><h2>{section.title}</h2></div><span className="manual-public-section-version">{manual.version}</span></header>{section.id === "versiones-integridad-grafica" && <ManualCertificationSealSamples />}<ManualApplicationExample sectionId={section.id} /><ManualSectionVisualSummary section={section} /><details className="manual-full-text"><summary>Leer el contenido oficial completo</summary><ManualSectionBody body={section.body} /></details></section>)}</div>
-          {manual.publishedAt && <small className="manual-public-updated">Publicado {new Date(manual.publishedAt).toLocaleDateString("es")}</small>}
         </>
       </main>
     </div>
