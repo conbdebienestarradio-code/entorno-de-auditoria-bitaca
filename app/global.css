@@ -631,6 +631,7 @@
 .manual-application-kicker{color:#a06c0b;font-size:9px;font-weight:800;letter-spacing:.12em}
 .manual-application-copy h3{margin:0;color:#0e2c55;font-size:18px;line-height:1.3}
 .manual-application-copy p{max-width:720px;margin:0;color:#526176;font-size:12px;line-height:1.7}
+.manual-application-copy .manual-application-note{color:#718096;font-size:10px}
 .manual-application-cases{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
 .manual-application-case{display:grid;align-content:start;gap:8px;min-width:0;margin:0}
 .manual-application-case figcaption{min-height:30px;color:#526176;font-size:10px;font-weight:700;line-height:1.4}

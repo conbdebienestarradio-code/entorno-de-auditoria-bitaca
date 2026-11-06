@@ -11,7 +11,7 @@ export function meta() {
 const manualApplicationExamples: Record<string, { title: string; guidance: string; variant: string }> = {
   "materiales-impresos": {
     title: "Papelería e informes",
-    guidance: "Ubica el sello en la esquina inferior derecha, en negro sobre fondo claro.",
+    guidance: "Usa 30 mm de ancho cuando la jerarquía lo permita; mantén 10 mm entre el límite exterior del área de protección y los bordes inferior y derecho.",
     variant: "print",
   },
   "material-pop-promocional": {
@@ -21,17 +21,17 @@ const manualApplicationExamples: Record<string, { title: string; guidance: strin
   },
   "productos-empaques-etiquetas": {
     title: "Empaque y etiqueta",
-    guidance: "Ubica el sello en un área visible del frente o lateral, con una medida mínima sugerida de 30 mm y contraste suficiente.",
+    guidance: "Ubícalo en el frente o lateral. Usa el mínimo sugerido de 30 mm solo si lo permite la jerarquía visual; confirma el contraste y la legibilidad.",
     variant: "packaging",
   },
   "uniformes-textiles": {
     title: "Uniforme y textil",
-    guidance: "Ubícalo en el pecho izquierdo y valida legibilidad con una prueba del proceso de producción.",
+    guidance: "Ubícalo en el pecho izquierdo; usa blanco en prendas oscuras y negro en prendas claras. Valida el tamaño con una prueba del proceso.",
     variant: "textile",
   },
   "medios-digitales": {
     title: "Sitio web y medios digitales",
-    guidance: "En el sitio web, úsalo en el pie de página, alineado a la derecha sobre fondo sólido.",
+    guidance: "En el sitio web, usa un ancho visible sugerido de 160 px en el pie de página. Respeta el contraste y evita superar el logotipo principal.",
     variant: "digital",
   },
 };
@@ -175,8 +175,8 @@ function ManualSectionVisualSummary({ section }: { section: { id: string; body: 
     <div className={`manual-summary manual-summary--${section.id}`}>
       {section.id === "especificaciones-tecnicas" && (
         <div className="manual-summary-metrics" aria-label="Medidas mínimas sugeridas">
-          <div><span>Impresión</span><strong>30 <small>mm</small></strong><small>Mínimo sugerido</small></div>
-          <div><span>Medios digitales</span><strong>160 <small>px</small></strong><small>Mínimo sugerido</small></div>
+          <div><span>Impresión</span><strong>30 <small>mm</small></strong><small>Sugerido si lo permite la jerarquía</small></div>
+          <div><span>Medios digitales</span><strong>160 <small>px</small></strong><small>Sugerido si lo permite la jerarquía</small></div>
         </div>
       )}
       {introduction.length > 0 && <div className="manual-summary-intro">{introduction.map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>}
@@ -203,6 +203,7 @@ function ManualApplicationExample({ sectionId }: { sectionId: string }) {
         <span className="manual-application-kicker">APLICACIÓN EN PIEZAS</span>
         <h3>{example.title}</h3>
         <p>{example.guidance}</p>
+        {!mockup && <p className="manual-application-note">Esquema orientativo, no a escala; valida el tamaño en el soporte final.</p>}
       </div>
       {mockup ? (
         <figure className="manual-application-gallery">
@@ -244,6 +245,12 @@ export default function BrandManualRoute() {
         body: `${mainBody}\n\n${continuationBody}\n\nCBDB-MUS-001 · Versión 1.0 · Primera versión oficial · Páginas 13 y 14`,
       };
     }
+    if (section.id === "control-documental") {
+      return {
+        ...section,
+        body: section.body.replace("Fecha de entrada en vigor, aprobador y próxima revisión: pendientes de designación.", "La fecha de entrada en vigor, la persona aprobadora y la fecha de próxima revisión quedan pendientes de designación; esto no cambia el estado de la versión 1.0 como primera versión oficial."),
+      };
+    }
     if (section.id === "portada") return { ...section, title: "Identificación del documento" };
     if (section.id === "indice-presentacion") {
       return {
@@ -266,6 +273,61 @@ export default function BrandManualRoute() {
     }
     return section;
   });
+  const consistentSections = sections.map((section) => {
+    let body = section.body;
+    if (section.id === "versiones-integridad-grafica") {
+      body = body
+        .replace("Existen dos versiones oficiales monocromáticas PNG: blanca y negra.", "Cada categoría certificada cuenta con dos versiones oficiales monocromáticas PNG: blanca y negra.")
+        .replace("Elegir la versión según el contraste: blanca sobre fondos oscuros y negra sobre fondos claros. Si el fondo impide una lectura clara, colocar un panel sólido detrás del sello.", "Elegir la versión según el contraste: blanca sobre fondos oscuros y negra sobre fondos claros. Si el fondo impide una lectura clara, colocar el sello sin alterarlo sobre un panel sólido independiente.")
+        .replace("Sello oficial blanco · Empresa Con B de Bienestar. Archivo oficial aportado: muestra de uso, no alterar.", "Empresa Con B de Bienestar: usar la versión blanca o negra según el contraste del fondo.")
+        .replace("Sello oficial negro · Emprendimiento Con B de Bienestar. Archivo oficial aportado: muestra de uso, no alterar.", "Emprendimiento Con B de Bienestar: usar la versión blanca o negra según el contraste del fondo.")
+        .replace("Está prohibido cambiar colores, proporciones, composición, orientación, tipografía o elementos; aplicar degradados, sombras, transparencias o efectos; reconstruir, redibujar, separar o añadir elementos; utilizar archivos borrosos o capturas de pantalla cuando exista el original.", "Está prohibido cambiar colores, proporciones, composición, orientación, tipografía o elementos; cambiar la opacidad del sello o aplicarle sombras, brillos, degradados y otros efectos; reconstruir, redibujar, separar o añadir elementos; utilizar archivos borrosos o capturas de pantalla cuando exista el original.");
+    }
+    if (section.id === "especificaciones-tecnicas") {
+      body = body
+        .replace("Los archivos de referencia tienen estas dimensiones de lienzo: sello blanco de Empresa, 865 × 1080 px; sello negro de Emprendimiento, 1638 × 2048 px. Las dimensiones del lienzo no equivalen a las dimensiones visibles del sello ni determinan por sí solas su tamaño mínimo.", "Algunos archivos de referencia analizados presentan estas dimensiones de lienzo: versión blanca de Empresa, 865 × 1080 px; versión negra de Emprendimiento, 1638 × 2048 px. Son dimensiones de esos archivos, no las dimensiones visibles ni el tamaño mínimo de reproducción.")
+        .replace("El archivo digital maestro se recomienda con una dimensión mayor de al menos 2000 px; esa medida corresponde al archivo fuente y no al tamaño de visualización. Para impresión rasterizada, se recomienda 300 ppp al tamaño final. Para bordado, serigrafía u otros procesos, solicitar una prueba técnica al proveedor. Los tamaños mínimos definitivos dependerán de la legibilidad comprobada en el soporte final.", "Para una nueva exportación digital, se recomienda partir de un archivo oficial aprobado con una dimensión mayor de al menos 2000 px; esa medida corresponde al archivo fuente y no al tamaño de visualización. No ampliar los archivos rasterizados de referencia. Para impresión, se recomienda conservar 300 ppp al tamaño final. Para bordado, serigrafía u otros procesos, solicitar una prueba técnica al proveedor.")
+        .replace("Definir el área de protección a partir del archivo maestro. El 10 % del ancho del sello por lado puede presentarse únicamente como propuesta inicial sujeta a validación institucional, no como regla técnica definitiva.\n\nPendiente de validación institucional.", "Mantener alrededor del sello un área libre equivalente, como mínimo, a la altura de la letra “B”, medida desde el archivo maestro. No usar el 10 % del ancho del sello como regla de área de protección.")
+        .replace("Medidas mínimas sugeridas: 30 mm de ancho para impresión y 160 px de ancho para medios digitales.", "Medidas mínimas sugeridas de ancho visible, cuando la jerarquía visual lo permita: 30 mm para impresión y 160 px para medios digitales. Si el logotipo principal obligara a usar el sello más pequeño, no ampliarlo; adaptar la composición y validar que conserve legibilidad.");
+    }
+    if (section.id === "convivencia-marca") {
+      body = body
+        .replace("nunca al mismo tamaño que el logotipo principal", "nunca debe ser más grande que el logotipo principal")
+        .replace("Mantener un margen mínimo equivalente a la altura de la letra “B” del sello alrededor del logotipo de la empresa.", "Mantener alrededor del sello un área libre equivalente, como mínimo, a la altura de la letra “B”, medida desde el archivo maestro.");
+    }
+    if (section.id === "materiales-impresos") {
+      body = body
+        .replace("Carta, membretes y sobres: sello a 10 mm del borde inferior derecho, en negro sobre blanco.", "Carta, membretes y sobres: reproducir el sello a un ancho mínimo sugerido de 30 mm cuando la jerarquía visual lo permita. Mantener 10 mm entre el límite exterior del área de protección y los bordes inferior y derecho. Usar la versión negra sobre fondos claros y la blanca sobre fondos oscuros.")
+        .replace("Portada: sello en la esquina inferior derecha. Interior: pie de página centrado a 10 mm del borde.", "Portada: sello en la esquina inferior derecha. Interior: pie de página centrado, manteniendo 10 mm entre el límite exterior del área de protección y el borde inferior.")
+        .replace("Usar 300 ppp al tamaño final. No ampliar el archivo rasterizado más de 150 %; si no se conservan 300 ppp, solicitar un archivo oficial con resolución adecuada.", "Conservar 300 ppp al tamaño final. No interpolar ni ampliar el archivo rasterizado; solicitar un archivo oficial con resolución suficiente para el tamaño de impresión.")
+        .replace("No escalar el archivo maestro más allá de 150 %.", "No interpolar ni ampliar el archivo rasterizado; si se necesita un tamaño mayor, solicitar un archivo oficial con resolución suficiente.")
+        .replace("300 ppp al tamaño final. No interpolar ni ampliar el archivo rasterizado; si se necesita un tamaño mayor, solicitar un archivo oficial con resolución suficiente.", "Se recomienda conservar 300 ppp al tamaño final. No interpolar ni ampliar el archivo rasterizado; solicitar un archivo oficial con resolución suficiente para el tamaño de impresión.")
+        .replace("Sobre fondos de color, usar la versión blanca. Sobre texturas o fotografías, aplicar un panel sólido detrás del sello.", "Elegir la versión por contraste: negra sobre fondos claros y blanca sobre fondos oscuros. Sobre texturas o fotografías que reduzcan la legibilidad, colocar el sello sin alterarlo sobre un panel sólido independiente.");
+    }
+    if (section.id === "material-pop-promocional") {
+      body = body
+        .replace("Mínimo 300 ppp al tamaño final; verificar legibilidad a 3 m de distancia.", "Se recomiendan 300 ppp al tamaño final; verificar legibilidad a 3 m de distancia.")
+        .replace("En señalética interior, acompañar el sello con la expresión “Somos una Empresa Con B de Bienestar”.", "En señalética interior, acompañar el sello con la expresión de la categoría reconocida: “Somos una Empresa Con B de Bienestar” o “Somos un Emprendimiento Con B de Bienestar”. Mantener el criterio de contraste: sello blanco sobre fondo oscuro y negro sobre fondo claro.");
+    }
+    if (section.id === "uniformes-textiles") {
+      body = body
+        .replace("Pecho izquierdo, sobre el corazón, en la versión monocromática correspondiente al color de la prenda.", "Pecho izquierdo, sobre el corazón: usar la versión blanca en prendas oscuras y la negra en prendas claras.")
+        .replace("Definir el tamaño final mediante prueba de legibilidad; no se establecen mínimos definitivos en esta versión.", "Usar 30 mm como mínimo sugerido solo si la técnica lo permite y el sello no supera el logotipo principal. Validar tamaño y legibilidad mediante una prueba del proceso textil.")
+        .replace("En bordado y otros procesos textiles, validar el tamaño final con una prueba técnica; aplicar el mínimo sugerido de 30 mm solo si la técnica y jerarquía visual lo permiten.", "Validar tamaño y legibilidad mediante una prueba del proceso textil; aplicar el mínimo sugerido de 30 mm solo si la técnica lo permite y el sello no supera el logotipo principal.");
+    }
+    if (section.id === "medios-digitales") {
+      body = body
+        .replace("Sello en el pie de página, alineado a la derecha, sobre fondo sólido.", "Sello de 160 px de ancho visible como mínimo sugerido, si la jerarquía lo permite, en el pie de página y alineado a la derecha; usar blanco sobre fondos oscuros y negro sobre fondos claros. El sello nunca debe ser más grande que el logotipo principal.")
+        .replace("Usar la versión blanca sobre fondos oscuros y la negra sobre fondos claros. No aplicar efectos.", "Usar la versión blanca sobre fondos oscuros y la negra sobre fondos claros. Si el contraste es insuficiente, colocar el sello sin alterarlo sobre un panel sólido independiente. No aplicar efectos.");
+    }
+    if (section.id === "preguntas-frecuentes") {
+      body = body
+        .replace("Debe definirse mediante prueba de legibilidad con el archivo real.", "Los mínimos sugeridos de ancho visible son 30 mm en impresión y 160 px en medios digitales, cuando la jerarquía visual lo permita. Si el logotipo principal es menor, el sello no debe superarlo; adaptar la composición y confirmar la legibilidad. Las medidas definitivas quedan sujetas a validación institucional.")
+        .replace("Los mínimos sugeridos son 30 mm de ancho en impresión y 160 px en medios digitales, cuando la jerarquía visual lo permita.", "Los mínimos sugeridos de ancho visible son 30 mm en impresión y 160 px en medios digitales, cuando la jerarquía visual lo permita.")
+        .replace("Como mínimos sugeridos, usar 30 mm de ancho en impresión y 160 px en medios digitales cuando la jerarquía visual lo permita.", "Como mínimos sugeridos de ancho visible, usar 30 mm en impresión y 160 px en medios digitales cuando la jerarquía visual lo permita.");
+    }
+    return { ...section, body };
+  });
   return (
     <div className="public-info-shell">
       <header className="public-info-header">
@@ -284,8 +346,8 @@ export default function BrandManualRoute() {
         <p className="public-info-lead">Guía de identidad y aplicación de la Certificación Empresa Con B de Bienestar.</p>
         <>
           <section className="public-info-panel manual-public-intro"><span className="public-info-status">{manual.status} · Versión {manual.version}</span><h2>{manual.title}</h2><p>Documento institucional · Código {manual.code}</p>{manual.fileName && <a className="public-info-cta" href="/api/certification-manual" target="_blank" rel="noreferrer">Descargar PDF de referencia</a>}</section>
-          {sections.length > 0 && <nav className="manual-table-of-contents" aria-label="Contenido del manual"><h2>Contenido</h2><ol>{sections.map((section, index) => <li key={section.id}><a href={`#${section.id}`}>{index + 1}. {section.title}</a></li>)}</ol></nav>}
-          <div className="manual-public-sections">{sections.map((section, index) => <section id={section.id} className="manual-public-section" key={section.id}><header className="manual-public-section-heading"><span className="manual-public-section-number">{String(index + 1).padStart(2, "0")}</span><div><span className="manual-public-section-kicker">MANUAL DE USO · {manual.code}</span><h2>{section.title}</h2></div><span className="manual-public-section-version">{manual.version}</span></header>{section.id === "versiones-integridad-grafica" && <ManualCertificationSealSamples />}<ManualApplicationExample sectionId={section.id} /><ManualSectionVisualSummary section={section} /><details className="manual-full-text"><summary>Leer el contenido oficial completo</summary><ManualSectionBody body={section.body} /></details></section>)}</div>
+          {consistentSections.length > 0 && <nav className="manual-table-of-contents" aria-label="Contenido del manual"><h2>Contenido</h2><ol>{consistentSections.map((section, index) => <li key={section.id}><a href={`#${section.id}`}>{index + 1}. {section.title}</a></li>)}</ol></nav>}
+          <div className="manual-public-sections">{consistentSections.map((section, index) => <section id={section.id} className="manual-public-section" key={section.id}><header className="manual-public-section-heading"><span className="manual-public-section-number">{String(index + 1).padStart(2, "0")}</span><div><span className="manual-public-section-kicker">MANUAL DE USO · {manual.code}</span><h2>{section.title}</h2></div><span className="manual-public-section-version">{manual.version}</span></header>{section.id === "versiones-integridad-grafica" && <ManualCertificationSealSamples />}<ManualApplicationExample sectionId={section.id} /><ManualSectionVisualSummary section={section} /><details className="manual-full-text"><summary>Leer el contenido oficial completo</summary><ManualSectionBody body={section.body} /></details></section>)}</div>
           {manual.publishedAt && <small className="manual-public-updated">Publicado {new Date(manual.publishedAt).toLocaleDateString("es")}</small>}
         </>
       </main>
