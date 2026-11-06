@@ -119,6 +119,79 @@ function ManualSectionBody({ body }: { body: string }) {
   );
 }
 
+type ManualVisualCard = { title: string; paragraphs: string[] };
+
+function isManualContentHeading(paragraph: string) {
+  const isUppercase = paragraph === paragraph.toLocaleUpperCase("es") && /[A-ZÁÉÍÓÚÜÑ]/.test(paragraph);
+  const isQuestion = paragraph.startsWith("¿") && paragraph.endsWith("?");
+  return paragraph.length <= 96 && isUppercase && (isQuestion || !/[.!?]$/.test(paragraph));
+}
+
+function getManualVisualContent(body: string) {
+  const paragraphs = body.split(/\n\s*\n/).filter((paragraph) => paragraph.trim() && !/^CBDB-MUS-001 · Versión .* · Página \d+$/.test(paragraph));
+  const cards: ManualVisualCard[] = [];
+  const introduction: string[] = [];
+  let currentCard: ManualVisualCard | undefined;
+
+  for (const paragraph of paragraphs) {
+    if (isManualContentHeading(paragraph)) {
+      currentCard = { title: paragraph, paragraphs: [] };
+      cards.push(currentCard);
+      continue;
+    }
+
+    if (currentCard) {
+      currentCard.paragraphs.push(paragraph);
+      continue;
+    }
+
+    const field = paragraph.match(/^([^:]{2,48}):\s*(.+)$/);
+    if (field) {
+      cards.push({ title: field[1], paragraphs: [field[2]] });
+    } else {
+      introduction.push(paragraph);
+    }
+  }
+
+  if (!cards.length && introduction.length) {
+    const [lead, ...remaining] = introduction;
+    introduction.splice(0, introduction.length, lead);
+    remaining.forEach((paragraph, index) => cards.push({ title: `Criterio ${String(index + 1).padStart(2, "0")}`, paragraphs: [paragraph] }));
+    if (!cards.length) {
+      cards.push({ title: "Punto clave", paragraphs: [introduction[0]] });
+      introduction.length = 0;
+    }
+  }
+
+  return { introduction, cards };
+}
+
+function ManualSectionVisualSummary({ section }: { section: { id: string; body: string } }) {
+  const { introduction, cards } = getManualVisualContent(section.body);
+  const isChecklist = section.id === "lista-verificacion";
+  const isProhibited = section.id.startsWith("usos-prohibidos");
+
+  return (
+    <div className={`manual-summary manual-summary--${section.id}`}>
+      {section.id === "especificaciones-tecnicas" && (
+        <div className="manual-summary-metrics" aria-label="Medidas mínimas sugeridas">
+          <div><span>Impresión</span><strong>30 <small>mm</small></strong><small>Mínimo sugerido</small></div>
+          <div><span>Medios digitales</span><strong>160 <small>px</small></strong><small>Mínimo sugerido</small></div>
+        </div>
+      )}
+      {introduction.length > 0 && <div className="manual-summary-intro">{introduction.map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>}
+      <div className="manual-summary-grid">
+        {cards.map((card, index) => (
+          <article className="manual-summary-card" key={`${card.title}-${index}`}>
+            <span className="manual-summary-card-index" aria-hidden="true">{isChecklist ? "✓" : isProhibited ? "×" : String(index + 1).padStart(2, "0")}</span>
+            <div><h3>{card.title}</h3>{card.paragraphs.map((paragraph, paragraphIndex) => <p key={paragraphIndex}>{paragraph}</p>)}</div>
+          </article>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function ManualApplicationExample({ sectionId }: { sectionId: string }) {
   const example = manualApplicationExamples[sectionId];
   const mockup = manualApplicationMockups[sectionId];
@@ -193,7 +266,7 @@ export default function BrandManualRoute() {
         <>
           <section className="public-info-panel manual-public-intro"><span className="public-info-status">{manual.status} · Versión {manual.version}</span><h2>{manual.title}</h2><p>Documento institucional · Código {manual.code}</p>{manual.fileName && <a className="public-info-cta" href="/api/certification-manual" target="_blank" rel="noreferrer">Descargar PDF de referencia</a>}</section>
           {sections.length > 0 && <nav className="manual-table-of-contents" aria-label="Contenido del manual"><h2>Contenido</h2><ol>{sections.map((section, index) => <li key={section.id}><a href={`#${section.id}`}>{index + 1}. {section.title}</a></li>)}</ol></nav>}
-          <div className="manual-public-sections">{sections.map((section, index) => <section id={section.id} className="manual-public-section" key={section.id}><header className="manual-public-section-heading"><span className="manual-public-section-number">{String(index + 1).padStart(2, "0")}</span><div><span className="manual-public-section-kicker">MANUAL DE USO · {manual.code}</span><h2>{section.title}</h2></div><span className="manual-public-section-version">{manual.version}</span></header>{section.id === "versiones-integridad-grafica" && <ManualCertificationSealSamples />}<ManualApplicationExample sectionId={section.id} /><ManualSectionBody body={section.body} /></section>)}</div>
+          <div className="manual-public-sections">{sections.map((section, index) => <section id={section.id} className="manual-public-section" key={section.id}><header className="manual-public-section-heading"><span className="manual-public-section-number">{String(index + 1).padStart(2, "0")}</span><div><span className="manual-public-section-kicker">MANUAL DE USO · {manual.code}</span><h2>{section.title}</h2></div><span className="manual-public-section-version">{manual.version}</span></header>{section.id === "versiones-integridad-grafica" && <ManualCertificationSealSamples />}<ManualApplicationExample sectionId={section.id} /><ManualSectionVisualSummary section={section} /><details className="manual-full-text"><summary>Leer el contenido oficial completo</summary><ManualSectionBody body={section.body} /></details></section>)}</div>
           {manual.publishedAt && <small className="manual-public-updated">Publicado {new Date(manual.publishedAt).toLocaleDateString("es")}</small>}
         </>
       </main>
