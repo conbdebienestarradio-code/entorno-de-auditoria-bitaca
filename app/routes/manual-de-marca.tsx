@@ -230,7 +230,20 @@ export default function BrandManualRoute() {
   const manual = data?.manual && data.manual.sections.length >= certificationManualSharedContent.sections.length
     ? data.manual
     : { ...certificationManualSharedContent, publishedAt: null, fileName: null };
-  const sections = manual.sections.map((section) => {
+  const prohibitedContinuation = manual.sections.find((section) => section.id === "usos-prohibidos-continuacion");
+  const sections = manual.sections
+    .filter((section) => section.id !== "usos-prohibidos-continuacion")
+    .map((section) => {
+    if (section.id === "usos-prohibidos" && prohibitedContinuation) {
+      const mainBody = section.body.replace(/\n\nCBDB-MUS-001 · Versión .* · Página \d+$/, "");
+      const continuationBody = prohibitedContinuation.body
+        .replace(/^Reglas adicionales que no se deben aplicar al sello de certificación\.\n\n/, "")
+        .replace(/\n\nCBDB-MUS-001 · Versión .* · Página \d+$/, "");
+      return {
+        ...section,
+        body: `${mainBody}\n\n${continuationBody}\n\nCBDB-MUS-001 · Versión 1.0 · Primera versión oficial · Páginas 13 y 14`,
+      };
+    }
     if (section.id === "portada") return { ...section, title: "Identificación del documento" };
     if (section.id === "indice-presentacion") {
       return {

@@ -67,12 +67,7 @@ export const certificationManualSharedContent = {
     {
       id: "usos-prohibidos",
       title: "Usos prohibidos",
-      body: "Aplicaciones que no están permitidas bajo ninguna circunstancia.\n\nDISTORSIÓN\n\nNo estirar, comprimir, inclinar ni deformar el logotipo.\n\nCOLORES\n\nNo aplicar colores distintos a las dos versiones oficiales monocromáticas.\n\nEFECTOS\n\nNo aplicar sombras, brillos, degradados, contornos ni texturas sobre el sello.\n\nCBDB-MUS-001 · Versión 1.0 · Primera versión oficial · Página 13",
-    },
-    {
-      id: "usos-prohibidos-continuacion",
-      title: "Usos prohibidos (continuación)",
-      body: "Reglas adicionales que no se deben aplicar al sello de certificación.\n\nMODIFICACIÓN\n\nNo alterar el texto, la tipografía ni la proporción de la letra “B”.\n\nFONDOS\n\nNo colocar el sello sobre fotografías o fondos que reduzcan su legibilidad.\n\nTERCEROS\n\nNo ceder el sello a terceros no autorizados ni usarlo en campañas ajenas a la certificación.\n\nCBDB-MUS-001 · Versión 1.0 · Primera versión oficial · Página 14",
+      body: "Aplicaciones que no están permitidas bajo ninguna circunstancia.\n\nDISTORSIÓN\n\nNo estirar, comprimir, inclinar ni deformar el logotipo.\n\nCOLORES\n\nNo aplicar colores distintos a las dos versiones oficiales monocromáticas.\n\nEFECTOS\n\nNo aplicar sombras, brillos, degradados, contornos ni texturas sobre el sello.\n\nMODIFICACIÓN\n\nNo alterar el texto, la tipografía ni la proporción de la letra “B”.\n\nFONDOS\n\nNo colocar el sello sobre fotografías o fondos que reduzcan su legibilidad.\n\nTERCEROS\n\nNo ceder el sello a terceros no autorizados ni usarlo en campañas ajenas a la certificación.\n\nCBDB-MUS-001 · Versión 1.0 · Primera versión oficial · Páginas 13 y 14",
     },
     {
       id: "autorizacion-uso-terceros",
