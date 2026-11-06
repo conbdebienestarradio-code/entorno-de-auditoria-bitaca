@@ -245,6 +245,12 @@ export default function BrandManualRoute() {
         body: section.body.replace(/Pruebas sugeridas de impresión:[^\n]*\n\nPruebas sugeridas en pantalla:[^\n]*\n\nNo presentar estos valores como mínimos ya aprobados\. La menor medida aceptable será aquella en la que todos los elementos y textos mantengan legibilidad\./, "Medidas mínimas sugeridas: 30 mm de ancho para impresión y 160 px de ancho para medios digitales.\n\nConfirmar la legibilidad de todos los elementos y textos del sello en el soporte y proceso final. Las medidas definitivas quedan sujetas a validación institucional."),
       };
     }
+    if (section.id === "convivencia-marca") {
+      return {
+        ...section,
+        body: section.body.replace("nunca al mismo tamaño que el logotipo principal", "nunca debe ser más grande que el logotipo principal"),
+      };
+    }
     return section;
   });
   return (
