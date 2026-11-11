@@ -1,17 +1,9 @@
 import { createError, defineEventHandler, getQuery, getRouterParam, setResponseHeader } from "h3";
 import { eq } from "drizzle-orm";
 
-import companyBlack from "../../../../../.certification-seal-masters/certification-seal-company-black.webp?inline";
-import companyWhite from "../../../../../.certification-seal-masters/certification-seal-company-white.webp?inline";
-import entrepreneurshipBlack from "../../../../../.certification-seal-masters/certification-seal-entrepreneurship-black.webp?inline";
-import entrepreneurshipWhite from "../../../../../.certification-seal-masters/certification-seal-entrepreneurship-white.webp?inline";
+import { certificationSealData } from "../../../../seal-masters";
 import { getDb, schema } from "../../../../db";
 import { requirePaymentActor, requirePaymentOrganizationAccess } from "../../../../payment-access";
-
-const sealAssets = {
-  empresa: { black: companyBlack, white: companyWhite },
-  emprendimiento: { black: entrepreneurshipBlack, white: entrepreneurshipWhite },
-};
 
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, "Cache-Control", "private, no-store");
@@ -30,8 +22,7 @@ export default defineEventHandler(async (event) => {
   if (!organization || organization.certificationStatus !== "aprobada") throw createError({ statusCode: 403, statusMessage: "La descarga solo está disponible para certificaciones aprobadas." });
   if (organization.entityType !== "empresa" && organization.entityType !== "emprendimiento") throw createError({ statusCode: 409, statusMessage: "El tipo de organización no permite seleccionar un sello." });
 
-  const dataUrl = sealAssets[organization.entityType][variant];
-  const image = Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
+  const image = Buffer.from(certificationSealData[organization.entityType][variant], "base64");
   const fileName = `sello-${organization.entityType}-con-b-de-bienestar-${variant}.webp`;
   setResponseHeader(event, "Content-Type", "image/webp");
   setResponseHeader(event, "Content-Disposition", `attachment; filename="${fileName}"`);

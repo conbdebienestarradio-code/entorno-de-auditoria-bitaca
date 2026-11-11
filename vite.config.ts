@@ -9,7 +9,7 @@ const agentNativePlugins = agentNative as unknown as (
 export default defineConfig({
   server: {
     fs: {
-      deny: [".certification-seal-masters/**", "**/.certification-seal-masters/**"],
+      deny: [".certification-seal-masters/**", "**/.certification-seal-masters/**", "server/seal-masters/**", "**/server/seal-masters/**", "server/certification-seal-data.ts"],
     },
   },
   optimizeDeps: {

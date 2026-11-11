@@ -1,3 +1,4 @@
+import { readAppSecret } from "@agent-native/core";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { deleteCookie, getCookie, getRequestHeader, setCookie } from "h3";
 import type { H3Event } from "h3";
@@ -5,6 +6,9 @@ import { getForwardedRequestOrigin } from "@agent-native/core/server";
 
 const SESSION_COOKIE = "cbdb_supabase_session";
 const SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
+export const SUPABASE_SECRET_SCOPE_ID = "cbdb-certification-portal";
+export const SUPABASE_URL_SECRET = "CBDB_SUPABASE_URL";
+export const SUPABASE_PUBLISHABLE_KEY_SECRET = "CBDB_SUPABASE_PUBLISHABLE_KEY";
 
 type SupabaseTokens = {
   accessToken: string;
@@ -20,24 +24,40 @@ type SupabaseUser = {
   user_metadata?: Record<string, unknown>;
 };
 
-function getSupabaseConfig() {
-  const rawUrl = process.env.SUPABASE_URL;
-  const publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY;
+type SupabaseConfig = { url: string; publishableKey: string; signingSecret: string };
+
+export function normalizeSupabaseProjectUrl(value: string) {
+  try {
+    const parsedUrl = new URL(value.trim());
+    if (parsedUrl.protocol !== "https:" || !parsedUrl.hostname.endsWith(".supabase.co") || parsedUrl.pathname !== "/" || parsedUrl.search || parsedUrl.hash) return null;
+    return parsedUrl.origin;
+  } catch {
+    return null;
+  }
+}
+
+export function isSupabasePublishableKey(value: string) {
+  if (/^sb_publishable_[A-Za-z0-9_-]{8,512}$/.test(value)) return true;
+  try {
+    const payload = value.split(".")[1];
+    if (!payload) return false;
+    return JSON.parse(Buffer.from(payload, "base64url").toString("utf8")).role === "anon";
+  } catch {
+    return false;
+  }
+}
+
+async function getSupabaseConfig(): Promise<SupabaseConfig | null> {
+  const [urlSecret, publishableKeySecret] = await Promise.all([
+    readAppSecret({ key: SUPABASE_URL_SECRET, scope: "workspace", scopeId: SUPABASE_SECRET_SCOPE_ID }),
+    readAppSecret({ key: SUPABASE_PUBLISHABLE_KEY_SECRET, scope: "workspace", scopeId: SUPABASE_SECRET_SCOPE_ID }),
+  ]);
   const signingSecret = process.env.BETTER_AUTH_SECRET;
-  if (!rawUrl || !publishableKey || !signingSecret) {
-    throw new Error("Supabase Auth is not configured.");
-  }
+  if (!urlSecret?.value || !publishableKeySecret?.value || !signingSecret) return null;
 
-  const parsedUrl = new URL(rawUrl);
-  if (parsedUrl.protocol !== "https:" || parsedUrl.pathname !== "/" || parsedUrl.search || parsedUrl.hash) {
-    throw new Error("SUPABASE_URL must be an HTTPS project origin.");
-  }
-
-  return {
-    url: parsedUrl.origin,
-    publishableKey,
-    signingSecret,
-  };
+  const url = normalizeSupabaseProjectUrl(urlSecret.value);
+  if (!url || !isSupabasePublishableKey(publishableKeySecret.value)) throw new Error("La configuración compartida de Supabase no es válida.");
+  return { url, publishableKey: publishableKeySecret.value, signingSecret };
 }
 
 function sessionEncryptionKey(secret: string) {
@@ -101,13 +121,12 @@ export function isSameOriginAuthRequest(event: H3Event) {
   }
 }
 
-async function requestSupabase(path: string, init: RequestInit, publishableKey: string) {
-  const { url } = getSupabaseConfig();
+async function requestSupabase(config: SupabaseConfig, path: string, init: RequestInit) {
   try {
-    return await fetch(`${url}/auth/v1/${path}`, {
+    return await fetch(`${config.url}/auth/v1/${path}`, {
       ...init,
       headers: {
-        apikey: publishableKey,
+        apikey: config.publishableKey,
         "Content-Type": "application/json",
         ...init.headers,
       },
@@ -135,11 +154,12 @@ function tokensFromResponse(value: unknown): SupabaseTokens | null {
 }
 
 export async function signInWithSupabase(event: H3Event, email: string, password: string) {
-  const config = getSupabaseConfig();
+  const config = await getSupabaseConfig();
+  if (!config) throw new Error("Supabase Auth is not configured.");
   const response = await requestSupabase(
+    config,
     "token?grant_type=password",
     { method: "POST", body: JSON.stringify({ email, password }) },
-    config.publishableKey,
   );
   if (!response.ok) {
     const errorPayload = await response.json().catch(() => null) as Record<string, unknown> | null;
@@ -158,32 +178,35 @@ export async function signInWithSupabase(event: H3Event, email: string, password
   return { ok: true as const };
 }
 
-async function refreshSupabaseSession(tokens: SupabaseTokens, publishableKey: string) {
+async function refreshSupabaseSession(tokens: SupabaseTokens, config: SupabaseConfig) {
   const response = await requestSupabase(
+    config,
     "token?grant_type=refresh_token",
     { method: "POST", body: JSON.stringify({ refresh_token: tokens.refreshToken }) },
-    publishableKey,
   );
   if (!response.ok) return null;
   return tokensFromResponse(await response.json().catch(() => null));
 }
 
-async function fetchSupabaseUser(accessToken: string, publishableKey: string) {
-  return requestSupabase("user", {
+async function fetchSupabaseUser(accessToken: string, config: SupabaseConfig) {
+  return requestSupabase(config, "user", {
     method: "GET",
     headers: { Authorization: `Bearer ${accessToken}` },
-  }, publishableKey);
+  });
 }
 
 export async function getSupabaseSession(event: H3Event) {
-  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_PUBLISHABLE_KEY || !process.env.BETTER_AUTH_SECRET) return null;
-  const config = getSupabaseConfig();
   const sessionCookie = getCookie(event, SESSION_COOKIE);
   if (event.url.pathname === "/portal" || event.url.pathname === "/_agent-native/auth/session") {
     console.info("[supabase-auth] Session check", { path: event.url.pathname, cookiePresent: Boolean(sessionCookie) });
   }
   if (!sessionCookie) {
     if (event.url.pathname === "/portal") console.warn("[supabase-auth] Portal request missing session cookie");
+    return null;
+  }
+  const config = await getSupabaseConfig();
+  if (!config) {
+    clearSupabaseSessionCookie(event);
     return null;
   }
   let tokens = decodeSession(sessionCookie, config.signingSecret);
@@ -194,7 +217,7 @@ export async function getSupabaseSession(event: H3Event) {
   }
 
   if (tokens.expiresAt <= Math.floor(Date.now() / 1000) + 30) {
-    const refreshed = await refreshSupabaseSession(tokens, config.publishableKey);
+    const refreshed = await refreshSupabaseSession(tokens, config);
     if (!refreshed) {
       clearSupabaseSessionCookie(event);
       return null;
@@ -203,16 +226,16 @@ export async function getSupabaseSession(event: H3Event) {
     setSessionCookie(event, tokens, config.signingSecret);
   }
 
-  let response = await fetchSupabaseUser(tokens.accessToken, config.publishableKey);
+  let response = await fetchSupabaseUser(tokens.accessToken, config);
   if (response.status === 401) {
-    const refreshed = await refreshSupabaseSession(tokens, config.publishableKey);
+    const refreshed = await refreshSupabaseSession(tokens, config);
     if (!refreshed) {
       clearSupabaseSessionCookie(event);
       return null;
     }
     tokens = refreshed;
     setSessionCookie(event, tokens, config.signingSecret);
-    response = await fetchSupabaseUser(tokens.accessToken, config.publishableKey);
+    response = await fetchSupabaseUser(tokens.accessToken, config);
   }
   if (!response.ok) {
     console.warn("[supabase-auth] Supabase rejected the portal session", { status: response.status });
@@ -238,14 +261,19 @@ export async function getSupabaseSession(event: H3Event) {
 }
 
 export async function revokeSupabaseSession(event: H3Event) {
-  const configured = Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_PUBLISHABLE_KEY && process.env.BETTER_AUTH_SECRET);
-  const config = configured ? getSupabaseConfig() : null;
+  let config: SupabaseConfig | null = null;
+  try {
+    config = await getSupabaseConfig();
+  } catch {
+    clearSupabaseSessionCookie(event);
+    return;
+  }
   const tokens = config ? decodeSession(getCookie(event, SESSION_COOKIE), config.signingSecret) : null;
   clearSupabaseSessionCookie(event);
   if (!config || !tokens) return;
 
-  await requestSupabase("logout?scope=local", {
+  await requestSupabase(config, "logout?scope=local", {
     method: "POST",
     headers: { Authorization: `Bearer ${tokens.accessToken}` },
-  }, config.publishableKey).catch(() => null);
+  }).catch(() => null);
 }
