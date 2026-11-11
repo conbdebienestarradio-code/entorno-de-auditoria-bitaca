@@ -4,7 +4,6 @@ import { IconArrowRight, IconBook2, IconChevronDown, IconCreditCard, IconFileTex
 import { reextractCertificationManual, uploadCertificationManual } from "@/lib/certification-manual";
 import { certificationManualSharedContent } from "@/lib/certification-manual-shared-content";
 import { getPaymentMailSettings, savePaymentMailSettings } from "@/lib/payments";
-import { getSupabaseSharedSettings, saveSupabaseSharedSettings } from "@/lib/supabase-auth";
 
 type TariffRange = { id: string; minimumRevenue: number; maximumRevenue: number | null; applicationFee: number; annualCertificationFee: number };
 type TariffRangeDraft = { minimumRevenue: string; maximumRevenue: string; applicationFee: string; annualCertificationFee: string };
@@ -40,7 +39,7 @@ export default function PortalAdminWorkspace() {
   const [rangeDraft, setRangeDraft] = useState<TariffRangeDraft>(emptyRangeDraft);
   const [tariffError, setTariffError] = useState("");
   const [tariffNotice, setTariffNotice] = useState("");
-  const [activeSection, setActiveSection] = useState<"requirements" | "costs" | "payments" | "supabase" | "manual">("requirements");
+  const [activeSection, setActiveSection] = useState<"requirements" | "costs" | "payments" | "manual">("requirements");
   const [paymentRecipient, setPaymentRecipient] = useState("Janeth.perez@jorgealvarado.net");
   const [paymentSender, setPaymentSender] = useState("");
   const [resendApiKey, setResendApiKey] = useState("");
@@ -49,14 +48,6 @@ export default function PortalAdminWorkspace() {
   const [paymentSettingsNotice, setPaymentSettingsNotice] = useState("");
   const [paymentSettingsLoading, setPaymentSettingsLoading] = useState(true);
   const [paymentSettingsSaving, setPaymentSettingsSaving] = useState(false);
-  const [supabaseProjectUrl, setSupabaseProjectUrl] = useState("");
-  const [supabasePublishableKey, setSupabasePublishableKey] = useState("");
-  const [supabaseKeyConfigured, setSupabaseKeyConfigured] = useState(false);
-  const [supabaseKeyLast4, setSupabaseKeyLast4] = useState("");
-  const [supabaseSettingsError, setSupabaseSettingsError] = useState("");
-  const [supabaseSettingsNotice, setSupabaseSettingsNotice] = useState("");
-  const [supabaseSettingsLoading, setSupabaseSettingsLoading] = useState(true);
-  const [supabaseSettingsSaving, setSupabaseSettingsSaving] = useState(false);
   const [catalogExpanded, setCatalogExpanded] = useState(false);
   const [manualFile, setManualFile] = useState<File | null>(null);
   const [manual, setManual] = useState<CertificationManualSummary | null>(null);
@@ -93,11 +84,6 @@ export default function PortalAdminWorkspace() {
       setPaymentSender(settings.senderEmail);
       setPaymentApiKeyConfigured(settings.apiKeyConfigured);
     }).catch(() => setPaymentSettingsError("No se pudo consultar la configuración de correo.")).finally(() => setPaymentSettingsLoading(false));
-    getSupabaseSharedSettings().then((settings) => {
-      setSupabaseProjectUrl(settings.projectUrl);
-      setSupabaseKeyConfigured(settings.publishableKeyConfigured);
-      setSupabaseKeyLast4(settings.publishableKeyLast4);
-    }).catch(() => setSupabaseSettingsError("No se pudo consultar la conexión compartida de Supabase.")).finally(() => setSupabaseSettingsLoading(false));
   }, []);
 
   const savedCurrency = data?.tariffs?.draftCurrency ?? "";
@@ -220,25 +206,6 @@ export default function PortalAdminWorkspace() {
     }
   };
 
-  const saveSupabaseSettings = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setSupabaseSettingsError("");
-    setSupabaseSettingsNotice("");
-    setSupabaseSettingsSaving(true);
-    try {
-      const saved = await saveSupabaseSharedSettings({ projectUrl: supabaseProjectUrl, publishableKey: supabasePublishableKey });
-      setSupabaseProjectUrl(saved.projectUrl);
-      setSupabaseKeyConfigured(saved.publishableKeyConfigured);
-      setSupabaseKeyLast4(saved.publishableKeyLast4);
-      setSupabasePublishableKey("");
-      setSupabaseSettingsNotice("La conexión compartida de Supabase se guardó de forma cifrada.");
-    } catch (error) {
-      setSupabaseSettingsError(error instanceof Error ? error.message : "No se pudo guardar la conexión compartida.");
-    } finally {
-      setSupabaseSettingsSaving(false);
-    }
-  };
-
   const saveManualDraft = async (reextract = false) => {
     if (!manualFile && !reextract) return;
     setManualError("");
@@ -347,7 +314,6 @@ export default function PortalAdminWorkspace() {
       <button id="admin-requirements-tab" type="button" role="tab" aria-selected={activeSection === "requirements"} aria-controls="admin-requirements-panel" className={activeSection === "requirements" ? "is-active" : ""} onClick={() => setActiveSection("requirements")}><IconFileText size={18} /><span>Gestionar requisitos</span></button>
       <button id="admin-costs-tab" type="button" role="tab" aria-selected={activeSection === "costs"} aria-controls="admin-costs-panel" className={activeSection === "costs" ? "is-active" : ""} onClick={() => setActiveSection("costs")}><IconCreditCard size={18} /><span>Gestionar costos</span></button>
       <button id="admin-payments-tab" type="button" role="tab" aria-selected={activeSection === "payments"} aria-controls="admin-payments-panel" className={activeSection === "payments" ? "is-active" : ""} onClick={() => setActiveSection("payments")}><IconCreditCard size={18} /><span>Pagos manuales</span></button>
-      <button id="admin-supabase-tab" type="button" role="tab" aria-selected={activeSection === "supabase"} aria-controls="admin-supabase-panel" className={activeSection === "supabase" ? "is-active" : ""} onClick={() => setActiveSection("supabase")}><IconLock size={18} /><span>Conexión Supabase</span></button>
       <button id="admin-manual-tab" type="button" role="tab" aria-selected={activeSection === "manual"} aria-controls="admin-manual-panel" className={activeSection === "manual" ? "is-active" : ""} onClick={() => setActiveSection("manual")}><IconBook2 size={18} /><span>Manual de Uso de Sello de certificación</span></button>
     </nav>
     <section id="admin-requirements-panel" className="panel admin-requirements-panel" role="tabpanel" aria-labelledby="admin-requirements-tab" tabIndex={0} hidden={activeSection !== "requirements"}>
@@ -414,21 +380,6 @@ export default function PortalAdminWorkspace() {
       </form>
       {paymentSettingsNotice && <p className="tariff-success" role="status">{paymentSettingsNotice}</p>}
       {paymentSettingsLoading && <p className="tariff-field-hint">Consultando configuración…</p>}
-    </section>
-
-    <section id="admin-supabase-panel" className="panel admin-supabase-panel" role="tabpanel" aria-labelledby="admin-supabase-tab" tabIndex={0} hidden={activeSection !== "supabase"}>
-      <div className="panel-heading"><div><div className="eyebrow">CREDENCIALES COMPARTIDAS</div><h2>Conexión del portal con Supabase</h2><p>Todos los usuarios del portal usan este mismo proyecto para iniciar sesión. Los expedientes y permisos de cada organización se mantienen separados.</p></div><IconLock size={22} /></div>
-      <form className="admin-payment-settings-form" onSubmit={saveSupabaseSettings}>
-        <label htmlFor="supabase-project-url">URL del proyecto<input id="supabase-project-url" type="url" required value={supabaseProjectUrl} onChange={(event) => setSupabaseProjectUrl(event.target.value)} placeholder="https://tu-proyecto.supabase.co" /></label>
-        <label htmlFor="supabase-publishable-key">Clave publicable<input id="supabase-publishable-key" type="password" autoComplete="new-password" value={supabasePublishableKey} onChange={(event) => setSupabasePublishableKey(event.target.value)} placeholder={supabaseKeyConfigured ? "Configurada; deja vacío para conservarla" : "sb_publishable_…"} /></label>
-        <p className="tariff-field-hint">Usa solo la clave publicable (anon), nunca una clave service_role. La clave se cifra al guardarse y no se vuelve a mostrar.</p>
-        <p className="tariff-field-hint">Cambiar el proyecto invalida las sesiones actuales; las cuentas del portal deben existir también en el nuevo proyecto.</p>
-        {supabaseKeyConfigured && <span className="locked-tag"><IconLock size={13} /> Clave configurada · termina en {supabaseKeyLast4}</span>}
-        {supabaseSettingsError && <p className="form-error" role="alert">{supabaseSettingsError}</p>}
-        <button className="primary-button small" type="submit" disabled={supabaseSettingsSaving || supabaseSettingsLoading}>{supabaseSettingsSaving ? "Guardando…" : "Guardar conexión"}</button>
-      </form>
-      {supabaseSettingsNotice && <p className="tariff-success" role="status">{supabaseSettingsNotice}</p>}
-      {supabaseSettingsLoading && <p className="tariff-field-hint">Consultando conexión…</p>}
     </section>
 
     <section id="admin-manual-panel" className="panel admin-manual-panel" role="tabpanel" aria-labelledby="admin-manual-tab" tabIndex={0} hidden={activeSection !== "manual"}>
