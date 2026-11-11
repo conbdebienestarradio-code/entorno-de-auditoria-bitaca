@@ -582,10 +582,10 @@
 .manual-public-section-kicker{color:#8b6a2b;font-size:8px;font-weight:800;letter-spacing:.14em}
 .manual-public-section h2{margin:5px 0 0;color:#0e2c55;font-size:clamp(19px,2.5vw,25px);line-height:1.2;letter-spacing:-.03em}
 .manual-public-section-version{align-self:start;padding:6px 9px;border:1px solid #e3e9f0;border-radius:20px;color:#718096;font-size:9px;font-weight:700}
-.manual-seal-download-gate{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,.9fr);align-items:center;gap:18px;margin:22px 0 8px;padding:20px;border:1px solid #dce5ef;border-radius:14px;background:linear-gradient(140deg,#f8fafc,#fff)}
+.manual-seal-download-gate{display:grid;grid-template-columns:1fr;gap:18px;margin:22px 0 8px;padding:20px;border:1px solid #dce5ef;border-radius:14px;background:linear-gradient(140deg,#f8fafc,#fff)}
 .manual-seal-download-heading h3{margin:5px 0;color:#0e2c55;font-size:17px}
 .manual-seal-download-heading p{margin:0;color:#718096;font-size:11px;line-height:1.6}
-.manual-seal-download-types{display:grid;gap:8px}
+.manual-seal-download-types{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:10px}
 .manual-seal-download-type{display:grid;gap:10px;padding:11px 12px;border:1px solid #e1e7ef;border-radius:10px;background:#fff}
 .manual-seal-download-type-heading{display:flex;align-items:center;gap:9px;color:#8b6a2b}
 .manual-seal-download-type-heading>div{display:grid;gap:3px}
