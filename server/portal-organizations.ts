@@ -24,6 +24,7 @@ export async function getAccessibleOrganizations() {
     annualRevenuePresent: sql<boolean>`${schema.organizations.annualRevenue} IS NOT NULL`,
     registrationDetailsCompleted: schema.organizations.registrationDetailsCompleted,
     status: schema.organizations.status,
+    certificationStatus: schema.organizations.certificationStatus,
   };
   if (roles.includes("admin") || roles.includes("auditor")) {
     return db.select(organizationFields).from(schema.organizations).orderBy(asc(schema.organizations.name));

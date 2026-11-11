@@ -16,10 +16,16 @@ export const organizations = pgTable(
     registrationDetailsCompleted: boolean("registration_details_completed").notNull().default(false),
     revenueVerified: boolean("revenue_verified").notNull().default(false),
     status: text("status").notNull().default("borrador"),
+    certificationStatus: text("certification_status").notNull().default("pendiente"),
+    certificationApprovedAt: text("certification_approved_at"),
+    certificationApprovedBy: text("certification_approved_by"),
     createdAt: text("created_at").notNull().default(sql`now()`),
     updatedAt: text("updated_at").notNull().default(sql`now()`),
   },
-  (table) => [index("cbdb_certification_organizations_owner_email_index").on(table.ownerEmail)],
+  (table) => [
+    index("cbdb_certification_organizations_owner_email_index").on(table.ownerEmail),
+    check("cbdb_certification_organizations_certification_status_check", sql`${table.certificationStatus} in ('pendiente', 'aprobada', 'revocada')`),
+  ],
 );
 
 export const requirements = pgTable(

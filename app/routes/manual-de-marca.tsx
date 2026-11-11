@@ -1,4 +1,5 @@
 import { certificationManualSharedContent } from "@/lib/certification-manual-shared-content";
+import { IconArrowRight, IconLock } from "@tabler/icons-react";
 
 export function meta() {
   return [
@@ -52,47 +53,50 @@ const manualApplicationMockups: Record<string, { title: string; caption: string;
 
 const manualCertificationSeals = [
   {
-    name: "Empresa Con B de Bienestar certificada",
-    black: "/certification-seal-company-black.webp",
-    white: "/certification-seal-company-white.webp",
+    name: "Empresa Con B de Bienestar",
+    black: "/certification-seal-company-black-preview.webp",
+    white: "/certification-seal-company-white-preview.webp",
   },
   {
-    name: "Emprendimiento Con B de Bienestar certificado",
-    black: "/certification-seal-entrepreneurship-black.webp",
-    white: "/certification-seal-entrepreneurship-white.webp",
+    name: "Emprendimiento Con B de Bienestar",
+    black: "/certification-seal-entrepreneurship-black-preview.webp",
+    white: "/certification-seal-entrepreneurship-white-preview.webp",
   },
 ];
 
-const manualCertificationSealSamples = manualCertificationSeals.flatMap((seal) => [
-  { name: seal.name, variant: "Versión negra · fondos claros", src: seal.black, tone: "light" },
-  { name: seal.name, variant: "Versión blanca · fondos oscuros", src: seal.white, tone: "dark" },
-]);
-
-function ManualCertificationSealSamples() {
+function ManualCertificationSealDownloads() {
   return (
-    <div className="manual-seal-samples">
-      <div className="manual-seal-samples-heading">
-        <span className="manual-application-kicker">SELLOS OFICIALES</span>
-        <h3>Versiones aprobadas</h3>
-        <p>Elige la versión según la categoría certificada y el contraste del fondo.</p>
+    <div className="manual-seal-download-gate">
+      <div className="manual-seal-download-heading">
+        <span className="manual-application-kicker">DESCARGA PROTEGIDA</span>
+        <h3>Sello oficial de certificación</h3>
+        <p>El archivo correspondiente se habilita en el portal cuando Administración aprueba la certificación de la organización.</p>
       </div>
-      <div className="manual-seal-samples-grid">
-        {manualCertificationSealSamples.map((seal) => (
-          <figure className="manual-seal-sample" key={seal.src}>
-            <div className={`manual-seal-sample-art${seal.tone === "dark" ? " is-dark" : ""}`}>
-              <img src={seal.src} alt={`${seal.name}, ${seal.variant}`} loading="lazy" />
+      <div className="manual-seal-download-types">
+        {manualCertificationSeals.map((seal) => (
+          <article className="manual-seal-download-type" key={seal.name}>
+            <div className="manual-seal-download-type-heading"><IconLock size={17} aria-hidden="true" /><div><strong>{seal.name}</strong><span>Descarga oficial al aprobar la certificación</span></div></div>
+            <div className="manual-seal-preview-row">
+              {[{ src: seal.black, label: "Negro · fondo claro", tone: "light" }, { src: seal.white, label: "Blanco · fondo oscuro", tone: "dark" }].map((preview) => (
+                <figure className="manual-seal-preview" key={preview.src}>
+                  <div className={`manual-seal-preview-art is-${preview.tone}`}>
+                    <img src={preview.src} alt={`Vista previa del sello ${seal.name}, versión ${preview.label}`} draggable={false} onContextMenu={(event) => event.preventDefault()} onDragStart={(event) => event.preventDefault()} loading="lazy" />
+                  </div>
+                  <figcaption>{preview.label}</figcaption>
+                </figure>
+              ))}
             </div>
-            <figcaption><strong>{seal.name}</strong><span>{seal.variant}</span></figcaption>
-          </figure>
+          </article>
         ))}
       </div>
+      <a className="manual-seal-download-link" href="/portal">Ir al portal <IconArrowRight size={16} aria-hidden="true" /></a>
     </div>
   );
 }
 
 function ManualPieceMockup({ variant, seal }: { variant: string; seal: (typeof manualCertificationSeals)[number] }) {
   const sealSrc = variant === "pop" || variant === "textile" ? seal.white : seal.black;
-  const sealImage = <img className="manual-seal-image" src={sealSrc} alt={`Sello oficial ${seal.name}`} />;
+  const sealImage = <img className="manual-seal-image" src={sealSrc} alt={`Vista previa del sello ${seal.name}`} draggable={false} onContextMenu={(event) => event.preventDefault()} onDragStart={(event) => event.preventDefault()} />;
 
   if (variant === "print") {
     return <div className="manual-mockup-paper"><span className="manual-mockup-brand">MARCA DE LA EMPRESA</span><span className="manual-mockup-lines"><i /><i /><i /><i /></span><span className="manual-seal-placement">{sealImage}</span></div>;
@@ -343,7 +347,7 @@ export default function BrandManualRoute() {
         <>
           <section className="public-info-panel manual-public-intro"><span className="public-info-status">{manual.status} · Versión {manual.version}</span><h2>{manual.title}</h2><p>Documento institucional · Código {manual.code}</p></section>
           {consistentSections.length > 0 && <nav className="manual-table-of-contents" aria-label="Contenido del manual"><h2>Contenido</h2><ol>{consistentSections.map((section, index) => <li key={section.id}><a href={`#${section.id}`}>{index + 1}. {section.title}</a></li>)}</ol></nav>}
-          <div className="manual-public-sections">{consistentSections.map((section, index) => <section id={section.id} className="manual-public-section" key={section.id}><header className="manual-public-section-heading"><span className="manual-public-section-number">{String(index + 1).padStart(2, "0")}</span><div><span className="manual-public-section-kicker">MANUAL DE USO · {manual.code}</span><h2>{section.title}</h2></div><span className="manual-public-section-version">{manual.version}</span></header>{section.id === "versiones-integridad-grafica" && <ManualCertificationSealSamples />}<ManualApplicationExample sectionId={section.id} /><ManualSectionVisualSummary section={section} /><details className="manual-full-text"><summary>Leer el contenido oficial completo</summary><ManualSectionBody body={section.body} /></details></section>)}</div>
+          <div className="manual-public-sections">{consistentSections.map((section, index) => <section id={section.id} className="manual-public-section" key={section.id}><header className="manual-public-section-heading"><span className="manual-public-section-number">{String(index + 1).padStart(2, "0")}</span><div><span className="manual-public-section-kicker">MANUAL DE USO · {manual.code}</span><h2>{section.title}</h2></div><span className="manual-public-section-version">{manual.version}</span></header>{section.id === "versiones-integridad-grafica" && <ManualCertificationSealDownloads />}<ManualApplicationExample sectionId={section.id} /><ManualSectionVisualSummary section={section} /><details className="manual-full-text"><summary>Leer el contenido oficial completo</summary><ManualSectionBody body={section.body} /></details></section>)}</div>
         </>
       </main>
     </div>

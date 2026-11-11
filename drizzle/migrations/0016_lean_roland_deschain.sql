@@ -1,0 +1,1 @@
+ALTER TABLE "cbdb_certification_organizations" ADD CONSTRAINT "cbdb_certification_organizations_certification_status_check" CHECK ("cbdb_certification_organizations"."certification_status" in ('pendiente', 'aprobada', 'revocada'));

@@ -7,6 +7,11 @@ const agentNativePlugins = agentNative as unknown as (
   options?: Parameters<typeof agentNative>[0],
 ) => any[];
 export default defineConfig({
+  server: {
+    fs: {
+      deny: [".certification-seal-masters/**", "**/.certification-seal-masters/**"],
+    },
+  },
   optimizeDeps: {
     entries: [
       "app/entry.client.tsx",
