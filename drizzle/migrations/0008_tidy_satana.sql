@@ -1,0 +1,1 @@
+ALTER TABLE "cbdb_certification_organizations" ADD COLUMN "worker_count" integer DEFAULT 0 NOT NULL;

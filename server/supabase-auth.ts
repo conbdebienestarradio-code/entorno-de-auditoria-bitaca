@@ -1,0 +1,279 @@
+import { readAppSecret } from "@agent-native/core";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { deleteCookie, getCookie, getRequestHeader, setCookie } from "h3";
+import type { H3Event } from "h3";
+import { getForwardedRequestOrigin } from "@agent-native/core/server";
+
+const SESSION_COOKIE = "cbdb_supabase_session";
+const SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
+export const SUPABASE_SECRET_SCOPE_ID = "cbdb-certification-portal";
+export const SUPABASE_URL_SECRET = "CBDB_SUPABASE_URL";
+export const SUPABASE_PUBLISHABLE_KEY_SECRET = "CBDB_SUPABASE_PUBLISHABLE_KEY";
+
+type SupabaseTokens = {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
+};
+
+type SupabaseUser = {
+  id: string;
+  email: string;
+  email_confirmed_at?: string | null;
+  confirmed_at?: string | null;
+  user_metadata?: Record<string, unknown>;
+};
+
+type SupabaseConfig = { url: string; publishableKey: string; signingSecret: string };
+
+export function normalizeSupabaseProjectUrl(value: string) {
+  try {
+    const parsedUrl = new URL(value.trim());
+    if (parsedUrl.protocol !== "https:" || !parsedUrl.hostname.endsWith(".supabase.co") || parsedUrl.pathname !== "/" || parsedUrl.search || parsedUrl.hash) return null;
+    return parsedUrl.origin;
+  } catch {
+    return null;
+  }
+}
+
+export function isSupabasePublishableKey(value: string) {
+  if (/^sb_publishable_[A-Za-z0-9_-]{8,512}$/.test(value)) return true;
+  try {
+    const payload = value.split(".")[1];
+    if (!payload) return false;
+    return JSON.parse(Buffer.from(payload, "base64url").toString("utf8")).role === "anon";
+  } catch {
+    return false;
+  }
+}
+
+async function getSupabaseConfig(): Promise<SupabaseConfig | null> {
+  const [urlSecret, publishableKeySecret] = await Promise.all([
+    readAppSecret({ key: SUPABASE_URL_SECRET, scope: "workspace", scopeId: SUPABASE_SECRET_SCOPE_ID }),
+    readAppSecret({ key: SUPABASE_PUBLISHABLE_KEY_SECRET, scope: "workspace", scopeId: SUPABASE_SECRET_SCOPE_ID }),
+  ]);
+  const signingSecret = process.env.BETTER_AUTH_SECRET;
+  if (!urlSecret?.value || !publishableKeySecret?.value || !signingSecret) return null;
+
+  const url = normalizeSupabaseProjectUrl(urlSecret.value);
+  if (!url || !isSupabasePublishableKey(publishableKeySecret.value)) throw new Error("La configuración compartida de Supabase no es válida.");
+  return { url, publishableKey: publishableKeySecret.value, signingSecret };
+}
+
+function sessionEncryptionKey(secret: string) {
+  return createHash("sha256").update(secret).digest();
+}
+
+function encodeSession(tokens: SupabaseTokens, secret: string) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", sessionEncryptionKey(secret), iv);
+  const encrypted = Buffer.concat([cipher.update(JSON.stringify(tokens)), cipher.final()]);
+  return [iv, encrypted, cipher.getAuthTag()].map((part) => part.toString("base64url")).join(".");
+}
+
+function decodeSession(value: string | undefined, secret: string): SupabaseTokens | null {
+  if (!value || value.length > 8192) return null;
+  const parts = value.split(".");
+  if (parts.length !== 3) return null;
+
+  try {
+    const [iv, encrypted, authTag] = parts.map((part) => Buffer.from(part, "base64url"));
+    if (iv.length !== 12 || authTag.length !== 16) return null;
+    const decipher = createDecipheriv("aes-256-gcm", sessionEncryptionKey(secret), iv);
+    decipher.setAuthTag(authTag);
+    const payload = Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
+    const parsed = JSON.parse(payload) as Partial<SupabaseTokens>;
+    if (
+      typeof parsed.accessToken !== "string" ||
+      typeof parsed.refreshToken !== "string" ||
+      typeof parsed.expiresAt !== "number" ||
+      !Number.isFinite(parsed.expiresAt)
+    ) return null;
+    return parsed as SupabaseTokens;
+  } catch {
+    return null;
+  }
+}
+
+function setSessionCookie(event: H3Event, tokens: SupabaseTokens, secret: string) {
+  const maxAge = SESSION_COOKIE_MAX_AGE;
+  console.info("[supabase-auth] Session cookie issued", { secure: true, sameSite: "none" });
+  setCookie(event, SESSION_COOKIE, encodeSession(tokens, secret), {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    path: "/",
+    maxAge,
+  });
+}
+
+export function clearSupabaseSessionCookie(event: H3Event) {
+  deleteCookie(event, SESSION_COOKIE, { path: "/", httpOnly: true, secure: true, sameSite: "none" });
+}
+
+export function isSameOriginAuthRequest(event: H3Event) {
+  const requestOrigin = getRequestHeader(event, "origin");
+  if (typeof requestOrigin !== "string") return false;
+  try {
+    return new URL(requestOrigin).origin === getForwardedRequestOrigin(event);
+  } catch {
+    return false;
+  }
+}
+
+async function requestSupabase(config: SupabaseConfig, path: string, init: RequestInit) {
+  try {
+    return await fetch(`${config.url}/auth/v1/${path}`, {
+      ...init,
+      headers: {
+        apikey: config.publishableKey,
+        "Content-Type": "application/json",
+        ...init.headers,
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    throw new Error("Supabase Auth is temporarily unavailable.");
+  }
+}
+
+function tokensFromResponse(value: unknown): SupabaseTokens | null {
+  if (!value || typeof value !== "object") return null;
+  const response = value as Record<string, unknown>;
+  if (
+    typeof response.access_token !== "string" ||
+    typeof response.refresh_token !== "string" ||
+    typeof response.expires_in !== "number" ||
+    !Number.isFinite(response.expires_in)
+  ) return null;
+  return {
+    accessToken: response.access_token,
+    refreshToken: response.refresh_token,
+    expiresAt: Math.floor(Date.now() / 1000) + response.expires_in,
+  };
+}
+
+export async function signInWithSupabase(event: H3Event, email: string, password: string) {
+  const config = await getSupabaseConfig();
+  if (!config) throw new Error("Supabase Auth is not configured.");
+  const response = await requestSupabase(
+    config,
+    "token?grant_type=password",
+    { method: "POST", body: JSON.stringify({ email, password }) },
+  );
+  if (!response.ok) {
+    const errorPayload = await response.json().catch(() => null) as Record<string, unknown> | null;
+    const errorCode = typeof errorPayload?.code === "string"
+      ? errorPayload.code
+      : typeof errorPayload?.error_code === "string"
+        ? errorPayload.error_code
+        : "unknown";
+    return { ok: false as const, status: response.status, errorCode };
+  }
+
+  const payload = await response.json().catch(() => null);
+  const tokens = tokensFromResponse(payload);
+  if (!tokens) return { ok: false as const, status: 502 };
+  setSessionCookie(event, tokens, config.signingSecret);
+  return { ok: true as const };
+}
+
+async function refreshSupabaseSession(tokens: SupabaseTokens, config: SupabaseConfig) {
+  const response = await requestSupabase(
+    config,
+    "token?grant_type=refresh_token",
+    { method: "POST", body: JSON.stringify({ refresh_token: tokens.refreshToken }) },
+  );
+  if (!response.ok) return null;
+  return tokensFromResponse(await response.json().catch(() => null));
+}
+
+async function fetchSupabaseUser(accessToken: string, config: SupabaseConfig) {
+  return requestSupabase(config, "user", {
+    method: "GET",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export async function getSupabaseSession(event: H3Event) {
+  const sessionCookie = getCookie(event, SESSION_COOKIE);
+  if (event.url.pathname === "/portal" || event.url.pathname === "/_agent-native/auth/session") {
+    console.info("[supabase-auth] Session check", { path: event.url.pathname, cookiePresent: Boolean(sessionCookie) });
+  }
+  if (!sessionCookie) {
+    if (event.url.pathname === "/portal") console.warn("[supabase-auth] Portal request missing session cookie");
+    return null;
+  }
+  const config = await getSupabaseConfig();
+  if (!config) {
+    clearSupabaseSessionCookie(event);
+    return null;
+  }
+  let tokens = decodeSession(sessionCookie, config.signingSecret);
+  if (!tokens) {
+    console.warn("[supabase-auth] Portal session cookie could not be decoded");
+    clearSupabaseSessionCookie(event);
+    return null;
+  }
+
+  if (tokens.expiresAt <= Math.floor(Date.now() / 1000) + 30) {
+    const refreshed = await refreshSupabaseSession(tokens, config);
+    if (!refreshed) {
+      clearSupabaseSessionCookie(event);
+      return null;
+    }
+    tokens = refreshed;
+    setSessionCookie(event, tokens, config.signingSecret);
+  }
+
+  let response = await fetchSupabaseUser(tokens.accessToken, config);
+  if (response.status === 401) {
+    const refreshed = await refreshSupabaseSession(tokens, config);
+    if (!refreshed) {
+      clearSupabaseSessionCookie(event);
+      return null;
+    }
+    tokens = refreshed;
+    setSessionCookie(event, tokens, config.signingSecret);
+    response = await fetchSupabaseUser(tokens.accessToken, config);
+  }
+  if (!response.ok) {
+    console.warn("[supabase-auth] Supabase rejected the portal session", { status: response.status });
+    if (response.status >= 500 || response.status === 429) throw new Error("Supabase Auth is temporarily unavailable.");
+    clearSupabaseSessionCookie(event);
+    return null;
+  }
+
+  const user = await response.json().catch(() => null) as SupabaseUser | null;
+  if (!user || typeof user.id !== "string" || typeof user.email !== "string") {
+    clearSupabaseSessionCookie(event);
+    return null;
+  }
+
+  const metadataName = user.user_metadata?.full_name ?? user.user_metadata?.name;
+  return {
+    email: user.email,
+    userId: user.id,
+    authUserId: user.id,
+    ...(typeof metadataName === "string" ? { name: metadataName } : {}),
+    emailVerified: Boolean(user.email_confirmed_at || user.confirmed_at),
+  };
+}
+
+export async function revokeSupabaseSession(event: H3Event) {
+  let config: SupabaseConfig | null = null;
+  try {
+    config = await getSupabaseConfig();
+  } catch {
+    clearSupabaseSessionCookie(event);
+    return;
+  }
+  const tokens = config ? decodeSession(getCookie(event, SESSION_COOKIE), config.signingSecret) : null;
+  clearSupabaseSessionCookie(event);
+  if (!config || !tokens) return;
+
+  await requestSupabase(config, "logout?scope=local", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${tokens.accessToken}` },
+  }).catch(() => null);
+}

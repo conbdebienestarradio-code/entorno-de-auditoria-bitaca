@@ -38,14 +38,14 @@ visual direction — read and preserve them on every subsequent build; do not
 re-derive a new direction. The first UI pass must fill these fields in as
 part of that build, not leave them as an empty template.
 
-- Product mode: `operate` | `read` | `persuade` | `experience`
-- Audience and cadence:
-- Visual world (name + the feeling it creates):
-- Palette family + neutral undertone:
-- Type treatment:
-- Composition:
-- Shape language:
-- Anti-references (defaults this app must not drift toward):
+- Product mode: `operate`
+- Audience and cadence: Organizaciones postulantes y equipo CBDB que consultan y gestionan expedientes durante todo el proceso de certificación.
+- Visual world (name + the feeling it creates): Bosque Boreal — un espacio institucional, sereno y confiable, con señales cálidas de acompañamiento.
+- Palette family + neutral undertone: Bosque Boreal, verde jade profundo con acentos de oro suave y neutros cálidos de matiz vegetal.
+- Type treatment: Inter Variable; títulos compactos y firmes, etiquetas pequeñas y funcionales, lectura cómoda en formularios y listas.
+- Composition: Navegación lateral persistente, barra superior ligera y paneles de trabajo por estado con densidad moderada.
+- Shape language: Bordes suaves, tarjetas discretas, insignias compactas y botones sólidos de alto contraste.
+- Anti-references (defaults this app must not drift toward): SaaS gris genérico, paneles saturados, cifras de certificación inventadas, sellos/logos no oficiales, estados de aprobación confusos o evidencia privada mostrada como contenido público.
 
 ## Agent-Native is structural, not visual
 
