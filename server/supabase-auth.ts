@@ -112,6 +112,9 @@ export function clearSupabaseSessionCookie(event: H3Event) {
 }
 
 export function isSameOriginAuthRequest(event: H3Event) {
+  const fetchSite = getRequestHeader(event, "sec-fetch-site");
+  if (typeof fetchSite === "string") return fetchSite === "same-origin";
+
   const requestOrigin = getRequestHeader(event, "origin");
   if (typeof requestOrigin !== "string") return false;
   try {
