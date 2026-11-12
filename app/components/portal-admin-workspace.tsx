@@ -412,5 +412,6 @@ export default function PortalAdminWorkspace() {
       <a className="manual-public-link" href="/manual-de-marca" target="_blank" rel="noreferrer">Ver página pública del manual</a>
       <p className="tariff-field-hint">Subir un borrador no lo hace público; solo la publicación explícita reemplaza el manual vigente.</p>
     </section>
+
   </div>;
 }
