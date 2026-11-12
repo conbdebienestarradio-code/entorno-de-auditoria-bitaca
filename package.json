@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "migrate:production": "tsx scripts/migrate-production.ts && pnpm db:migrate",
+    "db:check-supabase-migration": "tsx scripts/check-supabase-migration.ts",
     "dev": "agent-native dev",
     "build": "agent-native build",
     "start": "agent-native start",
