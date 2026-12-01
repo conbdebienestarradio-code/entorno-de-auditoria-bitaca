@@ -6,9 +6,9 @@ import { getForwardedRequestOrigin } from "@agent-native/core/server";
 
 const SESSION_COOKIE = "cbdb_supabase_session";
 const SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
-export const SUPABASE_SECRET_SCOPE_ID = "cbdb-certification-portal";
-export const SUPABASE_URL_SECRET = "CBDB_SUPABASE_URL";
-export const SUPABASE_PUBLISHABLE_KEY_SECRET = "CBDB_SUPABASE_PUBLISHABLE_KEY";
+const SUPABASE_SECRET_SCOPE_ID = "cbdb-certification-portal";
+const SUPABASE_URL_SECRET = "CBDB_SUPABASE_URL";
+const SUPABASE_PUBLISHABLE_KEY_SECRET = "CBDB_SUPABASE_PUBLISHABLE_KEY";
 
 type SupabaseTokens = {
   accessToken: string;
@@ -56,7 +56,7 @@ async function getSupabaseConfig(): Promise<SupabaseConfig | null> {
   if (!urlSecret?.value || !publishableKeySecret?.value || !signingSecret) return null;
 
   const url = normalizeSupabaseProjectUrl(urlSecret.value);
-  if (!url || !isSupabasePublishableKey(publishableKeySecret.value)) throw new Error("La configuración compartida de Supabase no es válida.");
+  if (!url || !isSupabasePublishableKey(publishableKeySecret.value)) throw new Error("La configuración de Supabase Auth no es válida.");
   return { url, publishableKey: publishableKeySecret.value, signingSecret };
 }
 
@@ -179,6 +179,29 @@ export async function signInWithSupabase(event: H3Event, email: string, password
   if (!tokens) return { ok: false as const, status: 502 };
   setSessionCookie(event, tokens, config.signingSecret);
   return { ok: true as const };
+}
+
+export async function requestSupabasePasswordRecovery(event: H3Event, email: string) {
+  const config = await getSupabaseConfig();
+  if (!config) throw new Error("Supabase Auth is not configured.");
+  const redirectTo = new URL("/sign-in?recovery=1", getForwardedRequestOrigin(event)).toString();
+  const response = await requestSupabase(
+    config,
+    `recover?redirect_to=${encodeURIComponent(redirectTo)}`,
+    { method: "POST", body: JSON.stringify({ email }) },
+  );
+  return { ok: response.ok, status: response.status };
+}
+
+export async function updateSupabasePassword(accessToken: string, password: string) {
+  const config = await getSupabaseConfig();
+  if (!config) throw new Error("Supabase Auth is not configured.");
+  const response = await requestSupabase(config, "user", {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ password }),
+  });
+  return { ok: response.ok, status: response.status };
 }
 
 async function refreshSupabaseSession(tokens: SupabaseTokens, config: SupabaseConfig) {
