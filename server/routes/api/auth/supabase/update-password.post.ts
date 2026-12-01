@@ -9,12 +9,18 @@ export default defineEventHandler(async (event) => {
     return { error: "Solicitud no válida." };
   }
 
-  const body = await readBody<{ accessToken?: unknown; password?: unknown }>(event);
+  const body = await readBody<{ accessToken?: unknown; password?: unknown; confirmation?: unknown }>(event);
   const accessToken = typeof body?.accessToken === "string" ? body.accessToken : "";
   const password = typeof body?.password === "string" ? body.password : "";
-  if (!accessToken || accessToken.length > 8192 || password.length < 8 || password.length > 1024) {
+  const confirmation = typeof body?.confirmation === "string" ? body.confirmation : "";
+  const validPassword = password.length >= 12 && password.length <= 128
+    && /\p{Lu}/u.test(password)
+    && /\p{Ll}/u.test(password)
+    && /\p{N}/u.test(password)
+    && /[^\p{L}\p{N}\s]/u.test(password);
+  if (!accessToken || accessToken.length > 8192 || !validPassword || password !== confirmation) {
     setResponseStatus(event, 400);
-    return { error: "El enlace no es válido o la contraseña es demasiado corta." };
+    return { error: "La contraseña debe cumplir todos los requisitos y coincidir con su confirmación." };
   }
 
   try {
