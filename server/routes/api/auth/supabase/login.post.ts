@@ -37,7 +37,7 @@ export default defineEventHandler(async (event) => {
     const message = error instanceof Error ? error.message : "";
     const code = message === "Supabase Auth is not configured."
       ? "auth_config_missing"
-      : message === "La configuración compartida de Supabase no es válida."
+      : message === "La configuración de Supabase Auth no es válida."
         ? "auth_config_invalid"
         : message === "Supabase Auth is temporarily unavailable."
           ? "supabase_unreachable"
