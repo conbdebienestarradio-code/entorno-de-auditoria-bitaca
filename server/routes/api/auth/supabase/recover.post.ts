@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    const result = await requestSupabasePasswordRecovery(event, email);
+    const result = await requestSupabasePasswordRecovery(email);
     if (result.ok) return { ok: true };
     console.warn("[supabase-auth] Recovery email request rejected", { status: result.status });
     setResponseStatus(event, result.status === 429 ? 429 : 503);

@@ -182,10 +182,10 @@ export async function signInWithSupabase(event: H3Event, email: string, password
   return { ok: true as const };
 }
 
-export async function requestSupabasePasswordRecovery(event: H3Event, email: string) {
+export async function requestSupabasePasswordRecovery(email: string) {
   const config = await getSupabaseAuthConfig();
   if (!config) throw new Error("Supabase Auth is not configured.");
-  const redirectTo = new URL("/sign-in?recovery=1", getForwardedRequestOrigin(event)).toString();
+  const redirectTo = "https://entorno-de-control-b-taca.vercel.app/sign-in?recovery=1";
   const response = await requestSupabase(
     config,
     `recover?redirect_to=${encodeURIComponent(redirectTo)}`,
