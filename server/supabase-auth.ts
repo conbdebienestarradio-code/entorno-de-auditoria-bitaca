@@ -2,13 +2,10 @@ import { readAppSecret } from "@agent-native/core";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { deleteCookie, getCookie, getRequestHeader, setCookie } from "h3";
 import type { H3Event } from "h3";
-import { getForwardedRequestOrigin } from "@agent-native/core/server";
+import { getForwardedRequestOrigin, readDeployCredentialEnv } from "@agent-native/core/server";
 
 const SESSION_COOKIE = "cbdb_supabase_session";
 const SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
-const SUPABASE_SECRET_SCOPE_ID = "cbdb-certification-portal";
-const SUPABASE_URL_SECRET = "CBDB_SUPABASE_URL";
-const SUPABASE_PUBLISHABLE_KEY_SECRET = "CBDB_SUPABASE_PUBLISHABLE_KEY";
 
 type SupabaseTokens = {
   accessToken: string;
@@ -47,17 +44,21 @@ export function isSupabasePublishableKey(value: string) {
   }
 }
 
-async function getSupabaseConfig(): Promise<SupabaseConfig | null> {
-  const [urlSecret, publishableKeySecret] = await Promise.all([
-    readAppSecret({ key: SUPABASE_URL_SECRET, scope: "workspace", scopeId: SUPABASE_SECRET_SCOPE_ID }),
-    readAppSecret({ key: SUPABASE_PUBLISHABLE_KEY_SECRET, scope: "workspace", scopeId: SUPABASE_SECRET_SCOPE_ID }),
-  ]);
-  const signingSecret = process.env.BETTER_AUTH_SECRET;
-  if (!urlSecret?.value || !publishableKeySecret?.value || !signingSecret) return null;
+async function getSupabaseAuthConfig(): Promise<Omit<SupabaseConfig, "signingSecret"> | null> {
+  const urlValue = readDeployCredentialEnv("SUPABASE_URL");
+  const publishableKey = readDeployCredentialEnv("SUPABASE_PUBLISHABLE_KEY");
+  if (!urlValue || !publishableKey) return null;
 
-  const url = normalizeSupabaseProjectUrl(urlSecret.value);
-  if (!url || !isSupabasePublishableKey(publishableKeySecret.value)) throw new Error("La configuración de Supabase Auth no es válida.");
-  return { url, publishableKey: publishableKeySecret.value, signingSecret };
+  const url = normalizeSupabaseProjectUrl(urlValue);
+  if (!url || !isSupabasePublishableKey(publishableKey)) throw new Error("La configuración de Supabase Auth no es válida.");
+  return { url, publishableKey };
+}
+
+async function getSupabaseConfig(): Promise<SupabaseConfig | null> {
+  const authConfig = await getSupabaseAuthConfig();
+  const signingSecret = readDeployCredentialEnv("BETTER_AUTH_SECRET");
+  if (!authConfig || !signingSecret) return null;
+  return { ...authConfig, signingSecret };
 }
 
 function sessionEncryptionKey(secret: string) {
@@ -124,7 +125,7 @@ export function isSameOriginAuthRequest(event: H3Event) {
   }
 }
 
-async function requestSupabase(config: SupabaseConfig, path: string, init: RequestInit) {
+async function requestSupabase(config: Omit<SupabaseConfig, "signingSecret">, path: string, init: RequestInit) {
   try {
     return await fetch(`${config.url}/auth/v1/${path}`, {
       ...init,
@@ -182,7 +183,7 @@ export async function signInWithSupabase(event: H3Event, email: string, password
 }
 
 export async function requestSupabasePasswordRecovery(event: H3Event, email: string) {
-  const config = await getSupabaseConfig();
+  const config = await getSupabaseAuthConfig();
   if (!config) throw new Error("Supabase Auth is not configured.");
   const redirectTo = new URL("/sign-in?recovery=1", getForwardedRequestOrigin(event)).toString();
   const response = await requestSupabase(
@@ -194,7 +195,7 @@ export async function requestSupabasePasswordRecovery(event: H3Event, email: str
 }
 
 export async function updateSupabasePassword(accessToken: string, password: string) {
-  const config = await getSupabaseConfig();
+  const config = await getSupabaseAuthConfig();
   if (!config) throw new Error("Supabase Auth is not configured.");
   const response = await requestSupabase(config, "user", {
     method: "PUT",
