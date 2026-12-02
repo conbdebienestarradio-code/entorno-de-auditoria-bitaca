@@ -1,6 +1,6 @@
 import { useActionMutation, useActionQuery } from "@agent-native/core/client/hooks";
 import { useEffect, useState, type FormEvent } from "react";
-import { IconArrowRight, IconBook2, IconChevronDown, IconCreditCard, IconFileText, IconLock } from "@tabler/icons-react";
+import { IconArrowRight, IconBook2, IconChevronDown, IconCreditCard, IconDownload, IconFileText, IconLock } from "@tabler/icons-react";
 import { reextractCertificationManual, uploadCertificationManual } from "@/lib/certification-manual";
 import { certificationManualSharedContent } from "@/lib/certification-manual-shared-content";
 import { getPaymentMailSettings, savePaymentMailSettings } from "@/lib/payments";
@@ -39,7 +39,7 @@ export default function PortalAdminWorkspace() {
   const [rangeDraft, setRangeDraft] = useState<TariffRangeDraft>(emptyRangeDraft);
   const [tariffError, setTariffError] = useState("");
   const [tariffNotice, setTariffNotice] = useState("");
-  const [activeSection, setActiveSection] = useState<"requirements" | "costs" | "payments" | "manual">("requirements");
+  const [activeSection, setActiveSection] = useState<"requirements" | "costs" | "payments" | "exports" | "manual">("requirements");
   const [paymentRecipient, setPaymentRecipient] = useState("Janeth.perez@jorgealvarado.net");
   const [paymentSender, setPaymentSender] = useState("");
   const [resendApiKey, setResendApiKey] = useState("");
@@ -314,6 +314,7 @@ export default function PortalAdminWorkspace() {
       <button id="admin-requirements-tab" type="button" role="tab" aria-selected={activeSection === "requirements"} aria-controls="admin-requirements-panel" className={activeSection === "requirements" ? "is-active" : ""} onClick={() => setActiveSection("requirements")}><IconFileText size={18} /><span>Gestionar requisitos</span></button>
       <button id="admin-costs-tab" type="button" role="tab" aria-selected={activeSection === "costs"} aria-controls="admin-costs-panel" className={activeSection === "costs" ? "is-active" : ""} onClick={() => setActiveSection("costs")}><IconCreditCard size={18} /><span>Gestionar costos</span></button>
       <button id="admin-payments-tab" type="button" role="tab" aria-selected={activeSection === "payments"} aria-controls="admin-payments-panel" className={activeSection === "payments" ? "is-active" : ""} onClick={() => setActiveSection("payments")}><IconCreditCard size={18} /><span>Pagos manuales</span></button>
+      <button id="admin-exports-tab" type="button" role="tab" aria-selected={activeSection === "exports"} aria-controls="admin-exports-panel" className={activeSection === "exports" ? "is-active" : ""} onClick={() => setActiveSection("exports")}><IconDownload size={18} /><span>Exportar datos</span></button>
       <button id="admin-manual-tab" type="button" role="tab" aria-selected={activeSection === "manual"} aria-controls="admin-manual-panel" className={activeSection === "manual" ? "is-active" : ""} onClick={() => setActiveSection("manual")}><IconBook2 size={18} /><span>Manual de Uso de Sello de certificación</span></button>
     </nav>
     <section id="admin-requirements-panel" className="panel admin-requirements-panel" role="tabpanel" aria-labelledby="admin-requirements-tab" tabIndex={0} hidden={activeSection !== "requirements"}>
@@ -380,6 +381,20 @@ export default function PortalAdminWorkspace() {
       </form>
       {paymentSettingsNotice && <p className="tariff-success" role="status">{paymentSettingsNotice}</p>}
       {paymentSettingsLoading && <p className="tariff-field-hint">Consultando configuración…</p>}
+    </section>
+
+    <section id="admin-exports-panel" className="panel admin-export-panel" role="tabpanel" aria-labelledby="admin-exports-tab" tabIndex={0} hidden={activeSection !== "exports"}>
+      <div className="panel-heading"><div><div className="eyebrow">MIGRACIÓN DE DATOS</div><h2>Exportar registros de Neon</h2><p>Descarga cada tabla como CSV conservando sus IDs. Los archivos no modifican la base de datos.</p></div><IconDownload size={22} /></div>
+      <div className="admin-tariff-actions">
+        <a className="outline-button" href="/api/admin/export/organizations"><IconDownload size={16} /> Organizaciones</a>
+        <a className="outline-button" href="/api/admin/export/dossiers"><IconDownload size={16} /> Expedientes</a>
+        <a className="outline-button" href="/api/admin/export/requirements"><IconDownload size={16} /> Requisitos para comparar IDs</a>
+        <a className="outline-button" href="/api/admin/export/dossierRequirements"><IconDownload size={16} /> Asignaciones de requisitos</a>
+        <a className="outline-button" href="/api/admin/export/portalRoles"><IconDownload size={16} /> Roles para comparar</a>
+        <a className="outline-button" href="/api/admin/export/bitaReports"><IconDownload size={16} /> Reportes Bítaca</a>
+      </div>
+      <p className="tariff-field-hint">Importa primero organizaciones y expedientes; luego las asignaciones y reportes. Usa requisitos y roles solo para comparar, no los dupliques.</p>
+      <p className="tariff-field-hint">Los archivos pueden contener datos privados. Impórtalos directamente en Supabase; no los abras en Excel u otra hoja de cálculo.</p>
     </section>
 
     <section id="admin-manual-panel" className="panel admin-manual-panel" role="tabpanel" aria-labelledby="admin-manual-tab" tabIndex={0} hidden={activeSection !== "manual"}>
