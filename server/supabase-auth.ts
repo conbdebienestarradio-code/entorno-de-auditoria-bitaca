@@ -20,6 +20,10 @@ const startupSupabaseUrl = readDeployCredentialEnv("SUPABASE_URL");
 const startupPublishableKey = readDeployCredentialEnv("SUPABASE_PUBLISHABLE_KEY");
 const startupBetterAuthSecret = readDeployCredentialEnv("BETTER_AUTH_SECRET");
 const startupDatabaseUrl = process.env.DATABASE_URL;
+const relevantEnvironmentKeys = Object.entries(process.env)
+  .filter(([name]) => /DATABASE|DB_URL|POSTGRES|NEON|SUPABASE|PGLITE/i.test(name))
+  .map(([name, value]) => `${name}=${value?.trim() ? "set" : "empty"}`)
+  .sort();
 
 console.info("[supabase-auth] Startup configuration", {
   SUPABASE_URL: startupSupabaseUrl ? "set" : "missing",
@@ -28,6 +32,7 @@ console.info("[supabase-auth] Startup configuration", {
   BETTER_AUTH_SECRET: startupBetterAuthSecret ? "set" : "missing",
   DATABASE_URL: startupDatabaseUrl ? "set" : "missing",
   DATABASE_URL_HOST: configuredHost(startupDatabaseUrl),
+  RELEVANT_ENVIRONMENT_KEYS: relevantEnvironmentKeys,
 });
 
 type SupabaseTokens = {
