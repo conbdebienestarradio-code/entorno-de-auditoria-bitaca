@@ -7,6 +7,34 @@ import { getForwardedRequestOrigin, readDeployCredentialEnv } from "@agent-nativ
 const SESSION_COOKIE = "cbdb_supabase_session";
 const SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 
+function configuredHost(value: string | undefined) {
+  if (!value) return null;
+  try {
+    return new URL(value).hostname;
+  } catch {
+    return "invalid-url";
+  }
+}
+
+const startupSupabaseUrl = readDeployCredentialEnv("SUPABASE_URL");
+const startupPublishableKey = readDeployCredentialEnv("SUPABASE_PUBLISHABLE_KEY");
+const startupBetterAuthSecret = readDeployCredentialEnv("BETTER_AUTH_SECRET");
+const startupDatabaseUrl = process.env.DATABASE_URL;
+const relevantEnvironmentKeys = Object.entries(process.env)
+  .filter(([name]) => /DATABASE|DB_URL|POSTGRES|NEON|SUPABASE|PGLITE/i.test(name))
+  .map(([name, value]) => `${name}=${value?.trim() ? "set" : "empty"}`)
+  .sort();
+
+console.info("[supabase-auth] Startup configuration", {
+  SUPABASE_URL: startupSupabaseUrl ? "set" : "missing",
+  SUPABASE_URL_HOST: configuredHost(startupSupabaseUrl),
+  SUPABASE_PUBLISHABLE_KEY: startupPublishableKey ? "set" : "missing",
+  BETTER_AUTH_SECRET: startupBetterAuthSecret ? "set" : "missing",
+  DATABASE_URL: startupDatabaseUrl ? "set" : "missing",
+  DATABASE_URL_HOST: configuredHost(startupDatabaseUrl),
+  RELEVANT_ENVIRONMENT_KEYS: relevantEnvironmentKeys,
+});
+
 type SupabaseTokens = {
   accessToken: string;
   refreshToken: string;
