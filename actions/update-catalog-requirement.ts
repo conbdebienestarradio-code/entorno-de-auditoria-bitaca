@@ -14,8 +14,9 @@ export default defineAction({
     title: z.string().trim().min(2).max(300),
     instructions: z.string().trim().min(2).max(5000),
     requestedEvidence: z.string().trim().min(2).max(1000),
+    bitaReference: z.string().trim().max(1000).optional().describe("Exact Bítaca field names, separated by commas; empty clears the links"),
   }),
-  run: async ({ requirementId, code, area, title, instructions, requestedEvidence }) => {
+  run: async ({ requirementId, code, area, title, instructions, requestedEvidence, bitaReference }) => {
     await requirePortalRole("admin");
     const db = getDb();
     const [duplicate] = await db.select({ id: schema.requirements.id })
@@ -25,7 +26,7 @@ export default defineAction({
     if (duplicate) fail("Ya existe un requisito con ese código.", { statusCode: 409 });
 
     const [requirement] = await db.update(schema.requirements)
-      .set({ code, area, title, instructions, requestedEvidence })
+      .set({ code, area, title, instructions, requestedEvidence, bitaReference: bitaReference === undefined ? undefined : bitaReference || null })
       .where(eq(schema.requirements.id, requirementId))
       .returning({ id: schema.requirements.id, code: schema.requirements.code });
     if (!requirement) fail("No se encontró el requisito.", { statusCode: 404 });

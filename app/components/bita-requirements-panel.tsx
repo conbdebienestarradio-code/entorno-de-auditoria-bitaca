@@ -3,12 +3,12 @@ import { IconFileSpreadsheet, IconUpload } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import type { Sheet } from "read-excel-file/browser";
 
-import { analyzeBitaSheets, bitaRegistrationCodes, getBitaEntityType, getBitaOrganizationMismatch, type BitaEntityType, type BitaRequirementCode } from "@/lib/bita-requirements";
+import { analyzeBitaSheets, bitaRegistrationCodes, getBitaEntityType, getBitaOrganizationMismatch, type BitaEntityType } from "@/lib/bita-requirements";
 
 type Props = {
   dossierId: string;
   organization: { name: string; entityType: string | null };
-  requirements: { code: string; title: string; required: boolean }[];
+  requirements: { code: string; title: string; required: boolean; bitaReference: string | null }[];
 };
 
 type AnalysisOutcome =
@@ -24,7 +24,8 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
   const [reading, setReading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [outcome, setOutcome] = useState<AnalysisOutcome | null>(null);
-  const [omitted, setOmitted] = useState<BitaRequirementCode[]>([]);
+  const [omitted, setOmitted] = useState<string[]>([]);
+  const [appliedCodes, setAppliedCodes] = useState<string[]>([]);
   const [confirmedType, setConfirmedType] = useState<BitaEntityType | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -38,10 +39,17 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
   if (preview && registrationCode) {
     suggestions.unshift({ code: registrationCode, reason: `Documento de registro requerido para ${entityType === "empresa" ? "empresas" : "emprendimientos"}.` });
   }
-  const items = suggestions.map((item) => ({ ...item, requirement: requirements.find(({ code }) => item.code === code) }));
-  const selected = items.filter(({ code, requirement }) => requirement && !requirement.required && !omitted.includes(code)).map(({ code }) => code);
-  const hasRegistrationRequirement = requirements.some(({ code }) => code === registrationCode);
-  const canApply = hasRegistrationRequirement && selected.length > 0 && !apply.isPending;
+  const items = suggestions.map((item) => {
+    const requirement = requirements.find(({ code }) => item.code === code);
+    return { ...item, requirement, requested: !!requirement && (requirement.required || appliedCodes.includes(item.code)) };
+  });
+  const available = items.filter(({ requirement, requested }) => requirement && !requested);
+  const selected = available.filter(({ code }) => !omitted.includes(code)).map(({ code }) => code);
+  const canApply = selected.length > 0 && !apply.isPending;
+  const selectionHint = available.length
+    ? selected.length ? "Solo se agregan los requisitos marcados. El Excel se lee en este navegador y no se guarda." : "Marca al menos un requisito para agregarlo al expediente."
+    : items.some(({ requested }) => requested) ? "No hay requisitos nuevos para agregar. Los documentos disponibles de esta propuesta ya están solicitados."
+      : "No se encontraron requisitos activos para agregar.";
 
   const busy = reading || apply.isPending;
 
@@ -102,8 +110,9 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
       } catch {
         throw new Error("No se pudo leer el Excel. Descarga nuevamente el archivo de respuestas de Bítaca e inténtalo otra vez.");
       }
-      const analysis = analyzeBitaSheets(sheets.map(({ data }) => data));
+      const analysis = analyzeBitaSheets(sheets.map(({ data }) => data), requirements);
       const mismatch = getBitaOrganizationMismatch(analysis.organizationName, organization.name);
+      if (!mismatch) setConfirmedType(analysis.entityType);
       setOutcome(mismatch ? { status: "rejected", reason: mismatch } : { status: "accepted", preview: analysis });
     } catch (error) {
       setError(error instanceof Error ? error.message : "No se pudo leer el Excel.");
@@ -113,12 +122,12 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
   }
 
   async function applySelection() {
-    if (!preview || !entityType || !canApply) return;
+    if (!preview || !canApply) return;
     setError("");
     setNotice("");
     try {
-      const result = await apply.mutateAsync({ dossierId, codes: selected, entityType });
-      setOmitted((current) => [...new Set([...current, ...result.codes])]);
+      const result = await apply.mutateAsync({ dossierId, codes: selected, entityType: entityType ?? undefined });
+      setAppliedCodes((current) => [...new Set([...current, ...result.codes])]);
       setNotice(result.addedCount === 0 ? "Los requisitos seleccionados ya estaban solicitados."
         : result.addedCount === 1 ? "Se agregó 1 requisito al expediente."
           : `Se agregaron ${result.addedCount} requisitos al expediente.`);
@@ -179,7 +188,7 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
           {selectedFile && <strong>{selectedFile.name}</strong>}
           <p>{reading ? "Analizando las respuestas…"
             : rejection ? "Análisis completado: Excel rechazado."
-            : preview ? (items.length ? `Análisis completado: ${items.length === 1 ? "1 requisito" : `${items.length} requisitos`} en la propuesta.` : "Análisis completado. No se encontraron requisitos con las reglas del piloto.")
+            : preview ? (items.length ? `Análisis completado: ${items.length === 1 ? "1 requisito" : `${items.length} requisitos`} en la propuesta.` : "Análisis completado. No se encontraron requisitos relacionados.")
             : selectedFile ? (error ? "Revisa el aviso para continuar." : "Archivo listo para analizar.")
             : "Selecciona o arrastra el archivo de respuestas de Bítaca."}</p>
         </div>
@@ -197,25 +206,31 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
         {!storedType && <label className="bita-requirements-type">
           Tipo de organización para el documento de registro
           <select value={confirmedType ?? ""} onChange={(event) => setConfirmedType(getBitaEntityType(event.target.value))} disabled={apply.isPending}>
-            <option value="">Pendiente de confirmar</option>
+            <option value="">Sin tipo de registro</option>
             <option value="empresa">Empresa</option>
             <option value="emprendimiento">Emprendimiento</option>
           </select>
         </label>}
-        {items.length ? <ul className="bita-requirements-list">
-          {items.map(({ code, reason, requirement }) => <li key={code}>
+        {items.length > 0 && <ul className="bita-requirements-list">
+          {items.map(({ code, reason, requirement, requested }) => <li key={code}>
             <label>
-              <input type="checkbox" checked={!!requirement && (code === registrationCode || requirement.required || !omitted.includes(code))} disabled={!requirement || code === registrationCode || requirement.required || apply.isPending} onChange={(event) => {
+              <input type="checkbox" checked={!!requirement && (code === registrationCode || requested || !omitted.includes(code))} disabled={!requirement || code === registrationCode || requested || apply.isPending} onChange={(event) => {
                 const checked = event.target.checked;
                 setOmitted((current) => checked ? current.filter((item) => item !== code) : [...current, code]);
               }} />
               <span><strong>{code}{requirement && ` · ${requirement.title}`}</strong><small>{reason}</small></span>
             </label>
-            {(!requirement || requirement.required || code === registrationCode) && <span className="status-tag">{!requirement ? "No disponible" : requirement.required ? "Ya solicitado" : "Obligatorio por tipo"}</span>}
+            {(!requirement || requested || code === registrationCode) && <span className="status-tag">{!requirement ? "No disponible" : requested ? "Ya solicitado" : "Obligatorio por tipo"}</span>}
           </li>)}
-        </ul> : <p>El Excel no generó sugerencias con las reglas del piloto.</p>}
+        </ul>}
+        {preview.unmatchedPositiveFields.length > 0 && <details className="bita-requirements-source">
+          <summary>Respuestas afirmativas sin requisito asociado ({preview.unmatchedPositiveFields.length})</summary>
+          <p>Puedes vincular estos campos a un documento desde Administración → Gestionar requisitos.</p>
+          <ul>{preview.unmatchedPositiveFields.map((field) => <li key={field}>{field}</li>)}</ul>
+        </details>}
+        {!entityType && <p>Selecciona el tipo de organización si también quieres solicitar su documento de registro.</p>}
         <div className="bita-requirements-footer">
-          <p>{!entityType ? "Confirma el tipo de organización para continuar." : !hasRegistrationRequirement ? "El documento de registro obligatorio no está activo en el catálogo." : "Solo se agregan los requisitos marcados. El Excel se lee en este navegador y no se guarda."}</p>
+          <p role="status">{selectionHint}</p>
           <button type="button" className="primary-button small" disabled={!canApply} onClick={() => void applySelection()}>
             {apply.isPending ? "Agregando…" : selected.length > 0 ? `Agregar ${selected.length} al expediente` : "Agregar al expediente"}
           </button>

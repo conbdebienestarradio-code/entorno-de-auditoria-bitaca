@@ -34,7 +34,7 @@ export default defineAction({
       ? await db.select({ id: schema.rifDocuments.id, fileName: schema.rifDocuments.fileName, uploadedAt: schema.rifDocuments.uploadedAt }).from(schema.rifDocuments).where(eq(schema.rifDocuments.organizationId, organization.id)).limit(1)
       : [];
     const allRequirements = await db
-      .select({ id: schema.requirements.id, code: schema.requirements.code, area: schema.requirements.area, title: schema.requirements.title, instructions: schema.requirements.instructions, requestedEvidence: schema.requirements.requestedEvidence, requirementType: schema.requirements.requirementType, applicability: schema.requirements.applicability })
+      .select({ id: schema.requirements.id, code: schema.requirements.code, area: schema.requirements.area, title: schema.requirements.title, instructions: schema.requirements.instructions, requestedEvidence: schema.requirements.requestedEvidence, requirementType: schema.requirements.requirementType, applicability: schema.requirements.applicability, bitaReference: schema.requirements.bitaReference })
       .from(schema.requirements)
       .where(area ? and(eq(schema.requirements.active, true), eq(schema.requirements.area, area)) : eq(schema.requirements.active, true))
       .orderBy(asc(schema.requirements.area), asc(schema.requirements.code));

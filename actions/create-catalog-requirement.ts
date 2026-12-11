@@ -14,8 +14,9 @@ export default defineAction({
     title: z.string().trim().min(2).max(300),
     instructions: z.string().trim().min(2).max(5000),
     requestedEvidence: z.string().trim().min(2).max(1000),
+    bitaReference: z.string().trim().max(1000).optional().describe("Exact Bítaca field names, separated by commas"),
   }),
-  run: async ({ code, area, title, instructions, requestedEvidence }) => {
+  run: async ({ code, area, title, instructions, requestedEvidence, bitaReference }) => {
     await requirePortalRole("admin");
     const email = getRequestContext()?.userEmail;
     if (!email) fail("Inicia sesión para agregar un requisito.", { statusCode: 401 });
@@ -28,6 +29,7 @@ export default defineAction({
       title,
       instructions,
       requestedEvidence,
+      bitaReference: bitaReference || null,
       requirementType: "adicional",
       applicability: "Solicitud adicional definida durante el proceso de auditoría",
     }).returning({ id: schema.requirements.id, code: schema.requirements.code });

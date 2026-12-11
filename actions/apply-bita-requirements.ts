@@ -3,7 +3,7 @@ import { getRequestContext } from "@agent-native/core/server/request-context";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
-import { bitaEntityTypes, bitaRegistrationCodes, bitaRequirementCodes, getBitaEntityType } from "../app/lib/bita-requirements.js";
+import { bitaEntityTypes, bitaRegistrationCodes, getBitaEntityType } from "../app/lib/bita-requirements.js";
 import { getDb, schema } from "../server/db.js";
 import { requireAccessibleOrganization } from "../server/portal-organizations.js";
 import { getPortalRoles } from "../server/portal-roles.js";
@@ -14,8 +14,8 @@ export default defineAction({
   mcpTool: false,
   schema: z.object({
     dossierId: z.string().uuid().describe("Dossier selected for the Bítaca review"),
-    codes: z.array(z.enum(bitaRequirementCodes)).min(1).max(bitaRequirementCodes.length).describe("Requirement codes confirmed in the review"),
-    entityType: z.enum(bitaEntityTypes).describe("Organization type confirmed in the review"),
+    codes: z.array(z.string().regex(/^[A-Z0-9-]{3,24}$/)).min(1).describe("Active catalog requirement codes confirmed in the review"),
+    entityType: z.enum(bitaEntityTypes).optional().describe("Organization type selected in the review, if known"),
   }),
   run: async ({ dossierId, codes, entityType }) => {
     const context = getRequestContext();
@@ -32,9 +32,9 @@ export default defineAction({
     const organization = await requireAccessibleOrganization(dossier.organizationId);
     const uniqueCodes = [...new Set(codes)];
     const storedType = getBitaEntityType(organization.entityType);
-    const registrationCode = bitaRegistrationCodes[entityType];
-    const otherRegistrationCode = entityType === "empresa" ? bitaRegistrationCodes.emprendimiento : bitaRegistrationCodes.empresa;
-    if ((storedType && storedType !== entityType) || uniqueCodes.includes(otherRegistrationCode)) {
+    const effectiveType = storedType ?? entityType;
+    const registrationCode = effectiveType ? bitaRegistrationCodes[effectiveType] : null;
+    if ((storedType && entityType && storedType !== entityType) || Object.values(bitaRegistrationCodes).some((code) => code !== registrationCode && uniqueCodes.includes(code))) {
       throw new NoWriteError("Confirma el tipo de organización y selecciona solo el documento de registro que corresponda.", { statusCode: 409 });
     }
 
@@ -44,16 +44,15 @@ export default defineAction({
       if (requirements.length !== uniqueCodes.length) {
         throw new NoWriteError("Algún requisito ya no está activo. Actualiza el expediente y vuelve a revisar la propuesta.", { statusCode: 409 });
       }
-      if (!uniqueCodes.includes(registrationCode)) {
-        const [existing] = await tx.select({ id: schema.requirements.id }).from(schema.dossierRequirements)
-          .innerJoin(schema.requirements, eq(schema.dossierRequirements.requirementId, schema.requirements.id))
-          .where(and(
+      if (registrationCode && !uniqueCodes.includes(registrationCode)) {
+        const [registration] = await tx.select({ requested: schema.dossierRequirements.required }).from(schema.requirements)
+          .leftJoin(schema.dossierRequirements, and(
+            eq(schema.dossierRequirements.requirementId, schema.requirements.id),
             eq(schema.dossierRequirements.dossierId, dossierId),
-            eq(schema.dossierRequirements.required, true),
-            eq(schema.requirements.active, true),
-            eq(schema.requirements.code, registrationCode),
-          )).limit(1).for("share");
-        if (!existing) throw new NoWriteError("Incluye el documento de registro obligatorio para este tipo de organización.", { statusCode: 409 });
+          ))
+          .where(and(eq(schema.requirements.active, true), eq(schema.requirements.code, registrationCode)))
+          .limit(1).for("share", { of: schema.requirements });
+        if (registration && !registration.requested) throw new NoWriteError("Incluye el documento de registro obligatorio para este tipo de organización.", { statusCode: 409 });
       }
       const updatedAt = new Date().toISOString();
       const added = await tx.insert(schema.dossierRequirements).values(requirements.map(({ id }) => ({

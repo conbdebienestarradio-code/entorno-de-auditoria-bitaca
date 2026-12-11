@@ -14,14 +14,9 @@ const yesRules = [
   { code: "AMB-09", field: "programaSeparacion", claim: "La organización declara que cuenta con un programa de separación de residuos." },
 ] as const;
 
-export const bitaRequirementCodes = [
-  ...yesRules.map(({ code }) => code),
-  "AMB-02",
-  ...Object.values(bitaRegistrationCodes),
-] as const;
-export type BitaRequirementCode = typeof bitaRequirementCodes[number];
-
-type BitaSuggestion = { code: BitaRequirementCode; reason: string };
+type BitaSuggestion = { code: string; reason: string };
+type BitaCatalogRequirement = { code: string; title: string; bitaReference: string | null };
+const registrationCodes = new Set<string>(Object.values(bitaRegistrationCodes));
 
 const relevantFields = new Set([
   ...yesRules.map(({ field }) => field.toLowerCase()),
@@ -39,7 +34,19 @@ export function getBitaEntityType(value: unknown): BitaEntityType | null {
   return type === "empresa" || type === "emprendimiento" ? type : null;
 }
 
-export function analyzeBitaSheets(sheets: SheetData[]) {
+function normalizeBitaQuestion(value: unknown) {
+  return normalizeBitaText(value).replace(/^¿\s*|[?.!]+$/g, "").trim();
+}
+
+function getBitaQuestionTopic(question: string) {
+  return question.replace(/^(?:(?:su|la) (?:organizacion|empresa|emprendimiento) )?(?:cuenta con|dispone de|tiene|implementa|aplica|utiliza) (?:su |un |una |los |las |el |la )?/, "");
+}
+
+function getBitaReferences(value: string | null | undefined) {
+  return (value ?? "").split(/[,;\n]/).map(normalizeBitaText).filter(Boolean);
+}
+
+export function analyzeBitaSheets(sheets: SheetData[], catalog: BitaCatalogRequirement[] = []) {
   const candidates = sheets.flatMap((rows) => {
     const headerIndex = rows.slice(0, 10).findIndex((row) => {
       const columns = row.map(normalizeBitaText);
@@ -54,45 +61,73 @@ export function analyzeBitaSheets(sheets: SheetData[]) {
   }
   const { rows, headerIndex } = candidates[0];
   const columns = rows[headerIndex].map(normalizeBitaText);
-  if (["campo", "respuesta", "estado", "partes"].some((label) => columns.indexOf(label) !== columns.lastIndexOf(label))) {
+  if (["campo", "pregunta", "respuesta", "estado", "partes"].some((label) => columns.indexOf(label) !== columns.lastIndexOf(label))) {
     throw new Error("El Excel contiene columnas de respuestas repetidas.");
   }
   const fieldIndex = columns.indexOf("campo");
+  const questionIndex = columns.indexOf("pregunta");
   const answerIndex = columns.indexOf("respuesta");
   const statusIndex = columns.indexOf("estado");
   const partsIndex = columns.indexOf("partes");
-  const answers = new Map<string, SheetData[number][number] | undefined>();
+  const answers = new Map<string, { value: SheetData[number][number]; question: string } | null>();
 
   for (const row of rows.slice(headerIndex + 1)) {
     const field = normalizeBitaText(row[fieldIndex]);
-    if (!relevantFields.has(field)) continue;
+    if (!field) continue;
     const status = normalizeBitaText(row[statusIndex]);
     const parts = row[partsIndex];
     const singlePart = partsIndex < 0 || parts == null || parts === "" || parts === 1 || parts === "1";
-    answers.set(field, !answers.has(field) && status === "answered" && singlePart ? row[answerIndex] : undefined);
+    answers.set(field, !answers.has(field) && status === "answered" && singlePart ? {
+      value: row[answerIndex],
+      question: normalizeBitaQuestion(row[questionIndex]),
+    } : null);
   }
-  if (!answers.size) throw new Error("No se encontraron campos de la evaluación de Bítaca en esta hoja.");
 
-  const isYes = (field: string) => {
-    const answer = answers.get(field.toLowerCase());
-    return answer === true || ["si", "yes"].includes(normalizeBitaText(answer));
-  };
-  const suggestions: BitaSuggestion[] = yesRules.flatMap(({ code, field, claim }) =>
-    isYes(field) ? [{ code, reason: claim }] : [],
-  );
-  const energy = answers.get("consumoenergetico");
+  const positiveAnswers = new Map([...answers].flatMap(([field, answer]) => {
+    if (!answer || field === "nombreempresa" || field === "tipoempresa") return [];
+    if (answer.value !== true && !["si", "yes"].includes(normalizeBitaText(answer.value))) return [];
+    return [[field, getBitaQuestionTopic(answer.question)] as const];
+  }));
+  const suggestions = new Map<string, BitaSuggestion>();
+  const matchedFields = new Set<string>();
+  for (const { code, field, claim } of yesRules) {
+    if (!positiveAnswers.has(field.toLowerCase())) continue;
+    suggestions.set(code, { code, reason: claim });
+    matchedFields.add(field.toLowerCase());
+  }
+  const energy = answers.get("consumoenergetico")?.value;
   const measuredEnergy = typeof energy === "number"
     ? Number.isFinite(energy) && energy >= 0
     : /^\d+(?:[., ]\d+)*(?:\s*kwh)?$/.test(normalizeBitaText(energy));
-  if (isYes("conoceConsumoEnergetico") && measuredEnergy) {
-    suggestions.push({ code: "AMB-02", reason: "La organización declara que mide su consumo energético e informa una cifra en kWh." });
+  if (positiveAnswers.has("conoceconsumoenergetico") && measuredEnergy) {
+    suggestions.set("AMB-02", { code: "AMB-02", reason: "La organización declara que mide su consumo energético e informa una cifra en kWh." });
+    matchedFields.add("conoceconsumoenergetico");
   }
 
-  const organizationName = answers.get("nombreempresa");
+  for (const { code, title, bitaReference } of catalog) {
+    if (registrationCodes.has(code) || (code === "AMB-02" && !measuredEnergy)) continue;
+    const references = getBitaReferences(bitaReference);
+    const normalizedCode = normalizeBitaText(code);
+    const normalizedTitle = normalizeBitaQuestion(title);
+    const fields = [...positiveAnswers].filter(([field, topic]) => references.includes(field) || (
+      !references.length && (field === normalizedCode || (!!topic && topic === normalizedTitle))
+    )).map(([field]) => field);
+    if (!fields.length) continue;
+    for (const field of fields) matchedFields.add(field);
+    if (!suggestions.has(code)) {
+      suggestions.set(code, { code, reason: `Respuesta afirmativa en Bítaca: ${fields.join(", ")}.` });
+    }
+  }
+  if (![...relevantFields].some((field) => answers.has(field)) && !matchedFields.size) {
+    throw new Error("No se encontraron campos de la evaluación de Bítaca en esta hoja.");
+  }
+
+  const organizationName = answers.get("nombreempresa")?.value;
   return {
     organizationName: typeof organizationName === "string" ? organizationName.trim() : "",
-    entityType: getBitaEntityType(answers.get("tipoempresa")),
-    suggestions,
+    entityType: getBitaEntityType(answers.get("tipoempresa")?.value),
+    suggestions: [...suggestions.values()],
+    unmatchedPositiveFields: [...positiveAnswers.keys()].filter((field) => !matchedFields.has(field)),
   };
 }
 
