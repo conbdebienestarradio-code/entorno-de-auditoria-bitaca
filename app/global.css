@@ -405,10 +405,15 @@
 .bita-requirement-basis dl{display:grid;gap:4px;margin:4px 0 0}
 .bita-requirement-basis dt{font-weight:600}
 .bita-requirement-basis dd{margin:0;color:#455c74}
+.bita-requirements-footer{position:sticky;bottom:10px;z-index:1;padding:12px;border:1px solid #dfe6ee;border-radius:9px;background:#f8fafc}
 .bita-requirements-footer p{flex:1 1 200px}
 .bita-requirements-panel p.form-error{color:#9b2828}
 .bita-requirements-panel p.bita-report-notice{color:#18734a}
 .audit-requirements-panel{margin-top:20px}
+.dossier-mail-panel{margin-bottom:16px}
+.dossier-mail-panel .panel-heading{flex-wrap:wrap;align-items:flex-start;margin-bottom:0}
+.dossier-mail-panel .panel-heading>div{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
+@media(max-width:420px){.dossier-mail-panel .panel-heading>div{flex-basis:auto}}
 .audit-area-list{display:grid;gap:10px}
 .audit-area-group{overflow:hidden;border:1px solid #dfe6ee;border-radius:12px;background:#fff}
 .audit-area-toggle{width:100%;display:flex;align-items:center;gap:10px;padding:13px 15px;border:0;background:#f8fafc;color:#0e2c55;text-align:left;cursor:pointer}

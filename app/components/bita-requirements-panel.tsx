@@ -10,6 +10,7 @@ type Props = {
   organization: { name: string; entityType: string | null };
   requirements: { code: string; title: string; requestedEvidence: string; required: boolean; bitaReference: string | null }[];
   legacyRequestedCount: number;
+  onOpenDossier: () => void;
 };
 
 type AnalysisOutcome =
@@ -18,7 +19,7 @@ type AnalysisOutcome =
 
 const entityTypeLabel: Record<BitaEntityType, string> = { empresa: "Empresa", emprendimiento: "Emprendimiento" };
 
-export default function BitaRequirementsPanel({ dossierId, organization, requirements, legacyRequestedCount }: Props) {
+export default function BitaRequirementsPanel({ dossierId, organization, requirements, legacyRequestedCount, onOpenDossier }: Props) {
   const apply = useActionMutation("apply-bita-requirements");
   const deactivate = useActionMutation("deactivate-legacy-dossier-requirements");
   const [confirmingLegacy, setConfirmingLegacy] = useState(false);
@@ -51,7 +52,7 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
   const busy = reading || apply.isPending || deactivate.isPending;
   const canApply = selected.length > 0 && !busy;
   const selectionHint = available.length
-    ? selected.length ? "Solo se agregan los requisitos marcados. El Excel se lee en este navegador y no se guarda." : "Marca al menos un requisito para agregarlo al expediente."
+    ? selected.length ? `${selected.length === 1 ? "1 requisito seleccionado" : `${selected.length} requisitos seleccionados`}. Agregarlos no envía ningún correo.` : "Marca al menos un requisito para agregarlo al expediente."
     : items.some(({ requested }) => requested) ? "No hay requisitos nuevos para agregar. Los documentos disponibles de esta propuesta ya están solicitados."
       : "No se encontraron requisitos activos para agregar.";
 
@@ -266,8 +267,9 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
         <div className="bita-requirements-footer">
           <p role="status">{selectionHint}</p>
           <button type="button" className="primary-button small" disabled={!canApply} onClick={() => void applySelection()}>
-            {apply.isPending ? "Agregando…" : selected.length > 0 ? `Agregar ${selected.length} al expediente` : "Agregar al expediente"}
+            {apply.isPending ? "Agregando…" : "Agregar seleccionados al expediente"}
           </button>
+          {appliedCodes.length > 0 && <button type="button" className="outline-button small" disabled={busy} onClick={onOpenDossier}>Ver expediente</button>}
         </div>
       </div>}
       {notice && <p className="bita-report-notice" role="status">{notice}</p>}
