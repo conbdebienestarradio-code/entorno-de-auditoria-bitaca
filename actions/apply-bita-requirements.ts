@@ -13,11 +13,12 @@ export default defineAction({
   agentTool: false,
   mcpTool: false,
   schema: z.object({
+    organizationId: z.string().uuid(),
     dossierId: z.string().uuid().describe("Dossier selected for the Bítaca review"),
     codes: z.array(z.string().regex(/^[A-Z0-9-]{3,24}$/)).min(1).describe("Active catalog requirement codes confirmed in the review"),
     entityType: z.enum(bitaEntityTypes).optional().describe("Organization type selected in the review, if known"),
   }),
-  run: async ({ dossierId, codes, entityType }) => {
+  run: async ({ organizationId, dossierId, codes, entityType }) => {
     const context = getRequestContext();
     if (!context?.userEmail) throw new NoWriteError("Inicia sesión para actualizar el expediente.", { statusCode: 401 });
     const email = context.userEmail;
@@ -27,9 +28,10 @@ export default defineAction({
     }
 
     const db = getDb();
-    const [dossier] = await db.select({ organizationId: schema.dossiers.organizationId }).from(schema.dossiers).where(eq(schema.dossiers.id, dossierId)).limit(1);
-    if (!dossier) throw new NoWriteError("No se encontró el expediente.", { statusCode: 404 });
-    const organization = await requireAccessibleOrganization(dossier.organizationId);
+    const [dossier] = await db.select({ id: schema.dossiers.id }).from(schema.dossiers)
+      .where(and(eq(schema.dossiers.id, dossierId), eq(schema.dossiers.organizationId, organizationId))).limit(1);
+    if (!dossier) throw new NoWriteError("No se encontró el expediente de la empresa seleccionada.", { statusCode: 404 });
+    const organization = await requireAccessibleOrganization(organizationId);
     const uniqueCodes = [...new Set(codes)];
     const storedType = getBitaEntityType(organization.entityType);
     const effectiveType = storedType ?? entityType;

@@ -13,10 +13,11 @@ export default defineAction({
   agentTool: false,
   mcpTool: false,
   schema: z.object({
+    organizationId: z.string().uuid(),
     dossierId: z.string().uuid(),
     expectedCodes: z.array(z.string().regex(/^[A-Z0-9-]{3,24}$/)).min(1),
   }),
-  run: async ({ dossierId, expectedCodes }) => {
+  run: async ({ organizationId, dossierId, expectedCodes }) => {
     const context = getRequestContext();
     if (!context?.userEmail) throw new NoWriteError("Inicia sesión para enviar el aviso.", { statusCode: 401 });
     const roles = await getPortalRoles({ authUserId: context.authUserId, email: context.userEmail });
@@ -25,9 +26,10 @@ export default defineAction({
     }
 
     const db = getDb();
-    const [dossier] = await db.select({ organizationId: schema.dossiers.organizationId }).from(schema.dossiers).where(eq(schema.dossiers.id, dossierId)).limit(1);
-    if (!dossier) throw new NoWriteError("No se encontró el expediente.", { statusCode: 404 });
-    const organization = await requireAccessibleOrganization(dossier.organizationId);
+    const [dossier] = await db.select({ id: schema.dossiers.id }).from(schema.dossiers)
+      .where(and(eq(schema.dossiers.id, dossierId), eq(schema.dossiers.organizationId, organizationId))).limit(1);
+    if (!dossier) throw new NoWriteError("No se encontró el expediente de la empresa seleccionada.", { statusCode: 404 });
+    const organization = await requireAccessibleOrganization(organizationId);
     const recipient = z.string().email().safeParse(organization.ownerEmail.trim());
     if (!recipient.success) throw new NoWriteError("La empresa no tiene un correo de contacto válido.", { statusCode: 409 });
 
@@ -62,7 +64,7 @@ export default defineAction({
         throw new NoWriteError("No hay una clave API de Resend disponible. Pide a un administrador que la guarde en Administración → Pagos manuales.", { statusCode: 409 });
       }
       if (error instanceof ResendDeliveryError) throw new NoWriteError(error.message, { statusCode: 502 });
-      throw new NoWriteError("No se pudo preparar el envío. Vuelve a intentarlo desde Auditoría.", { statusCode: 502 });
+      throw new NoWriteError("No se pudo preparar el envío. Vuelve a intentarlo desde Expediente.", { statusCode: 502 });
     }
     return { recipient: recipient.data, notifiedCount: requirements.length };
   },

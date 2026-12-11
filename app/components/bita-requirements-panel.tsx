@@ -7,7 +7,7 @@ import { analyzeBitaSheets, bitaRegistrationCodes, getBitaEntityType, getBitaOrg
 
 type Props = {
   dossierId: string;
-  organization: { name: string; entityType: string | null };
+  organization: { id: string; name: string; entityType: string | null };
   requirements: { code: string; title: string; requestedEvidence: string; required: boolean; bitaReference: string | null }[];
   legacyRequestedCount: number;
   onOpenDossier: () => void;
@@ -130,7 +130,7 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
     setError("");
     setNotice("");
     try {
-      const result = await deactivate.mutateAsync({ dossierId, confirmed: true });
+      const result = await deactivate.mutateAsync({ organizationId: organization.id, dossierId, confirmed: true });
       setConfirmingLegacy(false);
       setNotice(result.deactivatedCount === 0 ? "Ya no quedaban solicitudes heredadas activas."
         : result.deactivatedCount === 1 ? "Se desactivó 1 solicitud heredada."
@@ -145,7 +145,7 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
     setError("");
     setNotice("");
     try {
-      const result = await apply.mutateAsync({ dossierId, codes: selected, entityType: entityType ?? undefined });
+      const result = await apply.mutateAsync({ organizationId: organization.id, dossierId, codes: selected, entityType: entityType ?? undefined });
       setAppliedCodes((current) => [...new Set([...current, ...result.codes])]);
       setNotice(result.addedCount === 0 ? "Los requisitos seleccionados ya estaban solicitados."
         : result.addedCount === 1 ? "Se agregó 1 requisito al expediente."

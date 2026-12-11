@@ -6,6 +6,7 @@ import * as schema from "../drizzle/schema";
 import action from "./apply-bita-requirements";
 import deactivateLegacy from "./deactivate-legacy-dossier-requirements";
 import notify from "./notify-dossier-requirements";
+import setDossierRequirement from "./set-dossier-requirement";
 
 const stubs = vi.hoisted(() => ({ getDb: vi.fn(), getPortalRoles: vi.fn(), requireAccessibleOrganization: vi.fn(), getPaymentMailConfiguration: vi.fn(), sendAuditRequirementsEmail: vi.fn(), readAppSecret: vi.fn() }));
 vi.mock("../server/db.js", async () => ({ schema: await import("../drizzle/schema"), getDb: stubs.getDb }));
@@ -18,6 +19,9 @@ vi.mock("@agent-native/core/server/request-context", () => ({ getRequestContext:
 it("writes an additive, atomic, idempotent batch only for an authorized auditor and the right registration type", async () => {
   const client = new PGlite();
   const dossierId = "9c3dd844-2255-4f75-9c32-f75fd15308ff";
+  const organizationId = "0eb7ad1d-faf3-4d23-bb33-2f6d564e5f90";
+  const otherDossierId = "25fc1c52-a2a9-4add-a6ea-f26cb78b0975";
+  const otherOrganizationId = "b152c727-1671-4280-aca1-8e3892697782";
   try {
     await client.exec(`
       CREATE TABLE cbdb_certification_dossiers (id text PRIMARY KEY, organization_id text);
@@ -33,25 +37,31 @@ it("writes an additive, atomic, idempotent batch only for an authorized auditor 
     stubs.getDb.mockReturnValue(db);
     stubs.requireAccessibleOrganization.mockResolvedValue({ entityType: "emprendimiento", name: "Organización simulada", ownerEmail: "owner@example.test" });
     stubs.getPaymentMailConfiguration.mockResolvedValue({ senderEmail: "portal@example.test" });
-    await client.query("INSERT INTO cbdb_certification_dossiers VALUES ($1, 'demo-org')", [dossierId]);
+    await client.query("INSERT INTO cbdb_certification_dossiers VALUES ($1, $2), ($3, $4)", [dossierId, organizationId, otherDossierId, otherOrganizationId]);
     await client.query("INSERT INTO cbdb_certification_dossier_requirements VALUES ($1, 'manual', true, 'prior-auditor', 'old'), ($1, 'ethics', false, 'prior-auditor', 'old')", [dossierId]);
 
     stubs.getPortalRoles.mockResolvedValue([]);
-    await expect(deactivateLegacy.run({ dossierId, confirmed: true })).rejects.toThrow("No tienes permisos");
-    await expect(notify.run({ dossierId, expectedCodes: ["GOB-03"] })).rejects.toThrow("No tienes permisos");
-    expect(deactivateLegacy.schema.safeParse({ dossierId, confirmed: false }).success).toBe(false);
-    await expect(action.run({ dossierId, codes: ["GOB-02"], entityType: "emprendimiento" })).rejects.toThrow("No tienes permisos");
+    await expect(deactivateLegacy.run({ organizationId, dossierId, confirmed: true })).rejects.toThrow("No tienes permisos");
+    await expect(notify.run({ organizationId, dossierId, expectedCodes: ["GOB-03"] })).rejects.toThrow("No tienes permisos");
+    expect(deactivateLegacy.schema.safeParse({ organizationId, dossierId, confirmed: false }).success).toBe(false);
+    await expect(action.run({ organizationId, dossierId, codes: ["GOB-02"], entityType: "emprendimiento" })).rejects.toThrow("No tienes permisos");
     expect(stubs.requireAccessibleOrganization).not.toHaveBeenCalled();
     stubs.getPortalRoles.mockResolvedValue(["auditor"]);
-    await expect(action.run({ dossierId, codes: ["GOB-01"], entityType: "empresa" })).rejects.toThrow("tipo de organización");
-    await expect(action.run({ dossierId, codes: ["GOB-02", "TRA-04"], entityType: "emprendimiento" })).rejects.toThrow("no está activo");
-    await expect(action.run({ dossierId, codes: ["GOB-02"], entityType: "emprendimiento" })).rejects.toThrow("documento de registro obligatorio");
+    const mismatched = { organizationId: otherOrganizationId, dossierId };
+    await expect(setDossierRequirement.run({ ...mismatched, requirementId: "ethics", required: true })).rejects.toThrow("expediente de la empresa seleccionada");
+    await expect(action.run({ ...mismatched, codes: ["GOB-02"] })).rejects.toThrow("expediente de la empresa seleccionada");
+    await expect(deactivateLegacy.run({ ...mismatched, confirmed: true })).rejects.toThrow("expediente de la empresa seleccionada");
+    await expect(notify.run({ ...mismatched, expectedCodes: ["GOB-03"] })).rejects.toThrow("expediente de la empresa seleccionada");
+    expect(stubs.requireAccessibleOrganization).not.toHaveBeenCalled();
+    await expect(action.run({ organizationId, dossierId, codes: ["GOB-01"], entityType: "empresa" })).rejects.toThrow("tipo de organización");
+    await expect(action.run({ organizationId, dossierId, codes: ["GOB-02", "TRA-04"], entityType: "emprendimiento" })).rejects.toThrow("no está activo");
+    await expect(action.run({ organizationId, dossierId, codes: ["GOB-02"], entityType: "emprendimiento" })).rejects.toThrow("documento de registro obligatorio");
     const before = await db.select().from(schema.dossierRequirements);
     expect(before).toHaveLength(2);
     expect(before.find(({ requirementId }) => requirementId === "ethics")?.required).toBe(false);
 
     const codes = ["GOB-13", "GOB-02", "AMB-06", "CLI-06", "GOB-08", "TRA-05", "COM-08"];
-    const selected = { dossierId, codes: [...codes, "GOB-02"], entityType: "emprendimiento" as const };
+    const selected = { organizationId, dossierId, codes: [...codes, "GOB-02"], entityType: "emprendimiento" as const };
     expect(action.schema.safeParse(selected).success).toBe(true);
     await expect(action.run(selected)).resolves.toEqual({ codes, addedCount: 7 });
     await expect(action.run(selected)).resolves.toEqual({ codes, addedCount: 0 });
@@ -63,23 +73,23 @@ it("writes an additive, atomic, idempotent batch only for an authorized auditor 
       expect.objectContaining({ requirementId: "registration", required: true, updatedBy: "auditor@example.test" }),
     ]));
 
-    await client.query("INSERT INTO cbdb_certification_dossier_requirements VALUES ($1, 'act', true, 'system-migration', 'old'), ($1, 'inactive', true, 'system-migration', 'old'), ('another-dossier', 'act', true, 'system-migration', 'old')", [dossierId]);
+    await client.query("INSERT INTO cbdb_certification_dossier_requirements VALUES ($1, 'act', true, 'system-migration', 'old'), ($1, 'inactive', true, 'system-migration', 'old'), ($2, 'act', true, 'system-migration', 'old')", [dossierId, otherDossierId]);
     const expectedCodes = [...codes, "GOB-03"];
-    await expect(notify.run({ dossierId, expectedCodes })).rejects.toThrow("solicitudes heredadas");
+    await expect(notify.run({ organizationId, dossierId, expectedCodes })).rejects.toThrow("solicitudes heredadas");
     expect(stubs.sendAuditRequirementsEmail).not.toHaveBeenCalled();
-    await expect(deactivateLegacy.run({ dossierId, confirmed: true })).resolves.toEqual({ deactivatedCount: 1 });
-    await expect(deactivateLegacy.run({ dossierId, confirmed: true })).resolves.toEqual({ deactivatedCount: 0 });
+    await expect(deactivateLegacy.run({ organizationId, dossierId, confirmed: true })).resolves.toEqual({ deactivatedCount: 1 });
+    await expect(deactivateLegacy.run({ organizationId, dossierId, confirmed: true })).resolves.toEqual({ deactivatedCount: 0 });
     const cleaned = await db.select().from(schema.dossierRequirements);
     expect(cleaned).toEqual(expect.arrayContaining([
       expect.objectContaining({ dossierId, requirementId: "act", required: false, updatedBy: "auditor@example.test" }),
       expect.objectContaining({ dossierId, requirementId: "manual", required: true, updatedBy: "prior-auditor" }),
       expect.objectContaining({ dossierId, requirementId: "inactive", required: true, updatedBy: "system-migration" }),
-      expect.objectContaining({ dossierId: "another-dossier", requirementId: "act", required: true, updatedBy: "system-migration" }),
+      expect.objectContaining({ dossierId: otherDossierId, requirementId: "act", required: true, updatedBy: "system-migration" }),
     ]));
 
-    await expect(notify.run({ dossierId, expectedCodes: codes })).rejects.toThrow("expediente cambió");
+    await expect(notify.run({ organizationId, dossierId, expectedCodes: codes })).rejects.toThrow("expediente cambió");
     expect(stubs.sendAuditRequirementsEmail).not.toHaveBeenCalled();
-    await expect(notify.run({ dossierId, expectedCodes })).resolves.toEqual({ recipient: "owner@example.test", notifiedCount: 8 });
+    await expect(notify.run({ organizationId, dossierId, expectedCodes })).resolves.toEqual({ recipient: "owner@example.test", notifiedCount: 8 });
     expect(stubs.sendAuditRequirementsEmail).toHaveBeenCalledWith({
       from: "portal@example.test", to: "owner@example.test", dossierId, organizationName: "Organización simulada",
       requirements: [...expectedCodes].sort().map((code) => ({ code, title: "Título", requestedEvidence: "Documento" })),
@@ -89,7 +99,7 @@ it("writes an additive, atomic, idempotent batch only for an authorized auditor 
     vi.stubGlobal("fetch", resend);
     stubs.readAppSecret.mockResolvedValueOnce(null);
     stubs.sendAuditRequirementsEmail.mockImplementationOnce(actualMail.sendAuditRequirementsEmail);
-    await expect(notify.run({ dossierId, expectedCodes })).rejects.toMatchObject({
+    await expect(notify.run({ organizationId, dossierId, expectedCodes })).rejects.toMatchObject({
       statusCode: 409,
       message: expect.stringContaining("No hay una clave API de Resend disponible"),
     });
@@ -112,28 +122,38 @@ it("writes an additive, atomic, idempotent batch only for an authorized auditor 
     for (const [status, name, message, expected] of providerFailures) {
       stubs.sendAuditRequirementsEmail.mockImplementationOnce(actualMail.sendAuditRequirementsEmail);
       resend.mockResolvedValueOnce(Response.json({ name, message: `${message} detalle-privado` }, { status }));
-      const failure = notify.run({ dossierId, expectedCodes });
+      const failure = notify.run({ organizationId, dossierId, expectedCodes });
       await expect(failure).rejects.toMatchObject({ statusCode: 502, message: expect.stringContaining(expected) });
       await expect(failure).rejects.toMatchObject({ message: expect.not.stringContaining("detalle-privado") });
     }
 
     stubs.sendAuditRequirementsEmail.mockImplementationOnce(actualMail.sendAuditRequirementsEmail);
     resend.mockRejectedValueOnce(new TypeError("Simulated network failure"));
-    await expect(notify.run({ dossierId, expectedCodes })).rejects.toThrow("No se recibió respuesta de Resend");
+    await expect(notify.run({ organizationId, dossierId, expectedCodes })).rejects.toThrow("No se recibió respuesta de Resend");
 
     stubs.sendAuditRequirementsEmail.mockImplementationOnce(actualMail.sendAuditRequirementsEmail);
     resend.mockResolvedValueOnce(Response.json({ id: "simulated-message" }, { status: 200 }));
-    await expect(notify.run({ dossierId, expectedCodes })).resolves.toEqual({ recipient: "owner@example.test", notifiedCount: 8 });
+    await expect(notify.run({ organizationId, dossierId, expectedCodes })).resolves.toEqual({ recipient: "owner@example.test", notifiedCount: 8 });
     expect(resend).toHaveBeenLastCalledWith("https://api.resend.com/emails", expect.objectContaining({
       method: "POST",
       headers: expect.objectContaining({ "Idempotency-Key": expect.stringMatching(/^audit-requirements\//) }),
     }));
 
     await client.exec("UPDATE cbdb_certification_requirements SET active = false WHERE code = 'GOB-13'");
-    await expect(action.run({ dossierId, codes: ["AMB-06"] })).resolves.toEqual({ codes: ["AMB-06"], addedCount: 0 });
+    await expect(action.run({ organizationId, dossierId, codes: ["AMB-06"] })).resolves.toEqual({ codes: ["AMB-06"], addedCount: 0 });
     stubs.requireAccessibleOrganization.mockResolvedValue({ entityType: null });
-    await expect(action.run({ dossierId, codes: ["GOB-01"] })).rejects.toThrow("tipo de organización");
-    await expect(action.run({ dossierId, codes: ["AMB-06"] })).resolves.toEqual({ codes: ["AMB-06"], addedCount: 0 });
+    await expect(action.run({ organizationId, dossierId, codes: ["GOB-01"] })).rejects.toThrow("tipo de organización");
+    await expect(action.run({ organizationId, dossierId, codes: ["AMB-06"] })).resolves.toEqual({ codes: ["AMB-06"], addedCount: 0 });
+
+    await setDossierRequirement.run({ organizationId: otherOrganizationId, dossierId: otherDossierId, requirementId: "ethics", required: false });
+    await setDossierRequirement.run({ organizationId, dossierId, requirementId: "manual", required: false });
+    const finalAssignments = await db.select().from(schema.dossierRequirements);
+    expect(finalAssignments).toEqual(expect.arrayContaining([
+      expect.objectContaining({ dossierId, requirementId: "ethics", required: true }),
+      expect.objectContaining({ dossierId: otherDossierId, requirementId: "ethics", required: false }),
+      expect.objectContaining({ dossierId, requirementId: "manual", required: false }),
+    ]));
+    expect(finalAssignments.filter((row) => row.dossierId === otherDossierId).map(({ requirementId, required }) => [requirementId, required]).sort()).toEqual([["act", true], ["ethics", false]]);
   } finally {
     vi.unstubAllGlobals();
     await client.close();
