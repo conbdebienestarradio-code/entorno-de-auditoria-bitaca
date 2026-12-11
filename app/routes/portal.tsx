@@ -8,7 +8,9 @@ import RifDocumentPanel from "@/components/rif-document-panel";
 import PaymentWorkspace from "@/components/payment-workspace";
 import { uploadBitaReport } from "@/lib/bita-report";
 import { IconArrowRight, IconBell, IconBook2, IconBuilding, IconChevronDown, IconChevronRight, IconClock, IconCreditCard, IconDownload, IconFileCheck, IconFileText, IconHelpCircle, IconLayoutDashboard, IconLock, IconMenu2, IconSearch, IconShieldCheck, IconUpload, IconX } from "@tabler/icons-react";
-import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import { APP_TITLE } from "@/lib/app-config";
 
 type Area = "Todas" | "Gobernanza" | "Trabajadores" | "Comunidad" | "Medio Ambiente" | "Clientes";
@@ -30,7 +32,16 @@ export function meta() {
 }
 
 export default function HomeRoute() {
-  const [selectedOrganizationId, setSelectedOrganizationId] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedOrganizationId = searchParams.get("empresa") ?? "";
+  const setSelectedOrganizationId = useCallback((organizationId: string | null) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (organizationId) next.set("empresa", organizationId);
+      else next.delete("empresa");
+      return next;
+    }, { replace: true, preventScrollReset: true });
+  }, [setSearchParams]);
   const [showCreateOrganization, setShowCreateOrganization] = useState(false);
   const { data: dashboard, isLoading, isFetching, error, refetch } = useActionQuery("get-certification-dashboard", { organizationId: selectedOrganizationId || undefined }, { placeholderData: (previous) => previous });
   const mismatchedDashboard = Boolean(dashboard && (
@@ -39,12 +50,20 @@ export default function HomeRoute() {
   ));
   const data = mismatchedDashboard ? undefined : dashboard;
   const loadingCompany = isLoading || (mismatchedDashboard && isFetching);
-  const companyUnavailable = Boolean(error || (mismatchedDashboard && !isFetching));
+  const companyUnavailable = !data && Boolean(error || (mismatchedDashboard && !isFetching));
   const organizations = dashboard?.organizations ?? [];
   const { data: roleData, isLoading: rolesLoading, error: rolesError } = useActionQuery("get-current-user-roles", {});
+  const queryClient = useQueryClient();
+  const refreshCompanyRequirements = (organizationId: string) => queryClient.invalidateQueries({
+    queryKey: ["action", "get-certification-dashboard", { organizationId }],
+    exact: true,
+  });
   const createOrganization = useActionMutation("create-organization");
-  const setDossierRequirement = useActionMutation("set-dossier-requirement");
-  const notifyRequirements = useActionMutation("notify-dossier-requirements");
+  const setDossierRequirement = useActionMutation("set-dossier-requirement", {
+    skipActionQueryInvalidation: true,
+    onSuccess: (_, { organizationId }) => refreshCompanyRequirements(organizationId),
+  });
+  const notifyRequirements = useActionMutation("notify-dossier-requirements", { skipActionQueryInvalidation: true });
   const [auditMailResult, setAuditMailResult] = useState<{ key: string; sent: boolean; message: string } | null>(null);
   const assignedRoles = roleData?.roles ?? [];
   const isAuditor = assignedRoles.includes("auditor");
@@ -94,6 +113,10 @@ export default function HomeRoute() {
   const accountEmail = roleData?.email ?? organization?.ownerEmail;
   const canDownloadCertificationSeal = Boolean(organization?.certificationStatus === "aprobada" && (isAdmin || accountEmail?.toLowerCase() === organization.ownerEmail.toLowerCase()));
 
+  useEffect(() => {
+    if (!selectedOrganizationId && organization?.id) setSelectedOrganizationId(organization.id);
+  }, [organization?.id, selectedOrganizationId, setSelectedOrganizationId]);
+
   const submitOrganization = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFormError("");
@@ -142,7 +165,7 @@ export default function HomeRoute() {
   };
 
   const handleRequirementToggle = async (requirementId: string, required: boolean) => {
-    if (!canAudit || !organization || !dossier || loadingCompany || companyUnavailable) return;
+    if (!canAudit || !organization || !dossier || loadingCompany || companyUnavailable || setDossierRequirement.isPending) return;
     setRequirementError(null);
     try {
       await setDossierRequirement.mutateAsync({ organizationId: organization.id, dossierId: dossier.id, requirementId, required });
@@ -283,13 +306,16 @@ export default function HomeRoute() {
 
           {activeNav === "Auditoría" && canAudit && <>
             <div className="welcome-row"><div><div className="eyebrow">ESPACIO DE AUDITORÍA</div><h1>Revisión independiente<span className="title-period">.</span></h1><p className="page-intro">Agrega las sugerencias de Bítaca o solicita requisitos manualmente. Cuando termines, envía la lista desde el expediente.</p></div><span className="status-tag">{isAuditor ? "Auditor" : "Administrador"}</span></div>
-            {organization && dossier && <BitaRequirementsPanel key={dossier.id} dossierId={dossier.id} organization={organization} requirements={requirements} legacyRequestedCount={legacyRequestedCount} onOpenDossier={() => { setActiveArea("Todas"); setSearch(""); setActiveNav("Expediente"); }} />}
+            {organization && dossier && <BitaRequirementsPanel key={dossier.id} dossierId={dossier.id} organization={organization} requirements={requirements} legacyRequestedCount={legacyRequestedCount} onRequirementsChanged={refreshCompanyRequirements} onOpenDossier={() => { setActiveArea("Todas"); setSearch(""); setActiveNav("Expediente"); }} />}
             {!organization ? <div className="empty-panel"><div className="empty-icon"><IconBuilding size={23} /></div><h2>Selecciona una empresa</h2><p>Elige una empresa en el selector lateral para revisar y activar requisitos por expediente.</p></div> : <section className="panel audit-requirements-panel"><div className="panel-heading"><div><div className="eyebrow">REQUISITOS POR EMPRESA</div><h2>{organization.name}</h2><p>Activa únicamente los requisitos que deban solicitarse a esta empresa.</p></div><span className="status-tag">{requirements.filter((item) => item.required).length} solicitados</span></div>{requirementError && requirementError.dossierId === dossier?.id && <p className="form-error" role="alert">{requirementError.message}</p>}<div className="audit-area-list">{impactAreas.map((area) => {
               const areaRequirements = requirements.filter((item) => item.area === area);
               if (!areaRequirements.length) return null;
               const requestedCount = areaRequirements.filter((item) => item.required).length;
               const expanded = expandedAuditAreas.has(area);
-              return <section className="audit-area-group" key={area}><button className="audit-area-toggle" type="button" aria-expanded={expanded} onClick={() => toggleAuditArea(area)}><span className={`area-badge ${areaColors[area]}`}>{area}</span><span className="audit-area-count">{requestedCount} de {areaRequirements.length} solicitados</span><IconChevronDown className={`audit-area-chevron ${expanded ? "is-expanded" : ""}`} size={18} /></button>{expanded && <div className="audit-area-content">{areaRequirements.map((item) => <article className="requirement-card audit-requirement-row" key={item.id}><div className="requirement-main"><strong>{item.code} · {item.title}</strong><small>{item.instructions}</small></div><button className={`requirement-toggle ${item.required ? "is-required" : ""}`} type="button" aria-pressed={item.required} disabled={!dossier || setDossierRequirement.isPending} onClick={() => handleRequirementToggle(item.id, !item.required)}>{item.required ? "Solicitado" : "Solicitar"}</button></article>)}</div>}</section>;
+              return <section className="audit-area-group" key={area}><button className="audit-area-toggle" type="button" aria-expanded={expanded} onClick={() => toggleAuditArea(area)}><span className={`area-badge ${areaColors[area]}`}>{area}</span><span className="audit-area-count">{requestedCount} de {areaRequirements.length} solicitados</span><IconChevronDown className={`audit-area-chevron ${expanded ? "is-expanded" : ""}`} size={18} /></button>{expanded && <div className="audit-area-content">{areaRequirements.map((item) => {
+                const saving = setDossierRequirement.isPending && setDossierRequirement.variables?.dossierId === dossier?.id && setDossierRequirement.variables?.requirementId === item.id;
+                return <article className="requirement-card audit-requirement-row" key={item.id}><div className="requirement-main"><strong>{item.code} · {item.title}</strong><small>{item.instructions}</small></div><button className={`requirement-toggle ${item.required ? "is-required" : ""}`} type="button" aria-pressed={item.required} aria-busy={saving} aria-disabled={setDossierRequirement.isPending} disabled={!dossier} onClick={() => handleRequirementToggle(item.id, !item.required)}>{saving ? "Guardando…" : item.required ? "Solicitado" : "Solicitar"}</button></article>;
+              })}</div>}</section>;
             })}</div></section>}
           </>}
 
@@ -299,7 +325,7 @@ export default function HomeRoute() {
             <PortalAdminWorkspace />
           </>}
 
-          {activeNav !== "Administración" && companyUnavailable && <p className="load-error" role="alert">No se pudo cargar el expediente de la empresa seleccionada. Intenta seleccionarla de nuevo o actualiza la página.</p>}
+          {activeNav !== "Administración" && companyUnavailable && <div role="alert"><p className="load-error">No se pudo cargar el expediente de la empresa seleccionada.</p>{selectedOrganizationId && <button className="outline-button small" type="button" onClick={() => setSelectedOrganizationId(null)}>Volver a seleccionar empresa</button>}</div>}
           {activeNav !== "Administración" && loadingCompany && <div className="loading-screen" role="status"><span className="loading-spinner" /> {selectedCompany ? `Cargando expediente de ${selectedCompany.name}…` : "Cargando información segura del expediente…"}</div>}
         </div>
       </main>

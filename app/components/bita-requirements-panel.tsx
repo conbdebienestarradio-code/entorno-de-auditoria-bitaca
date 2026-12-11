@@ -10,6 +10,7 @@ type Props = {
   organization: { id: string; name: string; entityType: string | null };
   requirements: { code: string; title: string; requestedEvidence: string; required: boolean; bitaReference: string | null }[];
   legacyRequestedCount: number;
+  onRequirementsChanged: (organizationId: string) => Promise<void>;
   onOpenDossier: () => void;
 };
 
@@ -19,9 +20,15 @@ type AnalysisOutcome =
 
 const entityTypeLabel: Record<BitaEntityType, string> = { empresa: "Empresa", emprendimiento: "Emprendimiento" };
 
-export default function BitaRequirementsPanel({ dossierId, organization, requirements, legacyRequestedCount, onOpenDossier }: Props) {
-  const apply = useActionMutation("apply-bita-requirements");
-  const deactivate = useActionMutation("deactivate-legacy-dossier-requirements");
+export default function BitaRequirementsPanel({ dossierId, organization, requirements, legacyRequestedCount, onRequirementsChanged, onOpenDossier }: Props) {
+  const apply = useActionMutation("apply-bita-requirements", {
+    skipActionQueryInvalidation: true,
+    onSuccess: (_, { organizationId }) => onRequirementsChanged(organizationId),
+  });
+  const deactivate = useActionMutation("deactivate-legacy-dossier-requirements", {
+    skipActionQueryInvalidation: true,
+    onSuccess: (_, { organizationId }) => onRequirementsChanged(organizationId),
+  });
   const [confirmingLegacy, setConfirmingLegacy] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
