@@ -4,7 +4,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb, schema } from "../server/db.js";
-import { getPaymentMailConfiguration, sendAuditRequirementsEmail } from "../server/payment-mail.js";
+import { getPaymentMailConfiguration, ResendKeyUnavailableError, sendAuditRequirementsEmail } from "../server/payment-mail.js";
 import { requireAccessibleOrganization } from "../server/portal-organizations.js";
 import { getPortalRoles } from "../server/portal-roles.js";
 
@@ -57,7 +57,10 @@ export default defineAction({
         organizationName: organization.name,
         requirements: requirements.map(({ code, title, requestedEvidence }) => ({ code, title, requestedEvidence })),
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof ResendKeyUnavailableError) {
+        throw new NoWriteError("No hay una clave API de Resend disponible. Pide a un administrador que la guarde en Administración → Pagos manuales.", { statusCode: 409 });
+      }
       throw new NoWriteError("El proveedor de correo no confirmó el envío. Verifica la configuración de Resend o vuelve a intentarlo.", { statusCode: 502 });
     }
     return { recipient: recipient.data, notifiedCount: requirements.length };

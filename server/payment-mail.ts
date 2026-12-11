@@ -6,6 +6,8 @@ import { getDb, schema } from "./db";
 
 const SECRET_SCOPE_ID = "cbdb-certification-portal";
 
+export class ResendKeyUnavailableError extends Error {}
+
 export async function getPaymentMailConfiguration() {
   const [settings] = await getDb()
     .select({ recipientEmail: schema.paymentMailSettings.recipientEmail, senderEmail: schema.paymentMailSettings.senderEmail })
@@ -68,7 +70,7 @@ async function sendPortalEmail(payload: {
   attachments?: { filename: string; content: string; content_type: string }[];
 }, idempotencyKey?: string) {
   const secret = await readAppSecret({ key: "CBDB_RESEND_API_KEY", scope: "workspace", scopeId: SECRET_SCOPE_ID });
-  if (!secret?.value) throw new Error("El servicio de correo no está configurado.");
+  if (!secret?.value) throw new ResendKeyUnavailableError("El servicio de correo no tiene una clave de Resend disponible.");
 
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",

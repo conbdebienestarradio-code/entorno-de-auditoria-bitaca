@@ -7,11 +7,12 @@ import action from "./apply-bita-requirements";
 import deactivateLegacy from "./deactivate-legacy-dossier-requirements";
 import notify from "./notify-dossier-requirements";
 
-const stubs = vi.hoisted(() => ({ getDb: vi.fn(), getPortalRoles: vi.fn(), requireAccessibleOrganization: vi.fn(), getPaymentMailConfiguration: vi.fn(), sendAuditRequirementsEmail: vi.fn() }));
+const stubs = vi.hoisted(() => ({ getDb: vi.fn(), getPortalRoles: vi.fn(), requireAccessibleOrganization: vi.fn(), getPaymentMailConfiguration: vi.fn(), sendAuditRequirementsEmail: vi.fn(), readAppSecret: vi.fn() }));
 vi.mock("../server/db.js", async () => ({ schema: await import("../drizzle/schema"), getDb: stubs.getDb }));
 vi.mock("../server/portal-roles.js", () => ({ getPortalRoles: stubs.getPortalRoles }));
 vi.mock("../server/portal-organizations.js", () => ({ requireAccessibleOrganization: stubs.requireAccessibleOrganization }));
-vi.mock("../server/payment-mail.js", () => ({ getPaymentMailConfiguration: stubs.getPaymentMailConfiguration, sendAuditRequirementsEmail: stubs.sendAuditRequirementsEmail }));
+vi.mock("../server/payment-mail.js", async (importOriginal) => ({ ...await importOriginal<typeof import("../server/payment-mail")>(), getPaymentMailConfiguration: stubs.getPaymentMailConfiguration, sendAuditRequirementsEmail: stubs.sendAuditRequirementsEmail }));
+vi.mock("@agent-native/core", async (importOriginal) => ({ ...await importOriginal<typeof import("@agent-native/core")>(), readAppSecret: stubs.readAppSecret }));
 vi.mock("@agent-native/core/server/request-context", () => ({ getRequestContext: () => ({ userEmail: "auditor@example.test" }) }));
 
 it("writes an additive, atomic, idempotent batch only for an authorized auditor and the right registration type", async () => {
@@ -83,8 +84,19 @@ it("writes an additive, atomic, idempotent batch only for an authorized auditor 
       from: "portal@example.test", to: "owner@example.test", dossierId, organizationName: "Organización simulada",
       requirements: [...expectedCodes].sort().map((code) => ({ code, title: "Título", requestedEvidence: "Documento" })),
     });
+    const actualMail = await vi.importActual<typeof import("../server/payment-mail")>("../server/payment-mail");
+    stubs.readAppSecret.mockResolvedValueOnce(null);
+    stubs.sendAuditRequirementsEmail.mockImplementationOnce(actualMail.sendAuditRequirementsEmail);
+    await expect(notify.run({ dossierId, expectedCodes })).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringContaining("No hay una clave API de Resend disponible"),
+    });
+    expect(stubs.readAppSecret).toHaveBeenCalledWith({ key: "CBDB_RESEND_API_KEY", scope: "workspace", scopeId: "cbdb-certification-portal" });
     stubs.sendAuditRequirementsEmail.mockRejectedValueOnce(new Error("Fallo simulado"));
-    await expect(notify.run({ dossierId, expectedCodes })).rejects.toThrow("no confirmó el envío");
+    await expect(notify.run({ dossierId, expectedCodes })).rejects.toMatchObject({
+      statusCode: 502,
+      message: expect.stringContaining("no confirmó el envío"),
+    });
 
     await client.exec("UPDATE cbdb_certification_requirements SET active = false WHERE code = 'GOB-13'");
     await expect(action.run({ dossierId, codes: ["AMB-06"] })).resolves.toEqual({ codes: ["AMB-06"], addedCount: 0 });
