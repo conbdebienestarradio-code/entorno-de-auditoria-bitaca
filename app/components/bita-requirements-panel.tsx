@@ -71,7 +71,8 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
       let sheets: Sheet[];
       try {
         const { default: readXlsx } = await import("read-excel-file/browser");
-        sheets = await readXlsx(selectedFile);
+        // El Preview puede bloquear los workers creados desde URLs blob.
+        sheets = await readXlsx(selectedFile, { worker: false });
       } catch {
         throw new Error("No se pudo leer el Excel. Descarga nuevamente el archivo de respuestas de Bítaca e inténtalo otra vez.");
       }
