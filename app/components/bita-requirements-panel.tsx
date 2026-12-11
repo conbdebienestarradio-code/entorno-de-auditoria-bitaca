@@ -40,7 +40,7 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
   const registrationCode = entityType ? bitaRegistrationCodes[entityType] : null;
   const suggestions = preview ? [...preview.suggestions] : [];
   if (preview && registrationCode) {
-    suggestions.unshift({ code: registrationCode, reason: `Documento de registro requerido para ${entityType === "empresa" ? "empresas" : "emprendimientos"}.` });
+    suggestions.unshift({ code: registrationCode, basis: [{ reason: `Documento de registro requerido para ${entityType === "empresa" ? "empresas" : "emprendimientos"}.`, sources: [] }] });
   }
   const items = suggestions.map((item) => {
     const requirement = requirements.find(({ code }) => item.code === code);
@@ -241,15 +241,25 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
           </select>
         </label>}
         {items.length > 0 && <ul className="bita-requirements-list">
-          {items.map(({ code, reason, requirement, requested }) => <li key={code}>
+          {items.map(({ code, basis, requirement, requested }) => <li key={code}>
             <label>
               <input type="checkbox" checked={!!requirement && (code === registrationCode || requested || !omitted.includes(code))} disabled={!requirement || code === registrationCode || requested || apply.isPending} onChange={(event) => {
                 const checked = event.target.checked;
                 setOmitted((current) => checked ? current.filter((item) => item !== code) : [...current, code]);
               }} />
-              <span><strong>{code}{requirement && ` · ${requirement.title}`}</strong><small>{reason}</small></span>
+              <span><strong>{code}{requirement && ` · ${requirement.title}`}</strong><small>{basis[0].reason}</small></span>
             </label>
             {(!requirement || requested || code === registrationCode) && <span className="status-tag">{!requirement ? "No disponible" : requested ? "Ya solicitado" : "Obligatorio por tipo"}</span>}
+            {basis.some(({ sources }) => sources.length > 0) && <details className="bita-requirement-basis">
+              <summary aria-label={`Ver respuestas vinculadas a ${code}`}>Ver respuestas vinculadas</summary>
+              <ul>{basis.map(({ reason, sources }) => <li key={sources.map(({ field }) => field).join("|")}>
+                <p>{reason}</p>
+                <dl>{sources.map(({ field, question, answer }) => <div key={field}>
+                  <dt>{question || field}</dt>
+                  <dd>{answer}</dd>
+                </div>)}</dl>
+              </li>)}</ul>
+            </details>}
           </li>)}
         </ul>}
         {!entityType && <p>Selecciona el tipo de organización si también quieres solicitar su documento de registro.</p>}

@@ -66,6 +66,10 @@ describe("analyzeBitaSheets", () => {
       ["conoceODS", "¿Conoce los ODS?", "Sí", "string", "answered"],
     )], catalog);
     expect(result.suggestions.map(({ code }) => code)).toEqual(["TRA-04", "TRA-05", "TRA-06", "AMB-06", "CLI-06", "CLI-07", "TRA-19"]);
+    expect(result.suggestions.find(({ code }) => code === "TRA-05")?.basis.map(({ sources }) => sources[0].field)).toEqual(["planesSeguridad", "capacitacionSeguridad"]);
+    expect(result.suggestions.find(({ code }) => code === "TRA-19")?.basis[0].sources).toEqual([{
+      field: "encuestaSatisfaccion", question: "¿Dispone la Empresa o el Emprendimiento de una encuesta de satisfacción del empleado?", answer: "Sí",
+    }]);
   });
 
   it("does not suggest linked requirements for negative or unreliable answers", () => {
@@ -117,6 +121,38 @@ describe("analyzeBitaSheets", () => {
       ["relacionIngresoSexos", null, "1:1,05", "string", "answered"],
     )]);
     expect(result.suggestions.map(({ code }) => code)).toEqual(["AMB-06", "AMB-09", "COM-05", "TRA-01"]);
+    expect(result.suggestions.find(({ code }) => code === "AMB-09")?.basis.map(({ sources }) => sources.map(({ field, answer }) => [field, answer]))).toEqual([
+      [["conoceDesechosReciclados", "Sí"], ["desechosReciclados", "46 %"]],
+      [["conoceDesechosReutilizados", "Sí"], ["desechosReutilizados", "3 toneladas"]],
+    ]);
+  });
+
+  it("links specific documents only if the question states the required practice", () => {
+    const yes = (field: string, question: string) => [field, question, true, "boolean", "answered"];
+    const result = analyze([sheet(
+      yes("protocoloEmergencias", "¿Cuenta con capacitación anual y simulacros de emergencia?"),
+      yes("diversidad", "¿Aplica una política formal de no discriminación?"),
+      yes("mecanismoColaboradores", "¿Cuenta con un mecanismo formal para recibir sugerencias y quejas?"),
+      yes("inclusiónMinoritarios", "¿Cuenta con una política de contratación inclusiva?"),
+      yes("flota", "¿Tiene políticas de uso de vehículos y optimización de cargas?"),
+    )]);
+    expect(result.suggestions.map(({ code }) => code).sort()).toEqual(["AMB-05", "COM-02", "COM-04", "TRA-05", "TRA-16", "TRA-18"]);
+    expect(result.suggestions.find(({ code }) => code === "COM-04")?.basis.flatMap(({ sources }) => sources.map(({ field }) => field))).toEqual(["diversidad", "inclusiónMinoritarios"]);
+    expect(analyze([sheet(yes("protocoloEmergencias", "¿Existe un protocolo y un sistema de alerta temprana?"))], [
+      { code: "TRA-05", title: "Capacitación y simulacros anuales", bitaReference: "protocoloEmergencias" },
+    ]).suggestions).toEqual([]);
+  });
+
+  it("keeps distinct supporting questions without repeating a field matched by a built-in and a catalog rule", () => {
+    const result = analyze([sheet(
+      ["planesSeguridad", "¿Disponen de planes de seguridad?", true, "boolean", "answered"],
+      ["planesSalud", "¿Disponen de planes de salud laboral?", "Sí", "string", "answered"],
+    )], [{ code: "TRA-04", title: "Políticas de salud y seguridad", bitaReference: "planesSeguridad, planesSalud" }]);
+    expect(result.suggestions).toHaveLength(1);
+    expect(result.suggestions[0].basis.flatMap(({ sources }) => sources)).toEqual([
+      { field: "planesSeguridad", question: "¿Disponen de planes de seguridad?", answer: "Sí" },
+      { field: "planesSalud", question: "¿Disponen de planes de salud laboral?", answer: "Sí" },
+    ]);
   });
 
   it("does not infer documents from general topics, missing metrics, or zero recycling", () => {

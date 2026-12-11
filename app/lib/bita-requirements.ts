@@ -25,6 +25,11 @@ const yesRules: readonly { code: string; field: string; claim: string; question?
   { code: "AMB-01", field: "presupuestoEficiencia", question: /\b(?:eficiencia|ahorro) energetic[oa]\b/, claim: "La organización declara que destina presupuesto a proyectos de eficiencia o ahorro energético." },
   { code: "TRA-11", field: "calidadAireInterior", question: /\b(?:monitoreo|monitorea[rn]?|monitorizacion|monitoriza[rn]?|medir|medicion|sensores?)\b/, claim: "La organización declara que mide o monitorea la calidad del aire interior." },
   { code: "COM-10", field: "alianzas", question: /\b(?:responsabilidad social|asociacion civica|camara[s]? de comercio|instituciones academicas|organizaciones comunitarias)\b/, claim: "La organización declara que cuenta con alianzas de carácter cívico o de responsabilidad social." },
+  { code: "TRA-05", field: "protocoloEmergencias", question: /^(?=.*\b(?:capacitacion|formacion|entrenamiento)\b)(?=.*\bsimulacros?\b)(?=.*\banual(?:es|mente)?\b)/, claim: "La respuesta se refiere a la capacitación y los simulacros de emergencia; se solicita el pensum para verificar su alcance y frecuencia." },
+  { code: "TRA-16", field: "diversidad", question: /\bpoliticas? (?:formal(?:es)? )?(?:de no discriminacion|contra la discriminacion)\b/, claim: "La pregunta menciona una política de no discriminación, no solo prácticas generales de diversidad." },
+  { code: "TRA-18", field: "mecanismoColaboradores", question: /\b(?:quejas?|reclamos?|sugerencias?|retroalimentacion)\b/, claim: "La organización declara contar con un mecanismo que permite a sus colaboradores presentar comentarios o quejas." },
+  { code: "COM-02", field: "inclusiónMinoritarios", question: /\b(?:politicas? .*\bcontratacion inclusiva|inclusion .*\b(?:procesos?|politicas?) de contratacion)\b/, claim: "La pregunta vincula la inclusión de grupos minoritarios con la contratación." },
+  { code: "AMB-05", field: "flota", question: /^(?=.*\b(?:politicas?|procedimientos?)\b)(?=.*\boptimizacion de (?:las )?cargas\b)/, claim: "La respuesta se refiere a políticas o procedimientos de optimización de cargas, no solo a la existencia de una flota." },
 ];
 
 const measuredRules = [
@@ -38,7 +43,9 @@ const measuredRules = [
 
 type BitaMeasure = typeof measuredRules[number]["measure"];
 
-type BitaSuggestion = { code: string; reason: string };
+type BitaAnswer = { field: string; question: string; value: SheetData[number][number] };
+type BitaSource = { field: string; question: string; answer: string };
+export type BitaSuggestion = { code: string; basis: { reason: string; sources: BitaSource[] }[] };
 type BitaCatalogRequirement = { code: string; title: string; requestedEvidence?: string; bitaReference: string | null };
 const registrationCodes = new Set<string>(Object.values(bitaRegistrationCodes));
 
@@ -68,6 +75,11 @@ function getBitaQuestionTopic(question: string) {
   return question
     .replace(/^(dispone|cuenta|tiene|implementa|aplica|utiliza) (?:la empresa o el emprendimiento|la empresa|el emprendimiento|la organizacion) /, "$1 ")
     .replace(/^(?:(?:su|la) (?:organizacion|empresa|emprendimiento) )?(?:cuenta con|dispone de|tiene|implementa|aplica|utiliza) (?:su |un |una |los |las |el |la )?/, "");
+}
+
+function displayBitaAnswer(value: BitaAnswer["value"]) {
+  if (typeof value === "boolean") return value ? "Sí" : "No";
+  return typeof value === "string" || typeof value === "number" ? String(value).trim().slice(0, 300) : "";
 }
 
 function getBitaReferences(value: string | null | undefined) {
@@ -126,37 +138,62 @@ export function analyzeBitaSheets(sheets: SheetData[], catalog?: BitaCatalogRequ
   const answerIndex = columns.indexOf("respuesta");
   const statusIndex = columns.indexOf("estado");
   const partsIndex = columns.indexOf("partes");
-  const answers = new Map<string, { value: SheetData[number][number]; question: string } | null>();
+  const answers = new Map<string, BitaAnswer | null>();
 
   for (const row of rows.slice(headerIndex + 1)) {
-    const field = normalizeBitaText(row[fieldIndex]);
+    const rawField = row[fieldIndex];
+    if (typeof rawField !== "string") continue;
+    const field = normalizeBitaText(rawField);
     if (!field) continue;
     const status = normalizeBitaText(row[statusIndex]);
     const parts = row[partsIndex];
     const singlePart = partsIndex < 0 || parts == null || parts === "" || parts === 1 || parts === "1";
+    const question = row[questionIndex];
     answers.set(field, !answers.has(field) && status === "answered" && singlePart ? {
+      field: rawField.trim(),
       value: row[answerIndex],
-      question: normalizeBitaQuestion(row[questionIndex]),
+      question: typeof question === "string" ? question.trim() : "",
     } : null);
   }
 
   const positiveAnswers = new Map([...answers].flatMap(([field, answer]) => {
     if (!answer || field === "nombreempresa" || field === "tipoempresa") return [];
     if (answer.value !== true && !["si", "yes"].includes(normalizeBitaText(answer.value))) return [];
-    return [[field, getBitaQuestionTopic(answer.question)] as const];
+    return [[field, getBitaQuestionTopic(normalizeBitaQuestion(answer.question))] as const];
   }));
   const suggestions = new Map<string, BitaSuggestion>();
+  const usedFields = new Map<string, Set<string>>();
+  const addBasis = (code: string, reason: string, fields: string[]) => {
+    const suggestion = suggestions.get(code) ?? { code, basis: [] };
+    const sources = fields.flatMap((key) => {
+      const answer = answers.get(key);
+      return answer ? [{ field: answer.field.slice(0, 120), question: answer.question.slice(0, 600), answer: displayBitaAnswer(answer.value) }] : [];
+    });
+    suggestion.basis.push({ reason, sources });
+    suggestions.set(code, suggestion);
+    const used = usedFields.get(code) ?? new Set<string>();
+    for (const field of fields) used.add(field);
+    usedFields.set(code, used);
+  };
+  const guarded = new Map<string, Set<string>>();
   for (const { code, field, claim, question } of yesRules) {
     const key = normalizeBitaText(field);
-    if (!positiveAnswers.has(key) || (question && !question.test(answers.get(key)?.question ?? ""))) continue;
-    if (!suggestions.has(code)) suggestions.set(code, { code, reason: claim });
+    if (question && !question.test(normalizeBitaQuestion(answers.get(key)?.question))) {
+      const excluded = guarded.get(code) ?? new Set<string>();
+      excluded.add(key);
+      guarded.set(code, excluded);
+      continue;
+    }
+    if (positiveAnswers.has(key)) addBasis(code, claim, [key]);
   }
   for (const { code, yesField, valueField, measure, claim } of measuredRules) {
-    if (suggestions.has(code) || !positiveAnswers.has(normalizeBitaText(yesField))) continue;
-    if (hasBitaMeasure(answers.get(normalizeBitaText(valueField))?.value, measure, code === "AMB-09")) suggestions.set(code, { code, reason: claim });
+    const yesKey = normalizeBitaText(yesField);
+    const valueKey = normalizeBitaText(valueField);
+    if (!positiveAnswers.has(yesKey)) continue;
+    if (hasBitaMeasure(answers.get(valueKey)?.value, measure, code === "AMB-09")) addBasis(code, claim, [yesKey, valueKey]);
   }
   if (declaresCollaborators(answers.get("colaboradores")?.value)) {
-    suggestions.set("TRA-01", { code: "TRA-01", reason: "La organización declara una cantidad o rango de colaboradores que puede verificarse con la nómina." });
+    addBasis("TRA-01", "La organización declara una cantidad o rango de colaboradores que puede verificarse con la nómina.", ["colaboradores"]);
   }
 
   for (const { code, title, requestedEvidence, bitaReference } of catalog ?? []) {
@@ -164,12 +201,16 @@ export function analyzeBitaSheets(sheets: SheetData[], catalog?: BitaCatalogRequ
     const references = getBitaReferences(bitaReference);
     const normalizedCode = normalizeBitaText(code);
     const catalogTopics = [normalizeBitaQuestion(title), normalizeBitaQuestion(requestedEvidence)];
-    const fields = [...positiveAnswers].filter(([field, topic]) => !numericFields.has(field) && (
-      references.includes(field) || (!references.length && (field === normalizedCode || (!!topic && catalogTopics.includes(topic))))
-    )).map(([field]) => field);
-    if (!fields.length) continue;
-    if (!suggestions.has(code)) {
-      suggestions.set(code, { code, reason: `Respuesta afirmativa en Bítaca: ${fields.join(", ")}.` });
+    const hasCatalogReference = references.length > 0;
+    for (const [field, topic] of positiveAnswers) {
+      if (numericFields.has(field) || usedFields.get(code)?.has(field) || guarded.get(code)?.has(field)) continue;
+      if (references.includes(field)) {
+        addBasis(code, "El catálogo vincula este campo de Bítaca con el documento.", [field]);
+      } else if (!hasCatalogReference && field === normalizedCode) {
+        addBasis(code, "El campo de Bítaca coincide con el código del requisito.", [field]);
+      } else if (!hasCatalogReference && topic && catalogTopics.includes(topic)) {
+        addBasis(code, "La pregunta coincide con el nombre del requisito o con la evidencia solicitada.", [field]);
+      }
     }
   }
   if (![...relevantFields].some((field) => answers.has(field)) && !suggestions.size) {
