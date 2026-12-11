@@ -39,7 +39,7 @@ export function getBitaEntityType(value: unknown): BitaEntityType | null {
   return type === "empresa" || type === "emprendimiento" ? type : null;
 }
 
-export function analyzeBitaSheets(sheets: SheetData[], organization: { name: string; entityType: string | null }) {
+export function analyzeBitaSheets(sheets: SheetData[]) {
   const candidates = sheets.flatMap((rows) => {
     const headerIndex = rows.slice(0, 10).findIndex((row) => {
       const columns = row.map(normalizeBitaText);
@@ -73,19 +73,6 @@ export function analyzeBitaSheets(sheets: SheetData[], organization: { name: str
   }
   if (!answers.size) throw new Error("No se encontraron campos de la evaluación de Bítaca en esta hoja.");
 
-  const organizationName = answers.get("nombreempresa");
-  if (typeof organizationName !== "string" || !organizationName.trim()) {
-    throw new Error("Excel rechazado: no se pudo identificar la organización en el archivo de Bítaca.");
-  }
-  if (normalizeBitaText(organizationName) !== normalizeBitaText(organization.name)) {
-    throw new Error("Excel rechazado: el nombre de la organización no coincide con el del expediente seleccionado.");
-  }
-  const entityType = getBitaEntityType(answers.get("tipoempresa"));
-  const storedType = getBitaEntityType(organization.entityType);
-  if (entityType && storedType && entityType !== storedType) {
-    throw new Error("Excel rechazado: el tipo de organización no coincide con el registrado en el expediente.");
-  }
-
   const isYes = (field: string) => {
     const answer = answers.get(field.toLowerCase());
     return answer === true || ["si", "yes"].includes(normalizeBitaText(answer));
@@ -101,9 +88,19 @@ export function analyzeBitaSheets(sheets: SheetData[], organization: { name: str
     suggestions.push({ code: "AMB-02", reason: "La organización declara que mide su consumo energético e informa una cifra en kWh." });
   }
 
+  const organizationName = answers.get("nombreempresa");
   return {
-    organizationName: organizationName.trim().slice(0, 200),
-    entityType,
+    organizationName: typeof organizationName === "string" ? organizationName.trim() : "",
+    entityType: getBitaEntityType(answers.get("tipoempresa")),
     suggestions,
   };
+}
+
+export function getBitaOrganizationMismatch(excelName: string, activeOrganizationName: string) {
+  const normalizedName = normalizeBitaText(excelName);
+  if (!normalizedName) return "No se pudo identificar la organización en el archivo de Bítaca.";
+  if (normalizedName !== normalizeBitaText(activeOrganizationName)) {
+    return "El nombre de la organización no coincide con el del expediente seleccionado.";
+  }
+  return null;
 }

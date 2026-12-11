@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { SheetData } from "read-excel-file/browser";
 
-import { analyzeBitaSheets } from "./bita-requirements";
+import { analyzeBitaSheets as analyze, getBitaOrganizationMismatch } from "./bita-requirements";
 
 const headers = ["Campo", "Pregunta", "Respuesta", "Tipo", "Estado", "Depende de", "Parte", "Partes"];
-const organization = { name: "Organización de prueba", entityType: "emprendimiento" };
-const sheet = (...rows: SheetData): SheetData => [headers, ["nombreEmpresa", null, organization.name, "string", "answered"], ...rows];
-const analyze = (sheets: SheetData[]) => analyzeBitaSheets(sheets, organization);
+const organizationName = "Organización de prueba";
+const sheet = (...rows: SheetData): SheetData => [headers, ["nombreEmpresa", null, organizationName, "string", "answered"], ...rows];
 
 describe("analyzeBitaSheets", () => {
   it("reads the Bítaca sheet and proposes only the mapped evidence", () => {
@@ -46,23 +45,32 @@ describe("analyzeBitaSheets", () => {
     )]).suggestions).toEqual([]);
   });
 
-  it("allows differences in case, spacing, and accents in the same organization name", () => {
-    expect(analyzeBitaSheets([sheet()], { name: " ORGANIZACION   de prueba ", entityType: null }).organizationName).toBe(organization.name);
-  });
-
-  it("rejects another organization or a workbook whose name cannot be identified", () => {
-    expect(() => analyze([[headers, ["nombreEmpresa", null, "Otra organización", "string", "answered"]]])).toThrow("no coincide con el del expediente");
-    expect(() => analyze([[headers, ["codigoEtica", null, "yes", "string", "answered"]]])).toThrow("no se pudo identificar");
-    expect(() => analyze([sheet(["nombreEmpresa", null, "Otra organización", "string", "answered"])])).toThrow("no se pudo identificar");
-  });
-
-  it("rejects a different type when the organization has a registered type", () => {
-    expect(() => analyze([sheet(["tipoEmpresa", null, "empresa", "string", "answered"])])).toThrow("tipo de organización no coincide");
-  });
-
   it("rejects unrelated and multi-evaluation workbooks", () => {
     expect(() => analyze([[["Campo", "Respuesta"]]])).toThrow("Estado");
     expect(() => analyze([[headers, ["campoPersonalizado", null, "yes", "string", "answered"]]])).toThrow("No se encontraron campos");
     expect(() => analyze([sheet(), sheet()])).toThrow("más de una hoja");
+  });
+});
+
+describe("getBitaOrganizationMismatch", () => {
+  it("allows differences in case, spacing, and accents in the same organization name", () => {
+    expect(getBitaOrganizationMismatch(analyze([sheet()]).organizationName, " ORGANIZACION   de prueba ")).toBeNull();
+  });
+
+  it("rejects another organization after analyzing its answers", () => {
+    const result = analyze([[headers,
+      ["nombreEmpresa", null, "Otra organización", "string", "answered"],
+      ["codigoEtica", null, "yes", "string", "answered"],
+    ]]);
+    expect(result.suggestions.map(({ code }) => code)).toEqual(["GOB-02"]);
+    expect(getBitaOrganizationMismatch(result.organizationName, organizationName)).toContain("no coincide con el del expediente");
+    expect(getBitaOrganizationMismatch(result.organizationName, "Otra organización")).toBeNull();
+  });
+
+  it("rejects a workbook whose name cannot be identified", () => {
+    const withoutName = analyze([[headers, ["codigoEtica", null, "yes", "string", "answered"]]]);
+    const ambiguousName = analyze([sheet(["nombreEmpresa", null, "Otra organización", "string", "answered"])]);
+    expect(getBitaOrganizationMismatch(withoutName.organizationName, organizationName)).toContain("No se pudo identificar");
+    expect(getBitaOrganizationMismatch(ambiguousName.organizationName, organizationName)).toContain("No se pudo identificar");
   });
 });

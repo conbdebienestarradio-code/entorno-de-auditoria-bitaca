@@ -3,13 +3,17 @@ import { IconFileSpreadsheet, IconUpload } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import type { Sheet } from "read-excel-file/browser";
 
-import { analyzeBitaSheets, bitaRegistrationCodes, getBitaEntityType, type BitaEntityType, type BitaRequirementCode } from "@/lib/bita-requirements";
+import { analyzeBitaSheets, bitaRegistrationCodes, getBitaEntityType, getBitaOrganizationMismatch, type BitaEntityType, type BitaRequirementCode } from "@/lib/bita-requirements";
 
 type Props = {
   dossierId: string;
   organization: { name: string; entityType: string | null };
   requirements: { code: string; title: string; required: boolean }[];
 };
+
+type AnalysisOutcome =
+  | { status: "accepted"; preview: ReturnType<typeof analyzeBitaSheets> }
+  | { status: "rejected"; reason: string };
 
 const entityTypeLabel: Record<BitaEntityType, string> = { empresa: "Empresa", emprendimiento: "Emprendimiento" };
 
@@ -19,12 +23,14 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [reading, setReading] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [preview, setPreview] = useState<ReturnType<typeof analyzeBitaSheets> | null>(null);
+  const [outcome, setOutcome] = useState<AnalysisOutcome | null>(null);
   const [omitted, setOmitted] = useState<BitaRequirementCode[]>([]);
   const [confirmedType, setConfirmedType] = useState<BitaEntityType | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
+  const preview = outcome?.status === "accepted" ? outcome.preview : null;
+  const rejection = outcome?.status === "rejected" ? outcome.reason : null;
   const storedType = getBitaEntityType(organization.entityType);
   const entityType = storedType ?? confirmedType;
   const registrationCode = entityType ? bitaRegistrationCodes[entityType] : null;
@@ -66,7 +72,7 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
     if (busy || !files?.length) return;
     const file = files[0];
     setSelectedFile(null);
-    setPreview(null);
+    setOutcome(null);
     setOmitted([]);
     setConfirmedType(null);
     setError("");
@@ -96,7 +102,9 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
       } catch {
         throw new Error("No se pudo leer el Excel. Descarga nuevamente el archivo de respuestas de Bítaca e inténtalo otra vez.");
       }
-      setPreview(analyzeBitaSheets(sheets.map(({ data }) => data), organization));
+      const analysis = analyzeBitaSheets(sheets.map(({ data }) => data));
+      const mismatch = getBitaOrganizationMismatch(analysis.organizationName, organization.name);
+      setOutcome(mismatch ? { status: "rejected", reason: mismatch } : { status: "accepted", preview: analysis });
     } catch (error) {
       setError(error instanceof Error ? error.message : "No se pudo leer el Excel.");
     } finally {
@@ -169,17 +177,22 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
       <div className="bita-requirements-analysis">
         <div role="status">
           {selectedFile && <strong>{selectedFile.name}</strong>}
-          <p>{reading ? "Analizando las respuestas…" : preview ? (items.length ? `Análisis completado: ${items.length === 1 ? "1 requisito" : `${items.length} requisitos`} en la propuesta.` : "Análisis completado. No se encontraron requisitos con las reglas del piloto.") : selectedFile ? (error ? "Revisa el aviso para continuar." : "Archivo listo para analizar.") : "Selecciona o arrastra el archivo de respuestas de Bítaca."}</p>
+          <p>{reading ? "Analizando las respuestas…"
+            : rejection ? "Análisis completado: Excel rechazado."
+            : preview ? (items.length ? `Análisis completado: ${items.length === 1 ? "1 requisito" : `${items.length} requisitos`} en la propuesta.` : "Análisis completado. No se encontraron requisitos con las reglas del piloto.")
+            : selectedFile ? (error ? "Revisa el aviso para continuar." : "Archivo listo para analizar.")
+            : "Selecciona o arrastra el archivo de respuestas de Bítaca."}</p>
         </div>
-        <button type="button" className="primary-button small" disabled={!selectedFile || busy || !!preview} onClick={() => { if (selectedFile) void analyzeFile(selectedFile); }}>
+        <button type="button" className="primary-button small" disabled={!selectedFile || busy || !!outcome} onClick={() => { if (selectedFile) void analyzeFile(selectedFile); }}>
           {reading ? "Analizando…" : "Analizar Excel"}
         </button>
       </div>
+      {rejection && <p className="form-error" role="alert">{rejection}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       {preview && <div className="bita-requirements-review">
         <div className="bita-requirements-source">
           <strong>Revisar propuesta</strong>
-          <p>Organización en el Excel: {preview.organizationName}{preview.entityType ? ` · ${entityTypeLabel[preview.entityType]}` : ""}.</p>
+          <p>Organización en el Excel: {preview.organizationName.slice(0, 200)}{preview.entityType ? ` · ${entityTypeLabel[preview.entityType]}` : ""}.</p>
         </div>
         {!storedType && <label className="bita-requirements-type">
           Tipo de organización para el documento de registro
