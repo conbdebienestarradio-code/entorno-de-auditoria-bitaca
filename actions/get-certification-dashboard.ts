@@ -39,7 +39,7 @@ export default defineAction({
       .where(area ? and(eq(schema.requirements.active, true), eq(schema.requirements.area, area)) : eq(schema.requirements.active, true))
       .orderBy(asc(schema.requirements.area), asc(schema.requirements.code));
     const assignments = dossier
-      ? await db.select({ requirementId: schema.dossierRequirements.requirementId, required: schema.dossierRequirements.required }).from(schema.dossierRequirements).where(eq(schema.dossierRequirements.dossierId, dossier.id))
+      ? await db.select({ requirementId: schema.dossierRequirements.requirementId, required: schema.dossierRequirements.required, updatedBy: schema.dossierRequirements.updatedBy }).from(schema.dossierRequirements).where(eq(schema.dossierRequirements.dossierId, dossier.id))
       : [];
     const assignedRequirements = new Map(assignments.map(({ requirementId, required }) => [requirementId, required]));
     const roles = await getPortalRoles({ authUserId: context.authUserId, email: context.userEmail });
@@ -49,6 +49,9 @@ export default defineAction({
       .sort((left, right) => areaOrder.indexOf(left.area) - areaOrder.indexOf(right.area) || left.code.localeCompare(right.code, "es", { numeric: true }))
       .map((requirement) => ({ ...requirement, required: assignedRequirements.get(requirement.id) ?? false }))
       .filter((requirement) => canManageRequirements || requirement.required);
-    return { organizations, organization: organization ? { ...organization, rif: organizationPrivateDetails?.rif ?? null, annualRevenue: organizationPrivateDetails?.annualRevenue ?? null } : null, dossier, requirements, canManageRequirements, bitaReport: bitaReport ?? null, rifDocument: rifDocument ?? null, paymentTariffs: paymentTariffs ?? null };
+    const legacyRequestedCount = canManageRequirements ? assignments.filter(({ requirementId, required, updatedBy }) =>
+      required && updatedBy === "system-migration" && allRequirements.some(({ id }) => id === requirementId),
+    ).length : 0;
+    return { organizations, legacyRequestedCount, organization: organization ? { ...organization, rif: organizationPrivateDetails?.rif ?? null, annualRevenue: organizationPrivateDetails?.annualRevenue ?? null } : null, dossier, requirements, canManageRequirements, bitaReport: bitaReport ?? null, rifDocument: rifDocument ?? null, paymentTariffs: paymentTariffs ?? null };
   },
 });

@@ -390,6 +390,7 @@
 .bita-requirements-review{display:grid;gap:12px;padding-top:14px;border-top:1px solid #dfe6ee}
 .bita-requirements-source>strong,.bita-requirements-type{color:#0e2c55;font-size:13px;font-weight:700}
 .bita-requirements-source p{margin-top:4px}
+.bita-legacy-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .bita-requirements-panel input[type="checkbox"]{appearance:auto;flex:none;width:16px;height:16px;margin:2px 0 0;accent-color:#0e2c55}
 .bita-requirements-type{display:grid;gap:6px;justify-items:start}
 .bita-requirements-type select{width:min(100%,260px);padding:8px;background:#fff;border:1px solid #d7e0e8;border-radius:8px;font:inherit}

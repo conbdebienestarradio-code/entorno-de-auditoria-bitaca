@@ -45,6 +45,42 @@ describe("analyzeBitaSheets", () => {
     )]).suggestions).toEqual([]);
   });
 
+  it("includes all linked catalog documents, without duplicates or a fixed limit", () => {
+    const catalog = [
+      { code: "TRA-05", title: "Capacitación de seguridad", bitaReference: "capacitacionSeguridad, planesSeguridad" },
+      { code: "TRA-06", title: "Canal de seguridad", bitaReference: "planesSeguridad" },
+      { code: "AMB-06", title: "Registro del consumo de agua", bitaReference: null },
+      { code: "CLI-06", title: "Contacto de atención", bitaReference: "servicioCliente" },
+      { code: "CLI-07", title: "Opiniones públicas", bitaReference: null },
+      { code: "TRA-19", title: "Bienestar laboral", requestedEvidence: "Encuesta de satisfacción del empleado", bitaReference: null },
+      { code: "GOB-13", title: "Registro de emprendimiento", bitaReference: "planesSeguridad" },
+    ];
+    const result = analyze([sheet(
+      ["planesSeguridad", null, "Sí", "string", "answered"],
+      ["capacitacionSeguridad", null, true, "boolean", "answered"],
+      ["registroAgua", "¿Su empresa cuenta con un registro del consumo de agua?", "Sí", "string", "answered"],
+      ["servicioCliente", null, "Sí", "string", "answered"],
+      ["CLI-07", "Opiniones públicas", "Sí", "string", "answered"],
+      ["encuestaSatisfaccion", "¿Dispone de una encuesta de satisfacción del empleado?", "Sí", "string", "answered"],
+      ["conoceODS", "¿Conoce los ODS?", "Sí", "string", "answered"],
+    )], catalog);
+    expect(result.suggestions.map(({ code }) => code)).toEqual(["TRA-04", "TRA-05", "TRA-06", "AMB-06", "CLI-06", "CLI-07", "TRA-19"]);
+  });
+
+  it("does not suggest linked requirements for negative or unreliable answers", () => {
+    const catalog = [
+      { code: "CLI-06", title: "Contacto de atención", bitaReference: "servicioCliente, lineaDeAtencion" },
+      { code: "AMB-02", title: "Medición de energía", bitaReference: "conoceConsumoEnergetico" },
+      { code: "GOB-05", title: "Política de denuncia", bitaReference: null },
+    ];
+    expect(analyze([sheet(
+      ["servicioCliente", null, "No", "string", "answered"],
+      ["lineaDeAtencion", null, "Sí", "string", "not_asked"],
+      ["conoceConsumoEnergetico", null, "Sí", "string", "answered"],
+      ["interesDenuncia", "¿Le gustaría tener una política de denuncia?", "Sí", "string", "answered"],
+    )], catalog).suggestions).toEqual([]);
+  });
+
   it("rejects unrelated and multi-evaluation workbooks", () => {
     expect(() => analyze([[["Campo", "Respuesta"]]])).toThrow("Estado");
     expect(() => analyze([[headers, ["campoPersonalizado", null, "yes", "string", "answered"]]])).toThrow("No se encontraron campos");

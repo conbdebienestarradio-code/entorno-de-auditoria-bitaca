@@ -1,4 +1,4 @@
-import { useActionMutation, useActionQuery } from "@agent-native/core/client/hooks";
+import { actionErrorMessage, useActionMutation, useActionQuery } from "@agent-native/core/client/hooks";
 import { signOutFromPortal } from "@/lib/supabase-auth";
 import PortalAdminWorkspace from "@/components/portal-admin-workspace";
 import OrganizationRegistrationDetails from "@/components/organization-registration-details";
@@ -36,6 +36,8 @@ export default function HomeRoute() {
   const { data: roleData, isLoading: rolesLoading, error: rolesError } = useActionQuery("get-current-user-roles", {});
   const createOrganization = useActionMutation("create-organization");
   const setDossierRequirement = useActionMutation("set-dossier-requirement");
+  const notifyRequirements = useActionMutation("notify-dossier-requirements");
+  const [auditMailResult, setAuditMailResult] = useState<{ key: string; sent: boolean; message: string } | null>(null);
   const assignedRoles = roleData?.roles ?? [];
   const isAuditor = assignedRoles.includes("auditor");
   const isAdmin = assignedRoles.includes("admin");
@@ -74,6 +76,11 @@ export default function HomeRoute() {
   const areasCount = new Set(requirements.map((item) => item.area)).size;
   const organization = data?.organization;
   const dossier = data?.dossier;
+  const requestedCodes = requirements.filter(({ required }) => required).map(({ code }) => code).sort();
+  const legacyRequestedCount = data?.legacyRequestedCount ?? 0;
+  const auditMailKey = JSON.stringify([dossier?.id, organization?.ownerEmail, requestedCodes]);
+  const auditMailStatus = auditMailResult?.key === auditMailKey ? auditMailResult : null;
+  const canNotifyRequirements = Boolean(dossier && organization && requestedCodes.length && !legacyRequestedCount && !auditMailStatus?.sent && !setDossierRequirement.isPending && !notifyRequirements.isPending);
   const accountEmail = roleData?.email ?? organization?.ownerEmail;
   const canDownloadCertificationSeal = Boolean(organization?.certificationStatus === "aprobada" && (isAdmin || accountEmail?.toLowerCase() === organization.ownerEmail.toLowerCase()));
 
@@ -130,6 +137,17 @@ export default function HomeRoute() {
       await setDossierRequirement.mutateAsync({ dossierId: data.dossier.id, requirementId, required });
     } catch {
       setRequirementError("No se pudo actualizar la solicitud para este expediente.");
+    }
+  };
+
+  const sendAuditRequirements = async () => {
+    if (!dossier || !canNotifyRequirements) return;
+    setAuditMailResult(null);
+    try {
+      const { notifiedCount, recipient } = await notifyRequirements.mutateAsync({ dossierId: dossier.id, expectedCodes: requestedCodes });
+      setAuditMailResult({ key: auditMailKey, sent: true, message: `Se envió la lista de ${notifiedCount === 1 ? "1 requisito" : `${notifiedCount} requisitos`} a ${recipient}.` });
+    } catch (error) {
+      setAuditMailResult({ key: auditMailKey, sent: false, message: actionErrorMessage(error) ?? "No se pudo confirmar el envío de la lista." });
     }
   };
 
@@ -246,7 +264,7 @@ export default function HomeRoute() {
 
           {activeNav === "Auditoría" && canAudit && <>
             <div className="welcome-row"><div><div className="eyebrow">ESPACIO DE AUDITORÍA</div><h1>Revisión independiente<span className="title-period">.</span></h1><p className="page-intro">Revisa las evidencias que debe presentar cada organización.</p></div><span className="status-tag">{isAuditor ? "Auditor" : "Administrador"}</span></div>
-            {organization && dossier && <BitaRequirementsPanel key={dossier.id} dossierId={dossier.id} organization={organization} requirements={requirements} />}
+            {organization && dossier && <BitaRequirementsPanel key={dossier.id} dossierId={dossier.id} organization={organization} requirements={requirements} legacyRequestedCount={legacyRequestedCount} />}
             {!organization ? <div className="empty-panel"><div className="empty-icon"><IconBuilding size={23} /></div><h2>Selecciona una empresa</h2><p>Elige una empresa en el selector lateral para revisar y activar requisitos por expediente.</p></div> : <section className="panel audit-requirements-panel"><div className="panel-heading"><div><div className="eyebrow">REQUISITOS POR EMPRESA</div><h2>{organization.name}</h2><p>Activa únicamente los requisitos que deban solicitarse a esta empresa.</p></div><span className="status-tag">{requirements.filter((item) => item.required).length} solicitados</span></div>{requirementError && <p className="form-error" role="alert">{requirementError}</p>}<div className="audit-area-list">{impactAreas.map((area) => {
               const areaRequirements = requirements.filter((item) => item.area === area);
               if (!areaRequirements.length) return null;
@@ -254,6 +272,11 @@ export default function HomeRoute() {
               const expanded = expandedAuditAreas.has(area);
               return <section className="audit-area-group" key={area}><button className="audit-area-toggle" type="button" aria-expanded={expanded} onClick={() => toggleAuditArea(area)}><span className={`area-badge ${areaColors[area]}`}>{area}</span><span className="audit-area-count">{requestedCount} de {areaRequirements.length} solicitados</span><IconChevronDown className={`audit-area-chevron ${expanded ? "is-expanded" : ""}`} size={18} /></button>{expanded && <div className="audit-area-content">{areaRequirements.map((item) => <article className="requirement-card audit-requirement-row" key={item.id}><div className="requirement-main"><strong>{item.code} · {item.title}</strong><small>{item.instructions}</small></div><button className={`requirement-toggle ${item.required ? "is-required" : ""}`} type="button" aria-pressed={item.required} disabled={!data?.dossier || setDossierRequirement.isPending} onClick={() => handleRequirementToggle(item.id, !item.required)}>{item.required ? "Solicitado" : "Solicitar"}</button></article>)}</div>}</section>;
             })}</div></section>}
+            {organization && dossier && <section className="panel audit-requirements-panel" aria-labelledby="audit-mail-heading">
+              <div className="panel-heading"><div><h2 id="audit-mail-heading">Notificar a la empresa</h2><p>{legacyRequestedCount ? "Revisa las solicitudes heredadas antes de enviar la lista final." : !requestedCodes.length ? "Solicita los documentos que correspondan antes de enviar la lista." : `Cuando termines la revisión, envía a ${organization.ownerEmail} la lista de ${requestedCodes.length === 1 ? "1 requisito solicitado" : `${requestedCodes.length} requisitos solicitados`}.`}</p></div></div>
+              <button className="primary-button small" type="button" disabled={!canNotifyRequirements} onClick={() => void sendAuditRequirements()}>{notifyRequirements.isPending ? "Enviando…" : auditMailStatus?.sent ? "Lista enviada" : "Enviar lista por correo"}</button>
+              {auditMailStatus && <p className={auditMailStatus.sent ? "registration-notice" : "form-error"} role={auditMailStatus.sent ? "status" : "alert"}>{auditMailStatus.message}</p>}
+            </section>}
           </>}
 
           {activeNav === "Administración" && isAdmin && <>

@@ -8,7 +8,8 @@ import { analyzeBitaSheets, bitaRegistrationCodes, getBitaEntityType, getBitaOrg
 type Props = {
   dossierId: string;
   organization: { name: string; entityType: string | null };
-  requirements: { code: string; title: string; required: boolean; bitaReference: string | null }[];
+  requirements: { code: string; title: string; requestedEvidence: string; required: boolean; bitaReference: string | null }[];
+  legacyRequestedCount: number;
 };
 
 type AnalysisOutcome =
@@ -17,8 +18,10 @@ type AnalysisOutcome =
 
 const entityTypeLabel: Record<BitaEntityType, string> = { empresa: "Empresa", emprendimiento: "Emprendimiento" };
 
-export default function BitaRequirementsPanel({ dossierId, organization, requirements }: Props) {
+export default function BitaRequirementsPanel({ dossierId, organization, requirements, legacyRequestedCount }: Props) {
   const apply = useActionMutation("apply-bita-requirements");
+  const deactivate = useActionMutation("deactivate-legacy-dossier-requirements");
+  const [confirmingLegacy, setConfirmingLegacy] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [reading, setReading] = useState(false);
@@ -45,13 +48,12 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
   });
   const available = items.filter(({ requirement, requested }) => requirement && !requested);
   const selected = available.filter(({ code }) => !omitted.includes(code)).map(({ code }) => code);
-  const canApply = selected.length > 0 && !apply.isPending;
+  const busy = reading || apply.isPending || deactivate.isPending;
+  const canApply = selected.length > 0 && !busy;
   const selectionHint = available.length
     ? selected.length ? "Solo se agregan los requisitos marcados. El Excel se lee en este navegador y no se guarda." : "Marca al menos un requisito para agregarlo al expediente."
     : items.some(({ requested }) => requested) ? "No hay requisitos nuevos para agregar. Los documentos disponibles de esta propuesta ya están solicitados."
       : "No se encontraron requisitos activos para agregar.";
-
-  const busy = reading || apply.isPending;
 
   useEffect(() => {
     const panel = panelRef.current;
@@ -82,6 +84,7 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
     setSelectedFile(null);
     setOutcome(null);
     setOmitted([]);
+    setAppliedCodes([]);
     setConfirmedType(null);
     setError("");
     setNotice("");
@@ -118,6 +121,21 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
       setError(error instanceof Error ? error.message : "No se pudo leer el Excel.");
     } finally {
       setReading(false);
+    }
+  }
+
+  async function deactivateLegacy() {
+    if (busy || !confirmingLegacy) return;
+    setError("");
+    setNotice("");
+    try {
+      const result = await deactivate.mutateAsync({ dossierId, confirmed: true });
+      setConfirmingLegacy(false);
+      setNotice(result.deactivatedCount === 0 ? "Ya no quedaban solicitudes heredadas activas."
+        : result.deactivatedCount === 1 ? "Se desactivó 1 solicitud heredada."
+          : `Se desactivaron ${result.deactivatedCount} solicitudes heredadas.`);
+    } catch (error) {
+      setError(actionErrorMessage(error) ?? "No se pudieron desactivar las solicitudes heredadas.");
     }
   }
 
@@ -170,6 +188,17 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
           <p>Analiza el Excel de la evaluación de impacto para revisar qué evidencias solicitar a <strong>{organization.name}</strong>.</p>
         </div>
       </div>
+      {legacyRequestedCount > 0 && <div className="bita-requirements-source">
+        <strong>Solicitudes heredadas: {legacyRequestedCount}</strong>
+        <p>{confirmingLegacy ? "Solo se desactivarán las solicitudes marcadas por la migración en este expediente. Las solicitudes manuales se conservarán." : "Estas solicitudes se activaron al migrar el expediente. Puedes desactivarlas antes de aceptar la propuesta del Excel."}</p>
+        <div className="bita-legacy-actions">
+          <button className="outline-button small" type="button" disabled={busy} onClick={() => {
+            if (confirmingLegacy) void deactivateLegacy();
+            else setConfirmingLegacy(true);
+          }}>{deactivate.isPending ? "Desactivando…" : confirmingLegacy ? "Confirmar desactivación" : "Desactivar solicitudes heredadas"}</button>
+          {confirmingLegacy && <button className="outline-button small" type="button" disabled={busy} onClick={() => setConfirmingLegacy(false)}>Cancelar</button>}
+        </div>
+      </div>}
       <div className="bita-requirements-upload">
         <label className="outline-button bita-requirements-file">
           <IconUpload size={16} aria-hidden="true" /> {selectedFile ? "Cambiar Excel" : "Seleccionar Excel"}
@@ -223,11 +252,6 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
             {(!requirement || requested || code === registrationCode) && <span className="status-tag">{!requirement ? "No disponible" : requested ? "Ya solicitado" : "Obligatorio por tipo"}</span>}
           </li>)}
         </ul>}
-        {preview.unmatchedPositiveFields.length > 0 && <details className="bita-requirements-source">
-          <summary>Respuestas afirmativas sin requisito asociado ({preview.unmatchedPositiveFields.length})</summary>
-          <p>Puedes vincular estos campos a un documento desde Administración → Gestionar requisitos.</p>
-          <ul>{preview.unmatchedPositiveFields.map((field) => <li key={field}>{field}</li>)}</ul>
-        </details>}
         {!entityType && <p>Selecciona el tipo de organización si también quieres solicitar su documento de registro.</p>}
         <div className="bita-requirements-footer">
           <p role="status">{selectionHint}</p>

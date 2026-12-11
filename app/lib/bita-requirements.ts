@@ -15,7 +15,7 @@ const yesRules = [
 ] as const;
 
 type BitaSuggestion = { code: string; reason: string };
-type BitaCatalogRequirement = { code: string; title: string; bitaReference: string | null };
+type BitaCatalogRequirement = { code: string; title: string; requestedEvidence?: string; bitaReference: string | null };
 const registrationCodes = new Set<string>(Object.values(bitaRegistrationCodes));
 
 const relevantFields = new Set([
@@ -89,11 +89,9 @@ export function analyzeBitaSheets(sheets: SheetData[], catalog: BitaCatalogRequi
     return [[field, getBitaQuestionTopic(answer.question)] as const];
   }));
   const suggestions = new Map<string, BitaSuggestion>();
-  const matchedFields = new Set<string>();
   for (const { code, field, claim } of yesRules) {
     if (!positiveAnswers.has(field.toLowerCase())) continue;
     suggestions.set(code, { code, reason: claim });
-    matchedFields.add(field.toLowerCase());
   }
   const energy = answers.get("consumoenergetico")?.value;
   const measuredEnergy = typeof energy === "number"
@@ -101,24 +99,22 @@ export function analyzeBitaSheets(sheets: SheetData[], catalog: BitaCatalogRequi
     : /^\d+(?:[., ]\d+)*(?:\s*kwh)?$/.test(normalizeBitaText(energy));
   if (positiveAnswers.has("conoceconsumoenergetico") && measuredEnergy) {
     suggestions.set("AMB-02", { code: "AMB-02", reason: "La organización declara que mide su consumo energético e informa una cifra en kWh." });
-    matchedFields.add("conoceconsumoenergetico");
   }
 
-  for (const { code, title, bitaReference } of catalog) {
-    if (registrationCodes.has(code) || (code === "AMB-02" && !measuredEnergy)) continue;
+  for (const { code, title, requestedEvidence, bitaReference } of catalog) {
+    if (registrationCodes.has(code) || code === "AMB-02") continue;
     const references = getBitaReferences(bitaReference);
     const normalizedCode = normalizeBitaText(code);
-    const normalizedTitle = normalizeBitaQuestion(title);
+    const catalogTopics = [normalizeBitaQuestion(title), normalizeBitaQuestion(requestedEvidence)];
     const fields = [...positiveAnswers].filter(([field, topic]) => references.includes(field) || (
-      !references.length && (field === normalizedCode || (!!topic && topic === normalizedTitle))
+      !references.length && (field === normalizedCode || (!!topic && catalogTopics.includes(topic)))
     )).map(([field]) => field);
     if (!fields.length) continue;
-    for (const field of fields) matchedFields.add(field);
     if (!suggestions.has(code)) {
       suggestions.set(code, { code, reason: `Respuesta afirmativa en Bítaca: ${fields.join(", ")}.` });
     }
   }
-  if (![...relevantFields].some((field) => answers.has(field)) && !matchedFields.size) {
+  if (![...relevantFields].some((field) => answers.has(field)) && !suggestions.size) {
     throw new Error("No se encontraron campos de la evaluación de Bítaca en esta hoja.");
   }
 
@@ -127,7 +123,6 @@ export function analyzeBitaSheets(sheets: SheetData[], catalog: BitaCatalogRequi
     organizationName: typeof organizationName === "string" ? organizationName.trim() : "",
     entityType: getBitaEntityType(answers.get("tipoempresa")?.value),
     suggestions: [...suggestions.values()],
-    unmatchedPositiveFields: [...positiveAnswers.keys()].filter((field) => !matchedFields.has(field)),
   };
 }
 
