@@ -3,6 +3,7 @@ import { signOutFromPortal } from "@/lib/supabase-auth";
 import PortalAdminWorkspace from "@/components/portal-admin-workspace";
 import OrganizationRegistrationDetails from "@/components/organization-registration-details";
 import BitaReportPanel from "@/components/bita-report-panel";
+import BitaRequirementsPanel from "@/components/bita-requirements-panel";
 import RifDocumentPanel from "@/components/rif-document-panel";
 import PaymentWorkspace from "@/components/payment-workspace";
 import { uploadBitaReport } from "@/lib/bita-report";
@@ -38,6 +39,7 @@ export default function HomeRoute() {
   const assignedRoles = roleData?.roles ?? [];
   const isAuditor = assignedRoles.includes("auditor");
   const isAdmin = assignedRoles.includes("admin");
+  const canAudit = isAuditor || isAdmin;
   const roleLabels = [isAdmin ? "Administrador" : null, isAuditor ? "Auditor" : null].filter(Boolean);
   const [activeNav, setActiveNav] = useState("Inicio");
   const [activeArea, setActiveArea] = useState<Area>("Todas");
@@ -193,7 +195,7 @@ export default function HomeRoute() {
             { label: "Pagos", icon: IconCreditCard },
             { label: "Certificación", icon: IconShieldCheck },
             { label: "Perfil institucional", icon: IconBuilding },
-            ...(isAuditor ? [{ label: "Auditoría", icon: IconShieldCheck }] : []),
+            ...(canAudit ? [{ label: "Auditoría", icon: IconShieldCheck }] : []),
             ...(isAdmin ? [{ label: "Administración", icon: IconLock }] : []),
           ].map(({ label, icon: Icon }) => (
             <button key={label} className={`nav-item ${activeNav === label ? "active" : ""}`} onClick={() => { setActiveNav(label); setMobileOpen(false); setAccountMenuOpen(false); }}><Icon size={19} stroke={1.7} /><span>{label}</span>{label === "Expediente" && <span className="nav-badge">{requirements.length}</span>}</button>
@@ -242,8 +244,9 @@ export default function HomeRoute() {
 
           {activeNav === "Perfil institucional" && <><div className="welcome-row"><div><div className="eyebrow">DATOS DE ORGANIZACIÓN</div><h1>Perfil institucional<span className="title-period">.</span></h1><p className="page-intro">Completa la información pendiente de tu expediente.</p></div></div>{organization ? <><OrganizationRegistrationDetails key={`registration-details-${organization.id}`} organization={organization} canEdit={isAdmin || accountEmail?.toLowerCase() === organization.ownerEmail.toLowerCase()} /><BitaReportPanel key={`bita-report-${organization.id}`} organizationId={organization.id} report={data?.bitaReport ?? null} canReview={isAdmin || isAuditor} canUpload={isAdmin || accountEmail?.toLowerCase() === organization.ownerEmail.toLowerCase()} onUpdated={() => refetch()} /><RifDocumentPanel key={`${organization.id}-rif`} organizationId={organization.id} hasRif={organization.hasRif} document={data?.rifDocument ?? null} canUpload={isAdmin || accountEmail?.toLowerCase() === organization.ownerEmail.toLowerCase()} onUpdated={() => refetch()} /></> : <div className="empty-panel profile-empty"><div className="empty-icon"><IconBuilding size={23} /></div><h2>Tu perfil aún no está habilitado</h2><p>El perfil institucional se habilita cuando CBDB lo autoriza. La aprobación y publicación corresponden exclusivamente al administrador de contenido.</p><span className="locked-tag"><IconLock size={13} /> Bloqueado hasta cumplir condiciones</span></div>}</>}
 
-          {activeNav === "Auditoría" && isAuditor && <>
-            <div className="welcome-row"><div><div className="eyebrow">ESPACIO DE AUDITORÍA</div><h1>Revisión independiente<span className="title-period">.</span></h1><p className="page-intro">Tu rol de Auditor está asignado para este portal.</p></div><span className="status-tag">Auditor</span></div>
+          {activeNav === "Auditoría" && canAudit && <>
+            <div className="welcome-row"><div><div className="eyebrow">ESPACIO DE AUDITORÍA</div><h1>Revisión independiente<span className="title-period">.</span></h1><p className="page-intro">Revisa las evidencias que debe presentar cada organización.</p></div><span className="status-tag">{isAuditor ? "Auditor" : "Administrador"}</span></div>
+            {organization && dossier && <BitaRequirementsPanel key={dossier.id} dossierId={dossier.id} organization={organization} requirements={requirements} />}
             {!organization ? <div className="empty-panel"><div className="empty-icon"><IconBuilding size={23} /></div><h2>Selecciona una empresa</h2><p>Elige una empresa en el selector lateral para revisar y activar requisitos por expediente.</p></div> : <section className="panel audit-requirements-panel"><div className="panel-heading"><div><div className="eyebrow">REQUISITOS POR EMPRESA</div><h2>{organization.name}</h2><p>Activa únicamente los requisitos que deban solicitarse a esta empresa.</p></div><span className="status-tag">{requirements.filter((item) => item.required).length} solicitados</span></div>{requirementError && <p className="form-error" role="alert">{requirementError}</p>}<div className="audit-area-list">{impactAreas.map((area) => {
               const areaRequirements = requirements.filter((item) => item.area === area);
               if (!areaRequirements.length) return null;
