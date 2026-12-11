@@ -47,6 +47,7 @@ describe("analyzeBitaSheets", () => {
 
   it("includes all linked catalog documents, without duplicates or a fixed limit", () => {
     const catalog = [
+      { code: "TRA-04", title: "Salud y seguridad", bitaReference: null },
       { code: "TRA-05", title: "Capacitación de seguridad", bitaReference: "capacitacionSeguridad, planesSeguridad" },
       { code: "TRA-06", title: "Canal de seguridad", bitaReference: "planesSeguridad" },
       { code: "AMB-06", title: "Registro del consumo de agua", bitaReference: null },
@@ -61,7 +62,7 @@ describe("analyzeBitaSheets", () => {
       ["registroAgua", "¿Su empresa cuenta con un registro del consumo de agua?", "Sí", "string", "answered"],
       ["servicioCliente", null, "Sí", "string", "answered"],
       ["CLI-07", "Opiniones públicas", "Sí", "string", "answered"],
-      ["encuestaSatisfaccion", "¿Dispone de una encuesta de satisfacción del empleado?", "Sí", "string", "answered"],
+      ["encuestaSatisfaccion", "¿Dispone la Empresa o el Emprendimiento de una encuesta de satisfacción del empleado?", "Sí", "string", "answered"],
       ["conoceODS", "¿Conoce los ODS?", "Sí", "string", "answered"],
     )], catalog);
     expect(result.suggestions.map(({ code }) => code)).toEqual(["TRA-04", "TRA-05", "TRA-06", "AMB-06", "CLI-06", "CLI-07", "TRA-19"]);
@@ -79,6 +80,66 @@ describe("analyzeBitaSheets", () => {
       ["conoceConsumoEnergetico", null, "Sí", "string", "answered"],
       ["interesDenuncia", "¿Le gustaría tener una política de denuncia?", "Sí", "string", "answered"],
     )], catalog).suggestions).toEqual([]);
+  });
+
+  it("maps the questionnaire across impact areas, even when the catalog titles are worded differently", () => {
+    const yes = (field: string, question: string | null = null) => [field, question, "Sí", "string", "answered"];
+    const result = analyze([sheet(
+      yes("formacionSostenibilidad"),
+      yes("planesSalud"),
+      yes("diversidad"),
+      yes("inclusiónMinoritarios"),
+      yes("evaluacionProveedores"),
+      yes("voluntariado"),
+      yes("donaciones"),
+      yes("satisfaccionClientes"),
+      yes("tratamientoAgua", "¿Cuenta con plantas de tratamiento de aguas residuales?"),
+      yes("presupuestoEficiencia", "¿Cuenta con presupuesto para proyectos de eficiencia energética?"),
+      yes("calidadAireInterior", "¿Dispone de sensores para la calidad del aire interior?"),
+      yes("alianzas", "¿Dispone de alianzas para el ejercicio de la responsabilidad social?"),
+      yes("mejoramientoDesempeño", "¿Tiene prácticas de evaluación del desempeño de los colaboradores?"),
+    )]);
+    expect(result.suggestions.map(({ code }) => code).sort()).toEqual([
+      "AMB-01", "AMB-07", "CLI-08", "COM-04", "COM-08", "COM-10", "COM-11", "COM-13", "GOB-10", "TRA-04", "TRA-11", "TRA-12",
+    ]);
+  });
+
+  it("requires usable figures or declared staffing before proposing evidence for indicators", () => {
+    const result = analyze([sheet(
+      ["colaboradores", null, "Entre 11 y 50 colaboradores", "string", "answered"],
+      ["conoceConsumoAgua", null, "Sí", "string", "answered"],
+      ["consumoAgua", null, "32,5%", "string", "answered"],
+      ["conoceDesechosReciclados", null, "Sí", "string", "answered"],
+      ["desechosReciclados", null, "46 %", "string", "answered"],
+      ["conoceDesechosReutilizados", null, "Sí", "string", "answered"],
+      ["desechosReutilizados", null, "3 toneladas", "string", "answered"],
+      ["conoceRelacionIngreso", null, "Sí", "string", "answered"],
+      ["relacionIngresoSexos", null, "1:1,05", "string", "answered"],
+    )]);
+    expect(result.suggestions.map(({ code }) => code)).toEqual(["AMB-06", "AMB-09", "COM-05", "TRA-01"]);
+  });
+
+  it("does not infer documents from general topics, missing metrics, or zero recycling", () => {
+    const result = analyze([sheet(
+      ["conoceConsumoAgua", "¿Tiene registro del consumo de agua?", "Sí", "string", "answered"],
+      ["consumoAgua", null, "125%", "string", "answered"],
+      ["conoceDesechosReciclados", null, "Sí", "string", "answered"],
+      ["desechosReciclados", null, "0%", "string", "answered"],
+      ["conoceRelacionIngreso", null, "Sí", "string", "answered"],
+      ["relacionIngresoSexos", null, "1:0", "string", "answered"],
+      ["colaboradores", null, "0", "string", "answered"],
+      ["tratamientoAgua", "¿Cuenta con plantas de tratamiento de agua potable?", "Sí", "string", "answered"],
+      ["flota", "¿Cuenta con flota de transporte de carga?", "Sí", "string", "answered"],
+      ["donaciones", null, false, "boolean", "answered"],
+      ["protocoloEmergencias", "¿Cuenta con un protocolo de emergencia?", "Sí", "string", "answered"],
+    )], [{ code: "AMB-06", title: "Registro del consumo de agua", bitaReference: "conoceConsumoAgua" }]);
+    expect(result.suggestions).toEqual([]);
+  });
+
+  it("only suggests built-in links that are available in the active catalog", () => {
+    const workbook = [sheet(["codigoEtica", null, true, "boolean", "answered"], ["voluntariado", null, true, "boolean", "answered"])];
+    expect(analyze(workbook, [{ code: "COM-11", title: "Servicio comunitario", bitaReference: null }]).suggestions.map(({ code }) => code)).toEqual(["COM-11"]);
+    expect(analyze(workbook, []).suggestions).toEqual([]);
   });
 
   it("rejects unrelated and multi-evaluation workbooks", () => {
