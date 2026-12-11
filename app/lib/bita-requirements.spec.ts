@@ -4,12 +4,13 @@ import type { SheetData } from "read-excel-file/browser";
 import { analyzeBitaSheets } from "./bita-requirements";
 
 const headers = ["Campo", "Pregunta", "Respuesta", "Tipo", "Estado", "Depende de", "Parte", "Partes"];
-const sheet = (...rows: SheetData): SheetData => [headers, ...rows];
+const organization = { name: "Organización de prueba", entityType: "emprendimiento" };
+const sheet = (...rows: SheetData): SheetData => [headers, ["nombreEmpresa", null, organization.name, "string", "answered"], ...rows];
+const analyze = (sheets: SheetData[]) => analyzeBitaSheets(sheets, organization);
 
 describe("analyzeBitaSheets", () => {
   it("reads the Bítaca sheet and proposes only the mapped evidence", () => {
-    const result = analyzeBitaSheets([[["Portada"]], sheet(
-      ["nombreEmpresa", null, "Organización de prueba", "string", "answered"],
+    const result = analyze([[["Portada"]], sheet(
       ["tipoEmpresa", null, "Emprendimiento", "string", "answered"],
       ["codigoEtica", null, "Sí", "string", "answered"],
       ["planesSeguridad", null, true, "boolean", "answered"],
@@ -23,7 +24,7 @@ describe("analyzeBitaSheets", () => {
   });
 
   it("ignores unknown, omitted, contradictory and split responses", () => {
-    const result = analyzeBitaSheets([sheet(
+    const result = analyze([sheet(
       ["codigoEtica", null, "yes", "string", "not_asked"],
       ["planesSeguridad", null, "unknown", "string", "answered"],
       ["programaSeparacion", null, "yes", "string", "answered"],
@@ -35,19 +36,33 @@ describe("analyzeBitaSheets", () => {
   });
 
   it("requires both a yes and a usable energy figure", () => {
-    expect(analyzeBitaSheets([sheet(
+    expect(analyze([sheet(
       ["conoceConsumoEnergetico", null, "no", "string", "answered"],
       ["consumoEnergetico", null, 0, "number", "answered"],
     )]).suggestions).toEqual([]);
-    expect(analyzeBitaSheets([sheet(
+    expect(analyze([sheet(
       ["conoceConsumoEnergetico", null, "yes", "string", "answered"],
       ["consumoEnergetico", null, "unknown", "string", "answered"],
     )]).suggestions).toEqual([]);
   });
 
+  it("allows differences in case, spacing, and accents in the same organization name", () => {
+    expect(analyzeBitaSheets([sheet()], { name: " ORGANIZACION   de prueba ", entityType: null }).organizationName).toBe(organization.name);
+  });
+
+  it("rejects another organization or a workbook whose name cannot be identified", () => {
+    expect(() => analyze([[headers, ["nombreEmpresa", null, "Otra organización", "string", "answered"]]])).toThrow("no coincide con el del expediente");
+    expect(() => analyze([[headers, ["codigoEtica", null, "yes", "string", "answered"]]])).toThrow("no se pudo identificar");
+    expect(() => analyze([sheet(["nombreEmpresa", null, "Otra organización", "string", "answered"])])).toThrow("no se pudo identificar");
+  });
+
+  it("rejects a different type when the organization has a registered type", () => {
+    expect(() => analyze([sheet(["tipoEmpresa", null, "empresa", "string", "answered"])])).toThrow("tipo de organización no coincide");
+  });
+
   it("rejects unrelated and multi-evaluation workbooks", () => {
-    expect(() => analyzeBitaSheets([[["Campo", "Respuesta"]]])).toThrow("Estado");
-    expect(() => analyzeBitaSheets([sheet(["campoPersonalizado", null, "yes", "string", "answered"])])).toThrow("No se encontraron campos");
-    expect(() => analyzeBitaSheets([sheet(), sheet()])).toThrow("más de una hoja");
+    expect(() => analyze([[["Campo", "Respuesta"]]])).toThrow("Estado");
+    expect(() => analyze([[headers, ["campoPersonalizado", null, "yes", "string", "answered"]]])).toThrow("No se encontraron campos");
+    expect(() => analyze([sheet(), sheet()])).toThrow("más de una hoja");
   });
 });

@@ -1,9 +1,9 @@
 import { actionErrorMessage, useActionMutation } from "@agent-native/core/client/hooks";
 import { IconFileSpreadsheet, IconUpload } from "@tabler/icons-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Sheet } from "read-excel-file/browser";
 
-import { analyzeBitaSheets, bitaRegistrationCodes, getBitaEntityType, normalizeBitaText, type BitaEntityType, type BitaRequirementCode } from "@/lib/bita-requirements";
+import { analyzeBitaSheets, bitaRegistrationCodes, getBitaEntityType, type BitaEntityType, type BitaRequirementCode } from "@/lib/bita-requirements";
 
 type Props = {
   dossierId: string;
@@ -15,12 +15,12 @@ const entityTypeLabel: Record<BitaEntityType, string> = { empresa: "Empresa", em
 
 export default function BitaRequirementsPanel({ dossierId, organization, requirements }: Props) {
   const apply = useActionMutation("apply-bita-requirements");
+  const panelRef = useRef<HTMLElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [reading, setReading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [preview, setPreview] = useState<ReturnType<typeof analyzeBitaSheets> | null>(null);
   const [omitted, setOmitted] = useState<BitaRequirementCode[]>([]);
-  const [confirmed, setConfirmed] = useState(false);
   const [confirmedType, setConfirmedType] = useState<BitaEntityType | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -28,9 +28,6 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
   const storedType = getBitaEntityType(organization.entityType);
   const entityType = storedType ?? confirmedType;
   const registrationCode = entityType ? bitaRegistrationCodes[entityType] : null;
-  const nameMatches = !!preview?.organizationName && normalizeBitaText(organization.name) === normalizeBitaText(preview.organizationName);
-  const typeMismatch = !!storedType && !!preview?.entityType && storedType !== preview.entityType;
-  const needsConfirmation = !nameMatches || typeMismatch;
   const suggestions = preview ? [...preview.suggestions] : [];
   if (preview && registrationCode) {
     suggestions.unshift({ code: registrationCode, reason: `Documento de registro requerido para ${entityType === "empresa" ? "empresas" : "emprendimientos"}.` });
@@ -38,9 +35,32 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
   const items = suggestions.map((item) => ({ ...item, requirement: requirements.find(({ code }) => item.code === code) }));
   const selected = items.filter(({ code, requirement }) => requirement && !requirement.required && !omitted.includes(code)).map(({ code }) => code);
   const hasRegistrationRequirement = requirements.some(({ code }) => code === registrationCode);
-  const canApply = hasRegistrationRequirement && selected.length > 0 && (!needsConfirmation || confirmed) && !apply.isPending;
+  const canApply = hasRegistrationRequirement && selected.length > 0 && !apply.isPending;
 
   const busy = reading || apply.isPending;
+
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    const doc = panel.ownerDocument;
+
+    const handleOutsideFileDrop = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes("Files") || event.composedPath().includes(panel)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = busy ? "none" : "copy";
+      if (event.type === "drop" && !busy) {
+        setDragging(false);
+        setError("Suelta el Excel en la tarjeta «Sugerir requisitos desde Bítaca» o usa Seleccionar Excel.");
+      }
+    };
+
+    doc.addEventListener("dragover", handleOutsideFileDrop);
+    doc.addEventListener("drop", handleOutsideFileDrop);
+    return () => {
+      doc.removeEventListener("dragover", handleOutsideFileDrop);
+      doc.removeEventListener("drop", handleOutsideFileDrop);
+    };
+  }, [busy]);
 
   function selectFiles(files: FileList | null) {
     if (busy || !files?.length) return;
@@ -48,7 +68,6 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
     setSelectedFile(null);
     setPreview(null);
     setOmitted([]);
-    setConfirmed(false);
     setConfirmedType(null);
     setError("");
     setNotice("");
@@ -77,7 +96,7 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
       } catch {
         throw new Error("No se pudo leer el Excel. Descarga nuevamente el archivo de respuestas de Bítaca e inténtalo otra vez.");
       }
-      setPreview(analyzeBitaSheets(sheets.map(({ data }) => data)));
+      setPreview(analyzeBitaSheets(sheets.map(({ data }) => data), organization));
     } catch (error) {
       setError(error instanceof Error ? error.message : "No se pudo leer el Excel.");
     } finally {
@@ -101,7 +120,32 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
   }
 
   return (
-    <section className="panel bita-requirements-panel" aria-labelledby="bita-requirements-heading" aria-busy={busy}>
+    <section
+      ref={panelRef}
+      className={`panel bita-requirements-panel${dragging && !busy ? " is-dragging" : ""}`}
+      aria-labelledby="bita-requirements-heading"
+      aria-busy={busy}
+      onDragOver={(event) => {
+        event.preventDefault();
+        const canDrop = !busy && event.dataTransfer.types.includes("Files");
+        event.dataTransfer.dropEffect = canDrop ? "copy" : "none";
+        setDragging(canDrop);
+      }}
+      onDragLeave={(event) => {
+        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDragging(false);
+        if (busy) return;
+        if (!event.dataTransfer.files.length) {
+          setError("Arrastra el archivo .xlsx desde tu equipo o selecciónalo con el botón.");
+          return;
+        }
+        const file = selectFiles(event.dataTransfer.files);
+        if (file) void analyzeFile(file);
+      }}
+    >
       <div className="bita-requirements-header">
         <span className="bita-requirements-icon"><IconFileSpreadsheet size={23} stroke={1.7} aria-hidden="true" /></span>
         <div>
@@ -117,30 +161,7 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
             event.currentTarget.value = "";
           }} />
         </label>
-        <div
-          className={`bita-requirements-dropzone${dragging && !busy ? " is-dragging" : ""}`}
-          role="group"
-          aria-label="Zona para soltar el Excel"
-          aria-disabled={busy}
-          onDragOver={(event) => {
-            event.preventDefault();
-            const canDrop = !busy && event.dataTransfer.types.includes("Files");
-            event.dataTransfer.dropEffect = canDrop ? "copy" : "none";
-            setDragging(canDrop);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(event) => {
-            event.preventDefault();
-            setDragging(false);
-            if (busy) return;
-            if (!event.dataTransfer.files.length) {
-              setError("Arrastra el archivo .xlsx desde tu equipo o selecciónalo con el botón.");
-              return;
-            }
-            const file = selectFiles(event.dataTransfer.files);
-            if (file) void analyzeFile(file);
-          }}
-        >
+        <div className="bita-requirements-dropzone" role="group" aria-label="Zona para soltar el Excel" aria-disabled={busy}>
           <IconFileSpreadsheet size={19} stroke={1.7} aria-hidden="true" />
           <span><strong>{dragging && !busy ? "Suelta el Excel aquí" : "O arrastra el Excel aquí"}</strong><small>.xlsx · hasta 5 MB · análisis al soltar</small></span>
         </div>
@@ -148,25 +169,18 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
       <div className="bita-requirements-analysis">
         <div role="status">
           {selectedFile && <strong>{selectedFile.name}</strong>}
-          <p>{reading ? "Analizando las respuestas…" : preview ? "Análisis completado. Revisa la propuesta más abajo." : selectedFile ? (error ? "No se pudo completar el análisis." : "Archivo listo para analizar.") : "Selecciona o arrastra el archivo de respuestas de Bítaca."}</p>
+          <p>{reading ? "Analizando las respuestas…" : preview ? (items.length ? `Análisis completado: ${items.length === 1 ? "1 requisito" : `${items.length} requisitos`} en la propuesta.` : "Análisis completado. No se encontraron requisitos con las reglas del piloto.") : selectedFile ? (error ? "Revisa el aviso para continuar." : "Archivo listo para analizar.") : "Selecciona o arrastra el archivo de respuestas de Bítaca."}</p>
         </div>
         <button type="button" className="primary-button small" disabled={!selectedFile || busy || !!preview} onClick={() => { if (selectedFile) void analyzeFile(selectedFile); }}>
           {reading ? "Analizando…" : "Analizar Excel"}
         </button>
       </div>
+      {error && <p className="form-error" role="alert">{error}</p>}
       {preview && <div className="bita-requirements-review">
         <div className="bita-requirements-source">
           <strong>Revisar propuesta</strong>
-          <p>Organización en el Excel: {preview.organizationName || "sin nombre identificado"}{preview.entityType ? ` · ${entityTypeLabel[preview.entityType]}` : ""}.</p>
+          <p>Organización en el Excel: {preview.organizationName}{preview.entityType ? ` · ${entityTypeLabel[preview.entityType]}` : ""}.</p>
         </div>
-        {needsConfirmation && <label className="bita-requirements-confirm">
-          <input type="checkbox" checked={confirmed} disabled={apply.isPending} onChange={(event) => setConfirmed(event.target.checked)} />
-          <span>
-            {!nameMatches && "No se pudo verificar que el nombre del Excel coincida con el del expediente. "}
-            {typeMismatch && `El tipo del Excel es distinto; se usará el tipo del expediente (${entityTypeLabel[storedType]}). `}
-            Confirmo que este Excel corresponde al expediente de {organization.name}.
-          </span>
-        </label>}
         {!storedType && <label className="bita-requirements-type">
           Tipo de organización para el documento de registro
           <select value={confirmedType ?? ""} onChange={(event) => setConfirmedType(getBitaEntityType(event.target.value))} disabled={apply.isPending}>
@@ -194,7 +208,6 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
           </button>
         </div>
       </div>}
-      {error && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="bita-report-notice" role="status">{notice}</p>}
     </section>
   );
