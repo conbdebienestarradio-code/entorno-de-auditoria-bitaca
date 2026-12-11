@@ -61,10 +61,11 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
       return;
     }
     setSelectedFile(file);
+    return file;
   }
 
-  async function analyzeFile() {
-    if (!selectedFile || busy || preview) return;
+  async function analyzeFile(file: File) {
+    if (busy) return;
     setError("");
     setReading(true);
     try {
@@ -72,7 +73,7 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
       try {
         const { default: readXlsx } = await import("read-excel-file/browser");
         // El Preview puede bloquear los workers creados desde URLs blob.
-        sheets = await readXlsx(selectedFile, { worker: false });
+        sheets = await readXlsx(file, { worker: false });
       } catch {
         throw new Error("No se pudo leer el Excel. Descarga nuevamente el archivo de respuestas de Bítaca e inténtalo otra vez.");
       }
@@ -105,7 +106,7 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
         <span className="bita-requirements-icon"><IconFileSpreadsheet size={23} stroke={1.7} aria-hidden="true" /></span>
         <div>
           <h2 id="bita-requirements-heading">Sugerir requisitos desde Bítaca</h2>
-          <p>Selecciona el Excel de la evaluación de impacto y analízalo para revisar qué evidencias solicitar a <strong>{organization.name}</strong>.</p>
+          <p>Analiza el Excel de la evaluación de impacto para revisar qué evidencias solicitar a <strong>{organization.name}</strong>.</p>
         </div>
       </div>
       <div className="bita-requirements-upload">
@@ -131,11 +132,17 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
           onDrop={(event) => {
             event.preventDefault();
             setDragging(false);
-            selectFiles(event.dataTransfer.files);
+            if (busy) return;
+            if (!event.dataTransfer.files.length) {
+              setError("Arrastra el archivo .xlsx desde tu equipo o selecciónalo con el botón.");
+              return;
+            }
+            const file = selectFiles(event.dataTransfer.files);
+            if (file) void analyzeFile(file);
           }}
         >
           <IconFileSpreadsheet size={19} stroke={1.7} aria-hidden="true" />
-          <span><strong>{dragging && !busy ? "Suelta el Excel aquí" : "O arrastra el Excel aquí"}</strong><small>.xlsx · hasta 5 MB</small></span>
+          <span><strong>{dragging && !busy ? "Suelta el Excel aquí" : "O arrastra el Excel aquí"}</strong><small>.xlsx · hasta 5 MB · análisis al soltar</small></span>
         </div>
       </div>
       <div className="bita-requirements-analysis">
@@ -143,7 +150,7 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
           {selectedFile && <strong>{selectedFile.name}</strong>}
           <p>{reading ? "Analizando las respuestas…" : preview ? "Análisis completado. Revisa la propuesta más abajo." : selectedFile ? (error ? "No se pudo completar el análisis." : "Archivo listo para analizar.") : "Selecciona o arrastra el archivo de respuestas de Bítaca."}</p>
         </div>
-        <button type="button" className="primary-button small" disabled={!selectedFile || busy || !!preview} onClick={() => void analyzeFile()}>
+        <button type="button" className="primary-button small" disabled={!selectedFile || busy || !!preview} onClick={() => { if (selectedFile) void analyzeFile(selectedFile); }}>
           {reading ? "Analizando…" : "Analizar Excel"}
         </button>
       </div>
