@@ -17,6 +17,7 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
   const apply = useActionMutation("apply-bita-requirements");
   const [fileName, setFileName] = useState("");
   const [reading, setReading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [preview, setPreview] = useState<ReturnType<typeof analyzeBitaSheets> | null>(null);
   const [omitted, setOmitted] = useState<BitaRequirementCode[]>([]);
   const [confirmed, setConfirmed] = useState(false);
@@ -39,14 +40,22 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
   const hasRegistrationRequirement = requirements.some(({ code }) => code === registrationCode);
   const canApply = hasRegistrationRequirement && selected.length > 0 && (!needsConfirmation || confirmed) && !apply.isPending;
 
-  async function readFile(file: File) {
-    setFileName(file.name);
+  const busy = reading || apply.isPending;
+
+  async function readFiles(files: FileList | null) {
+    if (busy || !files?.length) return;
+    const file = files[0];
+    setFileName(files.length === 1 ? file.name : "");
     setPreview(null);
     setOmitted([]);
     setConfirmed(false);
     setConfirmedType(null);
     setError("");
     setNotice("");
+    if (files.length > 1) {
+      setError("Carga un solo archivo Excel a la vez.");
+      return;
+    }
     if (!/\.xlsx$/i.test(file.name) || file.size > 5 * 1024 * 1024) {
       setError("Selecciona un archivo .xlsx de hasta 5 MB exportado por Bítaca.");
       return;
@@ -84,7 +93,7 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
   }
 
   return (
-    <section className="panel bita-requirements-panel" aria-labelledby="bita-requirements-heading" aria-busy={reading || apply.isPending}>
+    <section className="panel bita-requirements-panel" aria-labelledby="bita-requirements-heading" aria-busy={busy}>
       <div className="bita-requirements-header">
         <span className="bita-requirements-icon"><IconFileSpreadsheet size={23} stroke={1.7} aria-hidden="true" /></span>
         <div>
@@ -95,13 +104,33 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
       <div className="bita-requirements-upload">
         <label className="outline-button bita-requirements-file">
           <IconUpload size={16} aria-hidden="true" /> {preview ? "Cambiar Excel" : "Seleccionar Excel"}
-          <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Excel de respuestas de Bítaca" disabled={reading || apply.isPending} onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
+          <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Excel de respuestas de Bítaca" disabled={busy} onChange={(event) => {
+            void readFiles(event.currentTarget.files);
             event.currentTarget.value = "";
-            if (file) void readFile(file);
           }} />
         </label>
-        <span>{reading ? "Leyendo respuestas…" : fileName || ".xlsx · hasta 5 MB"}</span>
+        <div
+          className={`bita-requirements-dropzone${dragging && !busy ? " is-dragging" : ""}`}
+          role="group"
+          aria-label="Zona para soltar el Excel"
+          aria-disabled={busy}
+          onDragOver={(event) => {
+            event.preventDefault();
+            const canDrop = !busy && event.dataTransfer.types.includes("Files");
+            event.dataTransfer.dropEffect = canDrop ? "copy" : "none";
+            setDragging(canDrop);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragging(false);
+            void readFiles(event.dataTransfer.files);
+          }}
+        >
+          <IconFileSpreadsheet size={19} stroke={1.7} aria-hidden="true" />
+          <span><strong>{dragging && !busy ? "Suelta el Excel aquí" : "O arrastra el Excel aquí"}</strong><small>.xlsx · hasta 5 MB</small></span>
+        </div>
+        {(reading || fileName) && <span role="status">{reading ? "Leyendo respuestas…" : fileName}</span>}
       </div>
       {preview && <div className="bita-requirements-review">
         <div className="bita-requirements-source">
