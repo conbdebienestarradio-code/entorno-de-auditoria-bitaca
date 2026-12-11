@@ -15,7 +15,7 @@ const entityTypeLabel: Record<BitaEntityType, string> = { empresa: "Empresa", em
 
 export default function BitaRequirementsPanel({ dossierId, organization, requirements }: Props) {
   const apply = useActionMutation("apply-bita-requirements");
-  const [fileName, setFileName] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [reading, setReading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [preview, setPreview] = useState<ReturnType<typeof analyzeBitaSheets> | null>(null);
@@ -42,10 +42,10 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
 
   const busy = reading || apply.isPending;
 
-  async function readFiles(files: FileList | null) {
+  function selectFiles(files: FileList | null) {
     if (busy || !files?.length) return;
     const file = files[0];
-    setFileName(files.length === 1 ? file.name : "");
+    setSelectedFile(null);
     setPreview(null);
     setOmitted([]);
     setConfirmed(false);
@@ -60,12 +60,18 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
       setError("Selecciona un archivo .xlsx de hasta 5 MB exportado por Bítaca.");
       return;
     }
+    setSelectedFile(file);
+  }
+
+  async function analyzeFile() {
+    if (!selectedFile || busy || preview) return;
+    setError("");
     setReading(true);
     try {
       let sheets: Sheet[];
       try {
         const { default: readXlsx } = await import("read-excel-file/browser");
-        sheets = await readXlsx(file);
+        sheets = await readXlsx(selectedFile);
       } catch {
         throw new Error("No se pudo leer el Excel. Descarga nuevamente el archivo de respuestas de Bítaca e inténtalo otra vez.");
       }
@@ -98,14 +104,14 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
         <span className="bita-requirements-icon"><IconFileSpreadsheet size={23} stroke={1.7} aria-hidden="true" /></span>
         <div>
           <h2 id="bita-requirements-heading">Sugerir requisitos desde Bítaca</h2>
-          <p>Carga el Excel de la evaluación de impacto y revisa qué evidencias solicitar a <strong>{organization.name}</strong>.</p>
+          <p>Selecciona el Excel de la evaluación de impacto y analízalo para revisar qué evidencias solicitar a <strong>{organization.name}</strong>.</p>
         </div>
       </div>
       <div className="bita-requirements-upload">
         <label className="outline-button bita-requirements-file">
-          <IconUpload size={16} aria-hidden="true" /> {preview ? "Cambiar Excel" : "Seleccionar Excel"}
+          <IconUpload size={16} aria-hidden="true" /> {selectedFile ? "Cambiar Excel" : "Seleccionar Excel"}
           <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Excel de respuestas de Bítaca" disabled={busy} onChange={(event) => {
-            void readFiles(event.currentTarget.files);
+            selectFiles(event.currentTarget.files);
             event.currentTarget.value = "";
           }} />
         </label>
@@ -124,13 +130,21 @@ export default function BitaRequirementsPanel({ dossierId, organization, require
           onDrop={(event) => {
             event.preventDefault();
             setDragging(false);
-            void readFiles(event.dataTransfer.files);
+            selectFiles(event.dataTransfer.files);
           }}
         >
           <IconFileSpreadsheet size={19} stroke={1.7} aria-hidden="true" />
           <span><strong>{dragging && !busy ? "Suelta el Excel aquí" : "O arrastra el Excel aquí"}</strong><small>.xlsx · hasta 5 MB</small></span>
         </div>
-        {(reading || fileName) && <span role="status">{reading ? "Leyendo respuestas…" : fileName}</span>}
+      </div>
+      <div className="bita-requirements-analysis">
+        <div role="status">
+          {selectedFile && <strong>{selectedFile.name}</strong>}
+          <p>{reading ? "Analizando las respuestas…" : preview ? "Análisis completado. Revisa la propuesta más abajo." : selectedFile ? (error ? "No se pudo completar el análisis." : "Archivo listo para analizar.") : "Selecciona o arrastra el archivo de respuestas de Bítaca."}</p>
+        </div>
+        <button type="button" className="primary-button small" disabled={!selectedFile || busy || !!preview} onClick={() => void analyzeFile()}>
+          {reading ? "Analizando…" : "Analizar Excel"}
+        </button>
       </div>
       {preview && <div className="bita-requirements-review">
         <div className="bita-requirements-source">

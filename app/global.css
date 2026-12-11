@@ -372,8 +372,10 @@
 .bita-requirements-header h2{margin:0 0 5px;color:#0e2c55;font-size:16px}
 .bita-requirements-panel p{margin:0;color:#526176;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
 .bita-requirements-icon{display:grid;width:40px;height:40px;place-items:center;flex:none;border-radius:10px;background:#e8eef6;color:#0e2c55}
-.bita-requirements-upload,.bita-requirements-footer{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px}
-.bita-requirements-upload>span{flex-basis:100%;min-width:0;color:#526176;font-size:12px;overflow-wrap:anywhere}
+.bita-requirements-upload,.bita-requirements-analysis,.bita-requirements-footer{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px}
+.bita-requirements-analysis{padding:12px;border:1px solid #dfe6ee;border-radius:9px;background:#f8fafc}
+.bita-requirements-analysis>div{flex:1 1 180px;min-width:0}
+.bita-requirements-analysis strong{display:block;color:#0e2c55;font-size:13px;overflow-wrap:anywhere}
 .bita-requirements-dropzone{display:flex;align-items:center;gap:10px;flex:1 1 220px;min-height:62px;padding:9px 14px;border:1px dashed #9fb0c4;border-radius:9px;background:#f8fafc;color:#0e2c55;font-size:12px;line-height:1.4}
 .bita-requirements-dropzone>*{pointer-events:none}
 .bita-requirements-dropzone>svg{flex:none}
