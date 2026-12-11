@@ -57,6 +57,16 @@ describe("getBitaOrganizationMismatch", () => {
     expect(getBitaOrganizationMismatch(analyze([sheet()]).organizationName, " ORGANIZACION   de prueba ")).toBeNull();
   });
 
+  it("treats ampersands and the Spanish conjunction as equivalent in either name", () => {
+    expect(getBitaOrganizationMismatch("Pérez y Asociados", "Pérez & Asociados")).toBeNull();
+    expect(getBitaOrganizationMismatch("PÉREZ&Asociados", "Perez y Asociados")).toBeNull();
+  });
+
+  it("still rejects spelling differences and does not replace letters inside words", () => {
+    expect(getBitaOrganizationMismatch("PPérez y Asociados", "Pérez & Asociados")).toContain("no coincide");
+    expect(getBitaOrganizationMismatch("PérezyAsociados", "Pérez & Asociados")).toContain("no coincide");
+  });
+
   it("rejects another organization after analyzing its answers", () => {
     const result = analyze([[headers,
       ["nombreEmpresa", null, "Otra organización", "string", "answered"],

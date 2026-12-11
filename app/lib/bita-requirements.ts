@@ -97,9 +97,10 @@ export function analyzeBitaSheets(sheets: SheetData[]) {
 }
 
 export function getBitaOrganizationMismatch(excelName: string, activeOrganizationName: string) {
-  const normalizedName = normalizeBitaText(excelName);
+  const normalizeName = (name: string) => normalizeBitaText(name.replace(/&/g, " y "));
+  const normalizedName = normalizeName(excelName);
   if (!normalizedName) return "No se pudo identificar la organización en el archivo de Bítaca.";
-  if (normalizedName !== normalizeBitaText(activeOrganizationName)) {
+  if (normalizedName !== normalizeName(activeOrganizationName)) {
     return "El nombre de la organización no coincide con el del expediente seleccionado.";
   }
   return null;
