@@ -7,6 +7,7 @@ import { getDb, schema } from "./db";
 const SECRET_SCOPE_ID = "cbdb-certification-portal";
 
 export class ResendKeyUnavailableError extends Error {}
+export class ResendDeliveryError extends Error {}
 
 export async function getPaymentMailConfiguration() {
   const [settings] = await getDb()
@@ -72,13 +73,41 @@ async function sendPortalEmail(payload: {
   const secret = await readAppSecret({ key: "CBDB_RESEND_API_KEY", scope: "workspace", scopeId: SECRET_SCOPE_ID });
   if (!secret?.value) throw new ResendKeyUnavailableError("El servicio de correo no tiene una clave de Resend disponible.");
 
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${secret.value}`, "Content-Type": "application/json", "User-Agent": "cbdb-certification-portal", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(12000),
-  });
-  if (!response.ok) throw new Error("Resend no aceptó el correo.");
+  let response: Response;
+  try {
+    response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${secret.value}`, "Content-Type": "application/json", "User-Agent": "cbdb-certification-portal", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(12000),
+      redirect: "error",
+    });
+  } catch {
+    throw new ResendDeliveryError("No se recibió respuesta de Resend. Revisa el historial de envíos en Resend antes de reintentar.");
+  }
+  if (response.ok) return;
+
+  const error = await response.json().catch(() => null);
+  const detail = typeof error?.message === "string" ? error.message : "";
+  if (response.status === 401 || error?.name === "restricted_api_key" || error?.name === "suspended_api_key" || /\b(?:API key is (?:invalid|not active)|invalid API key)\b/i.test(detail)) {
+    throw new ResendDeliveryError("Resend no autorizó el envío con la clave API guardada. Verifica que pertenezca a la cuenta correcta y tenga permiso de envío para el dominio del remitente.");
+  }
+  if (response.status === 403 && /\bonly send testing emails\b/i.test(detail)) {
+    throw new ResendDeliveryError("Resend solo permite enviar correos de prueba a la dirección de la cuenta. Configura un remitente de un dominio verificado para notificar a la empresa.");
+  }
+  if (response.status === 403 && /\bnot verified\b/i.test(detail)) {
+    throw new ResendDeliveryError("El dominio del remitente no está verificado en Resend. Verifícalo en Resend o cambia el remitente en Administración → Pagos manuales.");
+  }
+  if (response.status === 403) {
+    throw new ResendDeliveryError("Resend no permite enviar desde el remitente configurado con esta clave. Revisa el dominio y los permisos de envío en Resend.");
+  }
+  if (response.status === 429) {
+    throw new ResendDeliveryError("Resend alcanzó un límite de envío. Revisa la cuota y los límites de tu cuenta antes de reintentar.");
+  }
+  if (response.status >= 500 || error?.name === "concurrent_idempotent_requests") {
+    throw new ResendDeliveryError("Resend no confirmó el envío. Revisa el historial de envíos en Resend antes de reintentar.");
+  }
+  throw new ResendDeliveryError(`Resend rechazó la solicitud de envío (HTTP ${response.status}). Revisa el historial de solicitudes en Resend.`);
 }
 
 function escapeHtml(value: string) {

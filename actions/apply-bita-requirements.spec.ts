@@ -85,6 +85,8 @@ it("writes an additive, atomic, idempotent batch only for an authorized auditor 
       requirements: [...expectedCodes].sort().map((code) => ({ code, title: "Título", requestedEvidence: "Documento" })),
     });
     const actualMail = await vi.importActual<typeof import("../server/payment-mail")>("../server/payment-mail");
+    const resend = vi.fn();
+    vi.stubGlobal("fetch", resend);
     stubs.readAppSecret.mockResolvedValueOnce(null);
     stubs.sendAuditRequirementsEmail.mockImplementationOnce(actualMail.sendAuditRequirementsEmail);
     await expect(notify.run({ dossierId, expectedCodes })).rejects.toMatchObject({
@@ -92,11 +94,40 @@ it("writes an additive, atomic, idempotent batch only for an authorized auditor 
       message: expect.stringContaining("No hay una clave API de Resend disponible"),
     });
     expect(stubs.readAppSecret).toHaveBeenCalledWith({ key: "CBDB_RESEND_API_KEY", scope: "workspace", scopeId: "cbdb-certification-portal" });
-    stubs.sendAuditRequirementsEmail.mockRejectedValueOnce(new Error("Fallo simulado"));
-    await expect(notify.run({ dossierId, expectedCodes })).rejects.toMatchObject({
-      statusCode: 502,
-      message: expect.stringContaining("no confirmó el envío"),
-    });
+    expect(resend).not.toHaveBeenCalled();
+
+    stubs.readAppSecret.mockResolvedValue({ value: "re_simulated_key" });
+    const providerFailures = [
+      [400, "validation_error", "API key is invalid.", "no autorizó el envío con la clave API guardada"],
+      [401, "validation_error", "", "no autorizó el envío con la clave API guardada"],
+      [403, "restricted_api_key", "", "no autorizó el envío con la clave API guardada"],
+      [403, "validation_error", "The private.example.test domain is not verified.", "dominio del remitente no está verificado"],
+      [403, "validation_error", "You can only send testing emails to your own email address.", "solo permite enviar correos de prueba"],
+      [403, "validation_error", "Unexpected restrictions", "no permite enviar desde el remitente"],
+      [429, "daily_quota_exceeded", "", "alcanzó un límite de envío"],
+      [409, "concurrent_idempotent_requests", "", "Revisa el historial de envíos"],
+      [503, "service_unavailable", "", "Revisa el historial de envíos"],
+      [422, "missing_required_field", "", "rechazó la solicitud de envío (HTTP 422)"],
+    ] as const;
+    for (const [status, name, message, expected] of providerFailures) {
+      stubs.sendAuditRequirementsEmail.mockImplementationOnce(actualMail.sendAuditRequirementsEmail);
+      resend.mockResolvedValueOnce(Response.json({ name, message: `${message} detalle-privado` }, { status }));
+      const failure = notify.run({ dossierId, expectedCodes });
+      await expect(failure).rejects.toMatchObject({ statusCode: 502, message: expect.stringContaining(expected) });
+      await expect(failure).rejects.toMatchObject({ message: expect.not.stringContaining("detalle-privado") });
+    }
+
+    stubs.sendAuditRequirementsEmail.mockImplementationOnce(actualMail.sendAuditRequirementsEmail);
+    resend.mockRejectedValueOnce(new TypeError("Simulated network failure"));
+    await expect(notify.run({ dossierId, expectedCodes })).rejects.toThrow("No se recibió respuesta de Resend");
+
+    stubs.sendAuditRequirementsEmail.mockImplementationOnce(actualMail.sendAuditRequirementsEmail);
+    resend.mockResolvedValueOnce(Response.json({ id: "simulated-message" }, { status: 200 }));
+    await expect(notify.run({ dossierId, expectedCodes })).resolves.toEqual({ recipient: "owner@example.test", notifiedCount: 8 });
+    expect(resend).toHaveBeenLastCalledWith("https://api.resend.com/emails", expect.objectContaining({
+      method: "POST",
+      headers: expect.objectContaining({ "Idempotency-Key": expect.stringMatching(/^audit-requirements\//) }),
+    }));
 
     await client.exec("UPDATE cbdb_certification_requirements SET active = false WHERE code = 'GOB-13'");
     await expect(action.run({ dossierId, codes: ["AMB-06"] })).resolves.toEqual({ codes: ["AMB-06"], addedCount: 0 });
@@ -104,6 +135,7 @@ it("writes an additive, atomic, idempotent batch only for an authorized auditor 
     await expect(action.run({ dossierId, codes: ["GOB-01"] })).rejects.toThrow("tipo de organización");
     await expect(action.run({ dossierId, codes: ["AMB-06"] })).resolves.toEqual({ codes: ["AMB-06"], addedCount: 0 });
   } finally {
+    vi.unstubAllGlobals();
     await client.close();
   }
 }, 12000);
