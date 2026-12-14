@@ -9,6 +9,7 @@ import dashboard from "../actions/get-certification-dashboard";
 import createOrganization from "../actions/create-organization";
 import accountRoles from "../actions/get-current-user-roles";
 import manageInvitation from "../actions/manage-dossier-invitation";
+import reviewBitaReport from "../actions/review-bita-report";
 import * as schema from "../drizzle/schema";
 import invitedSignup from "./routes/api/auth/supabase/invited-signup.post";
 import publicSignup from "./routes/api/auth/supabase/signup.post";
@@ -438,34 +439,45 @@ describe("private certification dossier", () => {
     }
   });
 
-  it("shares the extracted Bítaca score without exposing the private report or another company's score", async () => {
+  it("shares the detected score and audit status without exposing private reports or another company's status", async () => {
     const invitee = { authUserId: "score-viewer", userEmail: "score@example.test" };
     const invitationId = crypto.randomUUID();
     const dossierUrl = `/dossier?organizationId=${org}`;
     await db.insert(schema.dossierInvitations).values({ id: invitationId, dossierId: dossier, email: invitee.userEmail, tokenHash: "score-test-hash", expiresAt: new Date(Date.now() + 60_000).toISOString(), invitedBy: auditor.userEmail });
     const report = { fileName: "evaluacion.pdf", pdfBase64: Buffer.from(fixture).toString("base64"), uploadedBy: auditor.userEmail };
+    const reportId = crypto.randomUUID();
     await db.insert(schema.bitaReports).values([
-      { ...report, id: crypto.randomUUID(), organizationId: org, extractedScore: "128.5", finalScore: "125", scoreStatus: "validado", reviewedBy: auditor.userEmail },
+      { ...report, id: reportId, organizationId: org, extractedScore: "128.5" },
       { ...report, id: crypto.randomUUID(), organizationId: otherOrg, extractedScore: "88" },
     ]);
     identity(invitee);
-    expect(await (await get(dossierUrl)).json()).toMatchObject({ organization: null, bitaScore: null, bitaReport: null });
+    expect(await (await get(dossierUrl)).json()).toMatchObject({ organization: null, bitaScore: null, bitaAuditStatus: null, bitaReport: null });
     expect((await post("/accept", { invitationId })).status).toBe(200);
     const guestDashboard = await (await get(dossierUrl)).json();
     expect(guestDashboard.bitaScore).toEqual({ extractedScore: "128.5" });
-    expect(guestDashboard.bitaReport).toBeNull();
-    expect(await (await get(`/dossier?organizationId=${otherOrg}`)).json()).toMatchObject({ organization: null, bitaScore: null, bitaReport: null });
+    expect(guestDashboard).toMatchObject({ bitaAuditStatus: "pendiente_revision", bitaReport: null });
+    expect(await (await get(`/dossier?organizationId=${otherOrg}`)).json()).toMatchObject({ organization: null, bitaScore: null, bitaAuditStatus: null, bitaReport: null });
     expect((await get(`/bita/${org}`)).status).toBe(403);
+    await expect(reviewBitaReport.run({ reportId, finalScore: 125 })).rejects.toMatchObject({ statusCode: 403 });
 
     identity(auditor);
-    expect(await (await get(dossierUrl)).json()).toMatchObject({ bitaScore: { extractedScore: "128.5" }, bitaReport: { extractedScore: "128.5", finalScore: "125" } });
+    await reviewBitaReport.run({ reportId, finalScore: 125 });
+    expect(await (await get(`/dossier?organizationId=${otherOrg}`)).json()).toMatchObject({ bitaAuditStatus: "pendiente_revision" });
     expect((await get(`/bita/${org}`)).status).toBe(200);
 
-    await db.update(schema.bitaReports).set({ extractedScore: null }).where(eq(schema.bitaReports.organizationId, org));
+    identity({ authUserId: "owner-a", userEmail: "owner-a@example.test" });
+    expect(await (await get(dossierUrl)).json()).toMatchObject({ bitaScore: { extractedScore: "128.5" }, bitaAuditStatus: "validado", bitaReport: { extractedScore: "128.5", finalScore: "125" } });
+
     identity(invitee);
-    expect(await (await get(dossierUrl)).json()).toMatchObject({ bitaScore: { extractedScore: null }, bitaReport: null });
+    const validatedDashboard = await (await get(dossierUrl)).json();
+    expect(validatedDashboard.bitaScore).toEqual({ extractedScore: "128.5" });
+    expect(validatedDashboard).toMatchObject({ bitaAuditStatus: "validado", bitaReport: null });
+    expect(JSON.stringify(validatedDashboard)).not.toContain("evaluacion.pdf");
+    expect((await get(`/bita/${org}`)).status).toBe(403);
+    await db.update(schema.bitaReports).set({ extractedScore: null }).where(eq(schema.bitaReports.organizationId, org));
+    expect(await (await get(dossierUrl)).json()).toMatchObject({ bitaScore: { extractedScore: null }, bitaAuditStatus: "validado", bitaReport: null });
     await db.delete(schema.bitaReports).where(eq(schema.bitaReports.organizationId, org));
-    expect(await (await get(dossierUrl)).json()).toMatchObject({ bitaScore: null, bitaReport: null });
+    expect(await (await get(dossierUrl)).json()).toMatchObject({ bitaScore: null, bitaAuditStatus: null, bitaReport: null });
   });
 
   it("refreshes the same in-portal invitation even if the resend email fails", async () => {

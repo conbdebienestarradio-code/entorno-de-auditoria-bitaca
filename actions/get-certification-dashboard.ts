@@ -27,6 +27,7 @@ export async function getCertificationDashboard(identity: PortalIdentity, { area
   const [bitaReport] = organization
     ? await db.select({ id: schema.bitaReports.id, fileName: schema.bitaReports.fileName, extractedScore: schema.bitaReports.extractedScore, finalScore: schema.bitaReports.finalScore, scoreStatus: schema.bitaReports.scoreStatus, uploadedAt: schema.bitaReports.uploadedAt, reviewedAt: schema.bitaReports.reviewedAt }).from(schema.bitaReports).where(eq(schema.bitaReports.organizationId, organization.id)).limit(1)
     : [];
+  const bitaAuditStatus = bitaReport?.scoreStatus === "validado" ? "validado" : bitaReport ? "pendiente_revision" : null;
   const [rifDocument] = organization
     ? await db.select({ id: schema.rifDocuments.id, fileName: schema.rifDocuments.fileName, uploadedAt: schema.rifDocuments.uploadedAt }).from(schema.rifDocuments).where(eq(schema.rifDocuments.organizationId, organization.id)).limit(1)
     : [];
@@ -64,7 +65,7 @@ export async function getCertificationDashboard(identity: PortalIdentity, { area
     .where(eq(invites.dossierId, dossier.id)).orderBy(asc(invites.email)) : [];
   return { roles, organizations: organizations.map(({ id, name }) => ({ id, name })), legacyRequestedCount, organization: organization ? {
     ...organization, ownerEmail: isDossierGuest ? "" : organization.ownerEmail, rif: isDossierGuest ? null : organizationPrivateDetails?.rif ?? null, annualRevenue: isDossierGuest ? null : organizationPrivateDetails?.annualRevenue ?? null,
-  } : null, dossier: dossier && isDossierGuest ? { id: dossier.id, organizationId: dossier.organizationId, status: dossier.status, applicationPaymentStatus: dossier.applicationPaymentStatus, certificationPaymentStatus: dossier.certificationPaymentStatus } : dossier, requirements, canManageRequirements, isDossierGuest, evidenceFiles, invitations: invitations.map(({ email, expiresAt, acceptedBy }) => ({ email, expiresAt, accepted: Boolean(acceptedBy) })), bitaScore: bitaReport ? { extractedScore: bitaReport.extractedScore } : null, bitaReport: isDossierGuest ? null : bitaReport ?? null, rifDocument: isDossierGuest ? null : rifDocument ?? null, hasRifDocument: Boolean(rifDocument), paymentQuote };
+  } : null, dossier: dossier && isDossierGuest ? { id: dossier.id, organizationId: dossier.organizationId, status: dossier.status, applicationPaymentStatus: dossier.applicationPaymentStatus, certificationPaymentStatus: dossier.certificationPaymentStatus } : dossier, requirements, canManageRequirements, isDossierGuest, evidenceFiles, invitations: invitations.map(({ email, expiresAt, acceptedBy }) => ({ email, expiresAt, accepted: Boolean(acceptedBy) })), bitaScore: bitaReport ? { extractedScore: bitaReport.extractedScore } : null, bitaAuditStatus, bitaReport: isDossierGuest ? null : bitaReport ?? null, rifDocument: isDossierGuest ? null : rifDocument ?? null, hasRifDocument: Boolean(rifDocument), paymentQuote };
 }
 
 export default defineAction({
