@@ -27,6 +27,7 @@ const dossier = "ca540988-7bc9-4ae5-96e8-fa8297900e34";
 const otherDossier = "20b00cbc-b0e6-4f69-a6fc-27825d932ab3";
 const email = "member@example.test";
 const auditor = { authUserId: "auditor-1", userEmail: "audit@example.test" };
+const administrator = { authUserId: "admin-1", userEmail: "admin@example.test" };
 const member = { authUserId: "member-1", userEmail: email };
 const fixture = "%PDF-1.7\nfixture\n";
 const ui = { caller: "frontend" as const };
@@ -61,7 +62,10 @@ beforeAll(async () => {
   for (const { tag } of journal.entries) await client.exec(readFileSync(`drizzle/migrations/${tag}.sql`, "utf8"));
   await db.insert(schema.organizations).values([{ id: org, name: "Empresa A", ownerEmail: "owner-a@example.test", annualRevenue: "100000" }, { id: otherOrg, name: "Empresa B", ownerEmail: "owner-b@example.test" }]);
   await db.insert(schema.dossiers).values([{ id: dossier, organizationId: org }, { id: otherDossier, organizationId: otherOrg }]);
-  await db.insert(schema.portalUserRoles).values({ authUserId: auditor.authUserId, userEmail: auditor.userEmail, role: "auditor" });
+  await db.insert(schema.portalUserRoles).values([
+    { authUserId: auditor.authUserId, userEmail: auditor.userEmail, role: "auditor" },
+    { authUserId: administrator.authUserId, userEmail: administrator.userEmail, role: "admin" },
+  ]);
   await db.insert(schema.requirements).values(["fixture", "not-requested", "legacy"].map((id) => ({ id, code: id, area: "Gobernanza", title: id, instructions: "Adjunta", requestedEvidence: "Documento", maxFiles: 1 })));
   await db.insert(schema.dossierRequirements).values([
     { dossierId: dossier, requirementId: "fixture", required: true, updatedBy: auditor.userEmail },
@@ -82,6 +86,14 @@ describe("private certification dossier", () => {
     expect(await dashboard.run({ organizationId: org })).toMatchObject({ roles: ["auditor"], organizations, dossier: { id: dossier, organizationId: org }, isDossierGuest: false });
     expect(await dashboard.run({ organizationId: otherOrg })).toMatchObject({ roles: ["auditor"], organizations, dossier: { id: otherDossier, organizationId: otherOrg }, isDossierGuest: false });
     expect(await dashboard.run({ organizationId: "0b535765-5e14-419b-aa62-70bbe31845fc" })).toMatchObject({ roles: ["auditor"], organizations, organization: null, dossier: null });
+  });
+
+  it("returns the administrator's full list only to authorized accounts", async () => {
+    identity(administrator);
+    expect(await accountRoles.run({ include: "organizations" })).toMatchObject({ email: administrator.userEmail, roles: ["admin"], organizations: [{ id: org }, { id: otherOrg }] });
+    identity({ authUserId: "owner-a", userEmail: "owner-a@example.test" });
+    expect(await accountRoles.run({ include: "organizations" })).toMatchObject({ email: "owner-a@example.test", roles: [], organizations: [{ id: org }] });
+    expect(await dashboard.run({ organizationId: otherOrg })).toMatchObject({ organization: null, dossier: null });
   });
 
   it("sends only an auditor-authorized invitation tied to the selected dossier", async () => {

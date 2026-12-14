@@ -1,4 +1,5 @@
 import { actionErrorMessage, useActionMutation, useActionQuery } from "@agent-native/core/client/hooks";
+import { useSession } from "@agent-native/core/client/use-session";
 import { signOutFromPortal } from "@/lib/supabase-auth";
 import PortalAdminWorkspace from "@/components/portal-admin-workspace";
 import OrganizationRegistrationDetails from "@/components/organization-registration-details";
@@ -46,6 +47,8 @@ export function meta() {
 }
 
 export default function HomeRoute() {
+  const { session } = useSession();
+  const accountEmail = session?.email;
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedOrganizationId = searchParams.get("empresa") ?? "";
   const selectedSection = portalSections.find((section) => portalNavigation[section].slug === searchParams.get("vista")) ?? "Inicio";
@@ -60,7 +63,11 @@ export default function HomeRoute() {
   }, [setSearchParams]);
   const setActiveNav = (section: PortalSection) => updatePortalLocation({ section });
   const [showCreateOrganization, setShowCreateOrganization] = useState(false);
-  const { data: dashboard, isLoading, isFetching, error, refetch } = useActionQuery("get-certification-dashboard", { organizationId: selectedOrganizationId || undefined }, { placeholderData: (previous) => previous });
+  const { data: dashboard, isLoading, isFetching, error, refetch } = useActionQuery("get-certification-dashboard", { organizationId: selectedOrganizationId || undefined }, {
+    enabled: Boolean(accountEmail) && selectedSection !== "Administración",
+    queryKeyScope: [accountEmail],
+    placeholderData: (previous, previousQuery) => previousQuery?.queryKey[3] === accountEmail ? previous : undefined,
+  });
   const mismatchedDashboard = Boolean(dashboard && (
     (selectedOrganizationId && dashboard.organization?.id !== selectedOrganizationId) ||
     (dashboard.dossier && dashboard.dossier.organizationId !== dashboard.organization?.id)
@@ -70,11 +77,17 @@ export default function HomeRoute() {
   const companyNotFound = Boolean(selectedOrganizationId && dashboard && !isFetching && !dashboard.organizations.some(({ id }) => id === selectedOrganizationId));
   const companyUnavailable = !data && Boolean(error || (mismatchedDashboard && !isFetching));
   const pendingInvitations = dashboard?.pendingInvitations ?? [];
-  const { data: roleData, isLoading: rolesLoading, error: rolesError } = useActionQuery("get-current-user-roles", { include: "organizations" });
-  const organizations = dashboard?.organizations ?? roleData?.organizations ?? [];
+  const { data: accountAccess, isFetching: rolesLoading, error: rolesError, refetch: refetchRoles } = useActionQuery("get-current-user-roles", { include: "organizations" }, {
+    enabled: Boolean(accountEmail),
+    queryKeyScope: [accountEmail],
+    batchRefetches: false,
+  });
+  const roleData = accountEmail && accountAccess?.email.toLowerCase() === accountEmail.toLowerCase() ? accountAccess : undefined;
+  const organizations = roleData?.organizations ?? [];
+  const organizationListStatus = roleData ? `${organizations.length} empresas disponibles` : rolesError ? "No se pudo consultar la lista" : "Consultando empresas…";
   const queryClient = useQueryClient();
   const refreshCompanyRequirements = (organizationId: string) => queryClient.invalidateQueries({
-    queryKey: ["action", "get-certification-dashboard", { organizationId }],
+    queryKey: ["action", "get-certification-dashboard", { organizationId }, accountEmail],
     exact: true,
   });
   const createOrganization = useActionMutation("create-organization");
@@ -84,12 +97,13 @@ export default function HomeRoute() {
   });
   const notifyRequirements = useActionMutation("notify-dossier-requirements", { skipActionQueryInvalidation: true });
   const [auditMailResult, setAuditMailResult] = useState<{ key: string; sent: boolean; message: string } | null>(null);
-  const assignedRoles = dashboard?.roles ?? roleData?.roles ?? [];
+  const assignedRoles = roleData?.roles ?? [];
   const isAuditor = assignedRoles.includes("auditor");
   const isAdmin = assignedRoles.includes("admin");
   const canAudit = isAuditor || isAdmin;
   const roleLabels = [isAdmin ? "Administrador" : null, isAuditor ? "Auditor" : null].filter(Boolean);
-  const isDossierGuest = !canAudit && (data?.isDossierGuest ?? false);
+  const roleStatus = roleData ? "Sin rol de administrador ni auditor" : rolesError ? "Permisos sin confirmar" : "Consultando permisos…";
+  const isDossierGuest = selectedSection !== "Administración" && !canAudit && (data?.isDossierGuest ?? false);
   const activeNav = isDossierGuest ? "Expediente" : selectedSection;
   const [activeArea, setActiveArea] = useState<Area>("Todas");
   const [search, setSearch] = useState("");
@@ -132,7 +146,6 @@ export default function HomeRoute() {
   const auditMailKey = JSON.stringify([dossier?.id, organization?.ownerEmail, requestedCodes]);
   const auditMailStatus = auditMailResult?.key === auditMailKey ? auditMailResult : null;
   const canNotifyRequirements = Boolean(canAudit && dossier && organization && requestedCodes.length && !legacyRequestedCount && !auditMailStatus?.sent && !setDossierRequirement.isPending && !notifyRequirements.isPending);
-  const accountEmail = roleData?.email ?? organization?.ownerEmail;
   const canUploadEvidence = isDossierGuest || Boolean(organization && roleData?.email?.toLowerCase() === organization.ownerEmail.toLowerCase());
   const evidenceByRequirement = useMemo(() => {
     const grouped = new Map<string, NonNullable<typeof data>["evidenceFiles"]>();
@@ -146,8 +159,8 @@ export default function HomeRoute() {
   const canDownloadCertificationSeal = Boolean(organization?.certificationStatus === "aprobada" && (isAdmin || accountEmail?.toLowerCase() === organization.ownerEmail.toLowerCase()));
 
   useEffect(() => {
-    if (!selectedOrganizationId && organization?.id) updatePortalLocation({ organizationId: organization.id });
-  }, [organization?.id, selectedOrganizationId, updatePortalLocation]);
+    if (selectedSection !== "Administración" && !selectedOrganizationId && organization?.id) updatePortalLocation({ organizationId: organization.id });
+  }, [organization?.id, selectedOrganizationId, selectedSection, updatePortalLocation]);
 
   async function acceptInvitation(invitationId: string) {
     if (acceptingInvitationId) return;
@@ -291,8 +304,8 @@ export default function HomeRoute() {
         </div>
         <div className="brand-caption">PORTAL DE CERTIFICACIÓN</div>
         <div className="workspace-label">EMPRESAS Y EXPEDIENTES</div>
-        <div className="org-switcher-wrap"><button className="org-switcher" type="button" aria-label={`Empresa seleccionada: ${selectedCompany?.name ?? "ninguna"}`} aria-expanded={organizationMenuOpen} aria-controls="org-switcher-menu" onClick={() => setOrganizationMenuOpen((open) => !open)}><span className="org-avatar">{selectedCompany?.name.slice(0, 1).toUpperCase() ?? "O"}</span><span className="org-switcher-copy"><strong>{selectedCompany?.name ?? "Selecciona una empresa"}</strong><small>{organizations.length} empresas disponibles</small></span><IconChevronDown className={`org-switcher-chevron ${organizationMenuOpen ? "is-open" : ""}`} size={16} /></button>{organizationMenuOpen && <div className="org-switcher-menu" id="org-switcher-menu">{organizations.length ? organizations.map((item) => <button className={`org-switcher-option ${selectedCompany?.id === item.id ? "is-selected" : ""}`} type="button" key={item.id} aria-pressed={selectedCompany?.id === item.id} onClick={() => { if (item.id !== selectedOrganizationId) updatePortalLocation({ organizationId: item.id }); setExpandedAuditAreas(new Set()); setActiveArea("Todas"); setSearch(""); setOrganizationMenuOpen(false); setShowCreateOrganization(false); setRegistrationNotice(""); }}><span>{item.name}</span>{selectedCompany?.id === item.id && <strong>Seleccionada</strong>}</button>) : <p>No hay empresas registradas.</p>}</div>}</div>
-        {!isDossierGuest && <button className="new-organization-link" type="button" onClick={() => { setShowCreateOrganization(true); setRegistrationNotice(""); setActiveNav("Inicio"); }}>+ Agregar empresa</button>}
+        <div className="org-switcher-wrap"><button className="org-switcher" type="button" aria-label={`Empresa seleccionada: ${selectedCompany?.name ?? "ninguna"}`} aria-expanded={organizationMenuOpen} aria-controls="org-switcher-menu" onClick={() => setOrganizationMenuOpen((open) => !open)}><span className="org-avatar">{selectedCompany?.name.slice(0, 1).toUpperCase() ?? "O"}</span><span className="org-switcher-copy"><strong>{selectedCompany?.name ?? "Selecciona una empresa"}</strong><small>{organizationListStatus}</small></span><IconChevronDown className={`org-switcher-chevron ${organizationMenuOpen ? "is-open" : ""}`} size={16} /></button>{organizationMenuOpen && <div className="org-switcher-menu" id="org-switcher-menu">{organizations.length ? organizations.map((item) => <button className={`org-switcher-option ${selectedCompany?.id === item.id ? "is-selected" : ""}`} type="button" key={item.id} aria-pressed={selectedCompany?.id === item.id} onClick={() => { if (item.id !== selectedOrganizationId) updatePortalLocation({ organizationId: item.id }); setExpandedAuditAreas(new Set()); setActiveArea("Todas"); setSearch(""); setOrganizationMenuOpen(false); setShowCreateOrganization(false); setRegistrationNotice(""); }}><span>{item.name}</span>{selectedCompany?.id === item.id && <strong>Seleccionada</strong>}</button>) : <p>{roleData ? "No hay empresas registradas." : organizationListStatus}</p>}</div>}</div>
+        {roleData && !isDossierGuest && <button className="new-organization-link" type="button" onClick={() => { setShowCreateOrganization(true); setRegistrationNotice(""); setActiveNav("Inicio"); }}>+ Agregar empresa</button>}
         <div className="nav-section-label">PRINCIPAL</div>
         <nav className="side-nav" aria-label="Navegación principal">
           {portalSections.filter((label) => {
@@ -308,14 +321,19 @@ export default function HomeRoute() {
         <div className="sidebar-bottom">
           <div className="help-card"><div className="help-icon"><IconHelpCircle size={18} /></div><strong>¿Necesitas ayuda?</strong><p>El equipo CBDB puede orientarte durante tu proceso.</p><span className="help-contact">Consulta los canales de atención publicados por CBDB.</span></div>
           <div className="account-area">
-            <button className="profile-row" type="button" aria-expanded={accountMenuOpen} aria-controls="portal-account-menu" onClick={() => setAccountMenuOpen(!accountMenuOpen)}><span className="profile-avatar">{accountEmail?.slice(0, 1).toUpperCase() ?? "U"}</span><span><strong>Mi cuenta</strong><small>{roleLabels.length ? roleLabels.join(" · ") : rolesLoading ? "Consultando permisos…" : rolesError ? "Permisos no disponibles" : "Sin roles asignados"}</small></span><IconChevronDown className="profile-chevron" size={16} /></button>
-            {accountMenuOpen && <div className="account-menu" id="portal-account-menu"><div className="account-menu-heading"><strong>Cuenta del portal</strong><span>{accountEmail ?? "Sesión iniciada"}</span></div><div className="account-menu-roles" aria-label="Roles asignados">{roleLabels.length ? roleLabels.map((role) => <span className="account-role-pill" key={role}>{role}</span>) : <span className="account-role-status">{rolesLoading ? "Consultando permisos…" : rolesError ? "No fue posible consultar los permisos." : "No hay roles asignados."}</span>}</div>{pendingInvitations.length > 0 && <a className="account-menu-action" href="#pending-invitations-heading" onClick={() => { setAccountMenuOpen(false); setMobileOpen(false); }}>Invitaciones pendientes ({pendingInvitations.length})</a>}{logoutError && <p className="account-menu-error" role="alert">{logoutError}</p>}<button className="account-menu-action" type="button" onClick={handleSignOut}>Cerrar sesión</button></div>}
+            <button className="profile-row" type="button" aria-expanded={accountMenuOpen} aria-controls="portal-account-menu" onClick={() => setAccountMenuOpen(!accountMenuOpen)}><span className="profile-avatar">{accountEmail?.slice(0, 1).toUpperCase() ?? "U"}</span><span><strong>Mi cuenta</strong><small>{roleLabels.length ? roleLabels.join(" · ") : roleStatus}</small></span><IconChevronDown className="profile-chevron" size={16} /></button>
+            {accountMenuOpen && <div className="account-menu" id="portal-account-menu"><div className="account-menu-heading"><strong>Cuenta del portal</strong><span>{accountEmail ?? "Sesión iniciada"}</span></div><div className="account-menu-roles" aria-label="Roles asignados">{roleLabels.length ? roleLabels.map((role) => <span className="account-role-pill" key={role}>{role}</span>) : <span className="account-role-status">{roleStatus}</span>}</div>{pendingInvitations.length > 0 && <a className="account-menu-action" href="#pending-invitations-heading" onClick={() => { setAccountMenuOpen(false); setMobileOpen(false); }}>Invitaciones pendientes ({pendingInvitations.length})</a>}{logoutError && <p className="account-menu-error" role="alert">{logoutError}</p>}<button className="account-menu-action" type="button" onClick={handleSignOut}>Cerrar sesión</button></div>}
           </div>
         </div>
       </aside>
 
       <main className="portal-main">
         <header className="topbar"><button className="icon-button mobile-menu" aria-label="Abrir menú" onClick={() => setMobileOpen(true)}><IconMenu2 size={20} /></button><div className="breadcrumbs"><span>Portal privado</span><IconChevronRight size={15} /><strong>{activeNav}</strong></div><div className="topbar-actions"><span className="secure-label"><IconLock size={15} /> Espacio seguro</span><div className="notification-wrap"><button className="notification-button" aria-label="Notificaciones" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><IconBell size={19} /></button>{notificationsOpen && <div className="notification-popover"><strong>Notificaciones</strong><p>Aún no tienes avisos en tu portal.</p></div>}</div><button className="topbar-account" onClick={handleSignOut}>Cerrar sesión</button></div></header>
+
+        {accountEmail && <div className="portal-session-summary" aria-label="Cuenta activa">
+          <span>Sesión iniciada como <strong>{accountEmail}</strong></span>
+          <span className="portal-session-role" aria-live="polite">{roleLabels.length ? roleLabels.join(" · ") : roleStatus}</span>
+        </div>}
 
         <div className="page-content">
           {pendingInvitations.length > 0 && <section className="panel dossier-mail-panel" aria-labelledby="pending-invitations-heading">
@@ -381,9 +399,15 @@ export default function HomeRoute() {
           </>}
 
           </>}
+          {!roleData && rolesError && <div role="alert">
+            <p className="load-error">No se pudieron comprobar tus permisos ni cargar la lista de empresas.</p>
+            <button className="outline-button small" type="button" disabled={rolesLoading} onClick={() => void refetchRoles()}>Reintentar consulta de acceso</button>
+          </div>}
+          {activeNav === "Administración" && !roleData && !rolesError && <div className="loading-screen" role="status"><span className="loading-spinner" /> Consultando permisos de Administración…</div>}
+          {activeNav === "Administración" && roleData && !isAdmin && <p className="load-error" role="alert">Esta cuenta no tiene permiso para acceder a Administración.</p>}
           {activeNav === "Administración" && isAdmin && <>
             <div className="welcome-row"><div><div className="eyebrow">ADMINISTRACIÓN DEL SITIO</div><h1>Gestión del portal<span className="title-period">.</span></h1><p className="page-intro">Tu rol de Administrador está asignado para este espacio.</p></div><span className="status-tag">Administrador</span></div>
-            <PortalAdminWorkspace />
+            <PortalAdminWorkspace key={accountEmail} />
           </>}
 
           {activeNav !== "Administración" && companyUnavailable && <div role="alert">

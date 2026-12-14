@@ -1,5 +1,7 @@
 import { useActionMutation, useActionQuery } from "@agent-native/core/client/hooks";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router";
 import { IconArrowRight, IconBook2, IconChevronDown, IconCreditCard, IconDownload, IconFileText, IconLock } from "@tabler/icons-react";
 import { reextractCertificationManual, uploadCertificationManual } from "@/lib/certification-manual";
 import { certificationManualSharedContent } from "@/lib/certification-manual-shared-content";
@@ -16,9 +18,18 @@ const initialManualContent: CertificationManualContent = { title: "Manual de Uso
 const emptyRangeDraft: TariffRangeDraft = { minimumRevenue: "", maximumRevenue: "", applicationFee: "", annualCertificationFee: "" };
 const createManualSection = (): CertificationManualSection => ({ id: crypto.randomUUID(), title: "", body: "" });
 const areas = ["Gobernanza", "Trabajadores", "Clientes", "Comunidad", "Medio Ambiente"] as const;
+const adminSections = ["requirements", "costs", "payments", "exports", "manual"] as const;
 
 export default function PortalAdminWorkspace() {
-  const { data, isLoading, error } = useActionQuery("get-administration-data", {});
+  const { data, isLoading, error, isFetching, refetch } = useActionQuery("get-administration-data", {});
+  const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeSection = adminSections.find((section) => section === searchParams.get("panel")) ?? "requirements";
+  const setActiveSection = (section: (typeof adminSections)[number]) => setSearchParams((current) => {
+    const next = new URLSearchParams(current);
+    next.set("panel", section);
+    return next;
+  }, { replace: true, preventScrollReset: true });
   const createRequirement = useActionMutation("create-catalog-requirement");
   const updateRequirement = useActionMutation("update-catalog-requirement");
   const setRequirementActive = useActionMutation("set-catalog-requirement-active");
@@ -31,16 +42,14 @@ export default function PortalAdminWorkspace() {
   const [instructions, setInstructions] = useState("");
   const [evidence, setEvidence] = useState("");
   const [bitaReference, setBitaReference] = useState("");
-  const saveTariffs = useActionMutation("save-certification-tariffs");
+  const saveTariffs = useActionMutation("save-certification-tariffs", { skipActionQueryInvalidation: true });
   const publishTariffs = useActionMutation("publish-certification-tariffs");
   const saveManualContent = useActionMutation("save-certification-manual");
   const publishManual = useActionMutation("publish-certification-manual");
-  const [currency, setCurrency] = useState("");
-  const [ranges, setRanges] = useState<TariffRange[]>([]);
+  const [tariffEdits, setTariffEdits] = useState<{ currency: string; ranges: TariffRange[] } | null>(null);
   const [rangeDraft, setRangeDraft] = useState<TariffRangeDraft>(emptyRangeDraft);
   const [tariffError, setTariffError] = useState("");
   const [tariffNotice, setTariffNotice] = useState("");
-  const [activeSection, setActiveSection] = useState<"requirements" | "costs" | "payments" | "exports" | "manual">("requirements");
   const [paymentRecipient, setPaymentRecipient] = useState("Janeth.perez@jorgealvarado.net");
   const [paymentSender, setPaymentSender] = useState("");
   const [resendApiKey, setResendApiKey] = useState("");
@@ -74,12 +83,6 @@ export default function PortalAdminWorkspace() {
   }, [data?.manual]);
 
   useEffect(() => {
-    if (!data?.tariffs) return;
-    setCurrency(data.tariffs.draftCurrency);
-    setRanges(data.tariffs.draftRanges);
-  }, [data?.tariffs]);
-
-  useEffect(() => {
     getPaymentMailSettings().then((settings) => {
       setPaymentRecipient(settings.recipientEmail);
       setPaymentSender(settings.senderEmail);
@@ -89,7 +92,19 @@ export default function PortalAdminWorkspace() {
 
   const savedCurrency = data?.tariffs?.draftCurrency ?? "";
   const savedRanges = data?.tariffs?.draftRanges ?? [];
+  const currency = tariffEdits?.currency ?? savedCurrency;
+  const ranges = tariffEdits?.ranges ?? savedRanges;
   const hasUnsavedChanges = currency !== savedCurrency || JSON.stringify(ranges) !== JSON.stringify(savedRanges);
+  const hasUnaddedRange = Object.values(rangeDraft).some(Boolean);
+  useEffect(() => {
+    if (!hasUnsavedChanges && !hasUnaddedRange) return;
+    const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warnBeforeLeaving);
+    return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+  }, [hasUnsavedChanges, hasUnaddedRange]);
   const formatAmount = (amount: number, currentCurrency: string) => new Intl.NumberFormat("es", { style: "currency", currency: currentCurrency }).format(amount);
 
   const addRange = (event: FormEvent<HTMLFormElement>) => {
@@ -105,13 +120,13 @@ export default function PortalAdminWorkspace() {
       setTariffError("Este rango se cruza con otro tramo configurado.");
       return;
     }
-    setRanges((current) => [...current, {
+    setTariffEdits({ currency, ranges: [...ranges, {
       id: crypto.randomUUID(),
       minimumRevenue,
       maximumRevenue,
       applicationFee: Number(rangeDraft.applicationFee),
       annualCertificationFee: Number(rangeDraft.annualCertificationFee),
-    }].sort((left, right) => left.minimumRevenue - right.minimumRevenue));
+    }].sort((left, right) => left.minimumRevenue - right.minimumRevenue) });
     setRangeDraft(emptyRangeDraft);
     setTariffError("");
     setTariffNotice("");
@@ -172,10 +187,15 @@ export default function PortalAdminWorkspace() {
     setTariffError("");
     setTariffNotice("");
     try {
-      await saveTariffs.mutateAsync({ currency, ranges });
+      const { tariffs } = await saveTariffs.mutateAsync({ currency, ranges });
+      await queryClient.cancelQueries({ queryKey: ["action", "get-administration-data", {}], exact: true });
+      queryClient.setQueryData<typeof data>(["action", "get-administration-data", {}], (current) => current ? { ...current, tariffs } : undefined);
+      setTariffEdits((current) => current === tariffEdits ? null : current);
       setTariffNotice("Borrador guardado. Los costos públicos no cambian hasta que los publiques.");
-    } catch {
-      setTariffError("No se pudo guardar el borrador. Verifica que los tramos no se superpongan.");
+    } catch (error) {
+      setTariffError(error && typeof error === "object" && "status" in error && error.status === 400
+        ? "No se pudo guardar el borrador. Revisa la moneda y los límites de los tramos."
+        : "No se pudo confirmar el guardado. Tus cambios siguen en el formulario; vuelve a intentarlo.");
     }
   };
 
@@ -353,7 +373,9 @@ export default function PortalAdminWorkspace() {
 
     <section id="admin-costs-panel" className="panel tariff-configuration-panel" role="tabpanel" aria-labelledby="admin-costs-tab" tabIndex={0} hidden={activeSection !== "costs"}>
       <div className="panel-heading"><div><div className="eyebrow">COSTOS DE APLICACIÓN Y CERTIFICACIÓN</div><h2>Tramos por ingresos anuales</h2><p>Los cambios se guardan como borrador y requieren publicación explícita.</p></div><IconCreditCard size={22} /></div>
-      <label className="tariff-currency-label">Moneda (código ISO 4217)<input disabled={ranges.length > 0} required minLength={3} maxLength={3} pattern="[A-Za-z]{3}" value={currency} onChange={(event) => setCurrency(event.target.value.toUpperCase())} placeholder="USD, EUR…" /></label>
+      {isLoading && <p className="tariff-field-hint" role="status">Cargando el borrador de costos…</p>}
+      {error && <div role="alert"><p className="form-error">No se pudo actualizar la configuración de costos.</p><button className="outline-button small" type="button" disabled={isFetching} onClick={() => void refetch()}>Reintentar carga de costos</button></div>}
+      <label className="tariff-currency-label">Moneda (código ISO 4217)<input disabled={!data || ranges.length > 0} required minLength={3} maxLength={3} pattern="[A-Za-z]{3}" value={currency} onChange={(event) => setTariffEdits({ currency: event.target.value.toUpperCase(), ranges })} placeholder="USD, EUR…" /></label>
       {ranges.length > 0 && <p className="tariff-field-hint">Para cambiar la moneda, elimina primero los tramos existentes.</p>}
       <form className="tariff-form" onSubmit={addRange}>
         <div className="tariff-field-grid">
@@ -362,14 +384,13 @@ export default function PortalAdminWorkspace() {
           <label>Arancel de aplicación<div className="tariff-amount-input"><span aria-hidden="true">$</span><input type="number" min="0" step="0.01" required value={rangeDraft.applicationFee} onChange={(event) => setRangeDraft((current) => ({ ...current, applicationFee: event.target.value }))} /></div></label>
           <label>Certificación anual<div className="tariff-amount-input"><span aria-hidden="true">$</span><input type="number" min="0" step="0.01" required value={rangeDraft.annualCertificationFee} onChange={(event) => setRangeDraft((current) => ({ ...current, annualCertificationFee: event.target.value }))} /></div></label>
         </div>
-        {tariffError && <p className="file-error" role="alert">{tariffError}</p>}
-        <button type="submit" className="primary-button small" disabled={!currency}>Agregar tramo</button>
+        <button type="submit" className="primary-button small" disabled={!data || !currency}>Agregar tramo</button>
       </form>
-      <ul className="tariff-range-list">{ranges.map((range) => <li className="tariff-range-card" key={range.id}><div><strong>{formatAmount(range.minimumRevenue, currency)} — {range.maximumRevenue === null ? "Sin límite superior" : formatAmount(range.maximumRevenue, currency)}</strong><span>Aplicación: {formatAmount(range.applicationFee, currency)}</span><span>Certificación anual: {formatAmount(range.annualCertificationFee, currency)}</span></div><button type="button" className="file-remove-button" aria-label="Eliminar tramo" onClick={() => { setRanges((current) => current.filter((item) => item.id !== range.id)); setTariffNotice(""); }}>Eliminar</button></li>)}</ul>
-      <div className="admin-tariff-actions"><button type="button" className="outline-button" onClick={saveDraft} disabled={!currency || saveTariffs.isPending}>{saveTariffs.isPending ? "Guardando…" : "Guardar borrador"}</button><button type="button" className="primary-button" onClick={publishDraft} disabled={hasUnsavedChanges || !savedRanges.length || publishTariffs.isPending}>{publishTariffs.isPending ? "Publicando…" : "Publicar costos"}</button></div>
+      <ul className="tariff-range-list">{ranges.map((range) => <li className="tariff-range-card" key={range.id}><div><strong>{formatAmount(range.minimumRevenue, currency)} — {range.maximumRevenue === null ? "Sin límite superior" : formatAmount(range.maximumRevenue, currency)}</strong><span>Aplicación: {formatAmount(range.applicationFee, currency)}</span><span>Certificación anual: {formatAmount(range.annualCertificationFee, currency)}</span></div><button type="button" className="file-remove-button" aria-label="Eliminar tramo" onClick={() => { setTariffEdits({ currency, ranges: ranges.filter((item) => item.id !== range.id) }); setTariffNotice(""); }}>Eliminar</button></li>)}</ul>
+      <div className="admin-tariff-actions"><button type="button" className="outline-button" onClick={saveDraft} disabled={!data || !currency || saveTariffs.isPending || publishTariffs.isPending}>{saveTariffs.isPending ? "Guardando…" : "Guardar borrador"}</button><button type="button" className="primary-button" onClick={publishDraft} disabled={hasUnsavedChanges || hasUnaddedRange || !savedRanges.length || saveTariffs.isPending || publishTariffs.isPending}>{publishTariffs.isPending ? "Publicando…" : "Publicar costos"}</button></div>
       {tariffNotice && <p className="tariff-success" role="status">{tariffNotice}</p>}
       {tariffError && <p className="file-error" role="alert">{tariffError}</p>}
-      <p className="tariff-field-hint">{hasUnsavedChanges ? "Hay cambios sin guardar." : `Borrador guardado${data?.tariffs?.updatedBy ? ` por ${data.tariffs.updatedBy}` : ""}.`}</p>
+      <p className="tariff-field-hint">{hasUnaddedRange ? "Pulsa «Agregar tramo» para incluir los importes del formulario en el borrador." : hasUnsavedChanges ? "Hay cambios sin guardar." : data?.tariffs ? `Borrador guardado${data.tariffs.updatedBy ? ` por ${data.tariffs.updatedBy}` : ""}.` : ""}</p>
       <div className="published-tariff-summary"><div className="eyebrow">VERSIÓN PÚBLICA ACTUAL</div>{publishedCurrency && publishedRanges.length ? <><strong>{publishedRanges.length} tramo(s) · {publishedCurrency}</strong><ul>{publishedRanges.map((range) => <li key={range.id}>{formatAmount(range.minimumRevenue, publishedCurrency)} — {range.maximumRevenue === null ? "Sin límite superior" : formatAmount(range.maximumRevenue, publishedCurrency)} · Aplicación {formatAmount(range.applicationFee, publishedCurrency)} · Certificación {formatAmount(range.annualCertificationFee, publishedCurrency)}</li>)}</ul><small>Publicada {data?.tariffs?.publishedAt ? new Date(data.tariffs.publishedAt).toLocaleString("es") : ""}</small></> : <p>Aún no hay costos publicados.</p>}<span className="locked-tag"><IconLock size={13} /> Solo la versión publicada se muestra en /baremos.</span></div>
     </section>
 

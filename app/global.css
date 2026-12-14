@@ -273,6 +273,10 @@
 .nav-item:hover{background:#21436c;color:#fff}
 .nav-item.active{background:#f8b333;color:#0e2c55}
 .active .nav-badge{background:#0e2c55;color:#fff}
+.portal-session-summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:10px clamp(20px,4vw,54px);border-bottom:1px solid #e5ebe5;background:#fff;color:#34516b;font-size:12px;overflow-wrap:anywhere}
+.portal-session-summary strong{color:#0e2c55}
+.portal-session-role{padding:3px 8px;border-radius:999px;background:#edf2f8;color:#0e2c55;font-size:11px;font-weight:700}
+@media(max-width:760px){.portal-session-summary{padding-inline:17px}}
 .account-area{position:relative}
 .account-menu{position:absolute;left:0;bottom:calc(100% + 8px);z-index:40;width:100%;padding:14px;background:#15365e;border:1px solid #355577;border-radius:12px;box-shadow:0 12px 28px #081b3533;color:#fff}
 .account-menu-heading strong,.account-menu-heading span{display:block}

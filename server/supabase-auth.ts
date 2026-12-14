@@ -1,6 +1,6 @@
 import { readAppSecret } from "@agent-native/core";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { deleteCookie, getCookie, getRequestHeader, setCookie } from "h3";
+import { createError, deleteCookie, getCookie, getRequestHeader, setCookie } from "h3";
 import type { H3Event } from "h3";
 import { getForwardedRequestOrigin, readDeployCredentialEnv } from "@agent-native/core/server";
 import { z } from "zod";
@@ -170,7 +170,7 @@ async function requestSupabase(config: Omit<SupabaseConfig, "signingSecret">, pa
       signal: AbortSignal.timeout(8000),
     });
   } catch {
-    throw new Error("Supabase Auth is temporarily unavailable.");
+    throw sessionUnavailable();
   }
 }
 
@@ -250,14 +250,36 @@ export async function updateSupabasePassword(accessToken: string, password: stri
   return { ok: response.ok, status: response.status };
 }
 
-async function refreshSupabaseSession(tokens: SupabaseTokens, config: SupabaseConfig) {
-  const response = await requestSupabase(
-    config,
-    "token?grant_type=refresh_token",
-    { method: "POST", body: JSON.stringify({ refresh_token: tokens.refreshToken }) },
-  );
-  if (!response.ok) return null;
-  return tokensFromResponse(await response.json().catch(() => null));
+const sessionRejectionCodes = new Set([
+  "refresh_token_not_found", "refresh_token_already_used", "session_not_found", "session_expired", "user_not_found", "user_banned",
+]);
+const refreshes = new Map<string, Promise<SupabaseTokens | null>>();
+
+function sessionUnavailable() {
+  return createError({ statusCode: 503, statusMessage: "No se pudo comprobar la sesión temporalmente." });
+}
+
+function refreshSupabaseSession(tokens: SupabaseTokens, config: SupabaseConfig) {
+  const key = createHash("sha256").update(config.url).update("\0").update(tokens.refreshToken).digest("hex");
+  const existing = refreshes.get(key);
+  if (existing) return existing;
+
+  const refresh = (async () => {
+    const response = await requestSupabase(config, "token?grant_type=refresh_token", {
+      method: "POST",
+      body: JSON.stringify({ refresh_token: tokens.refreshToken }),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      if ([400, 401, 403].includes(response.status) && sessionRejectionCodes.has(payload?.code ?? payload?.error_code)) return null;
+      throw sessionUnavailable();
+    }
+    const refreshed = tokensFromResponse(payload);
+    if (!refreshed) throw sessionUnavailable();
+    return refreshed;
+  })().finally(() => refreshes.delete(key));
+  refreshes.set(key, refresh);
+  return refresh;
 }
 
 async function fetchSupabaseUser(accessToken: string, config: SupabaseConfig) {
@@ -267,7 +289,17 @@ async function fetchSupabaseUser(accessToken: string, config: SupabaseConfig) {
   });
 }
 
-export async function getSupabaseSession(event: H3Event) {
+const requestSessions = new WeakMap<H3Event, ReturnType<typeof resolveSupabaseSession>>();
+
+export function getSupabaseSession(event: H3Event) {
+  const existing = requestSessions.get(event);
+  if (existing) return existing;
+  const session = resolveSupabaseSession(event);
+  requestSessions.set(event, session);
+  return session;
+}
+
+async function resolveSupabaseSession(event: H3Event) {
   const sessionCookie = getCookie(event, SESSION_COOKIE);
   if (event.url.pathname === "/portal" || event.url.pathname === "/_agent-native/auth/session") {
     console.info("[supabase-auth] Session check", { path: event.url.pathname, cookiePresent: Boolean(sessionCookie) });
@@ -277,58 +309,36 @@ export async function getSupabaseSession(event: H3Event) {
     return null;
   }
   const config = await getSupabaseConfig();
-  if (!config) {
-    clearSupabaseSessionCookie(event);
-    return null;
-  }
-  let tokens = decodeSession(sessionCookie, config.signingSecret);
-  if (!tokens) {
-    console.warn("[supabase-auth] Portal session cookie could not be decoded");
-    clearSupabaseSessionCookie(event);
-    return null;
+  if (!config) throw sessionUnavailable();
+  const tokens = decodeSession(sessionCookie, config.signingSecret);
+  if (!tokens) return null;
+
+  let response = tokens.expiresAt <= Math.floor(Date.now() / 1000) + 30
+    ? null
+    : await fetchSupabaseUser(tokens.accessToken, config);
+  if (!response || response.status === 401) {
+    const refreshed = await refreshSupabaseSession(tokens, config);
+    if (!refreshed) return null;
+    setSessionCookie(event, refreshed, config.signingSecret);
+    response = await fetchSupabaseUser(refreshed.accessToken, config);
   }
 
-  if (tokens.expiresAt <= Math.floor(Date.now() / 1000) + 30) {
-    const refreshed = await refreshSupabaseSession(tokens, config);
-    if (!refreshed) {
-      clearSupabaseSessionCookie(event);
-      return null;
-    }
-    tokens = refreshed;
-    setSessionCookie(event, tokens, config.signingSecret);
-  }
-
-  let response = await fetchSupabaseUser(tokens.accessToken, config);
-  if (response.status === 401) {
-    const refreshed = await refreshSupabaseSession(tokens, config);
-    if (!refreshed) {
-      clearSupabaseSessionCookie(event);
-      return null;
-    }
-    tokens = refreshed;
-    setSessionCookie(event, tokens, config.signingSecret);
-    response = await fetchSupabaseUser(tokens.accessToken, config);
-  }
+  const user = await response.json().catch(() => null);
   if (!response.ok) {
-    console.warn("[supabase-auth] Supabase rejected the portal session", { status: response.status });
-    if (response.status >= 500 || response.status === 429) throw new Error("Supabase Auth is temporarily unavailable.");
-    clearSupabaseSessionCookie(event);
-    return null;
+    // A late rejection must not overwrite a cookie already renewed by a parallel request.
+    if ([400, 401, 403].includes(response.status) && sessionRejectionCodes.has(user?.code ?? user?.error_code)) return null;
+    throw sessionUnavailable();
   }
+  if (!user || typeof user.id !== "string" || typeof user.email !== "string") throw sessionUnavailable();
+  const verifiedUser: SupabaseUser = user;
 
-  const user = await response.json().catch(() => null) as SupabaseUser | null;
-  if (!user || typeof user.id !== "string" || typeof user.email !== "string") {
-    clearSupabaseSessionCookie(event);
-    return null;
-  }
-
-  const metadataName = user.user_metadata?.full_name ?? user.user_metadata?.name;
+  const metadataName = verifiedUser.user_metadata?.full_name ?? verifiedUser.user_metadata?.name;
   return {
-    email: user.email,
-    userId: user.id,
-    authUserId: user.id,
+    email: verifiedUser.email,
+    userId: verifiedUser.id,
+    authUserId: verifiedUser.id,
     ...(typeof metadataName === "string" ? { name: metadataName } : {}),
-    emailVerified: Boolean(user.email_confirmed_at),
+    emailVerified: Boolean(verifiedUser.email_confirmed_at),
   };
 }
 
