@@ -31,9 +31,18 @@ export default function DossierInvitationsPanel({ organization, dossierId, invit
   }
 
   return <section className="panel dossier-mail-panel" aria-labelledby="dossier-invite-heading">
-    <div className="panel-heading"><div><div className="eyebrow">ACCESO AL EXPEDIENTE</div><h2 id="dossier-invite-heading">Invitar usuarios de {organization.name}</h2><p>El invitado podrá consultar y cargar evidencias solo en este expediente. No tendrá permisos de auditoría.</p></div></div>
+    <header className="panel-heading">
+      <div>
+        <div className="eyebrow">ACCESO AL EXPEDIENTE</div>
+        <h2 id="dossier-invite-heading">Invitar usuarios de {organization.name}</h2>
+        <p>El invitado podrá consultar y cargar evidencias solo en este expediente. No tendrá permisos de auditoría.</p>
+      </div>
+    </header>
     <form className="organization-form invitation-form" onSubmit={invite}>
-      <label htmlFor="dossier-invite-email">Correo del invitado</label><input id="dossier-invite-email" type="email" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} required />
+      <div className="invitation-field">
+        <label htmlFor="dossier-invite-email">Correo del invitado</label>
+        <input id="dossier-invite-email" type="email" autoComplete="email" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} required />
+      </div>
       <button className="primary-button small" type="submit" disabled={mutation.isPending}>Enviar invitación</button>
     </form>
     {invitations.length > 0 && <ul className="dossier-access-list">{invitations.map(({ email: address, accepted, expiresAt }) => <li key={address}>

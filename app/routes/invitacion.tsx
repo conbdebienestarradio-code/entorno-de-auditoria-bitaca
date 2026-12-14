@@ -76,10 +76,19 @@ export default function InvitationRoute() {
         <p>Inicia sesión con el correo al que se envió la invitación o crea una cuenta si es tu primera vez.</p>
         <div className="organization-form-actions"><a className="primary-button small" href={signInPath}>Iniciar sesión</a>{!creating && <button type="button" className="outline-button small" onClick={() => setCreating(true)}>Crear cuenta</button>}</div>
         {creating && <form className="organization-form invitation-form" onSubmit={createAccount}>
-          <label htmlFor="invite-email">Correo invitado</label><input id="invite-email" name="email" type="email" maxLength={254} autoComplete="email" required />
-          <label htmlFor="invite-password">Contraseña</label><input id="invite-password" name="password" type="password" minLength={12} maxLength={128} autoComplete="new-password" aria-describedby="invite-password-rules" required />
-          <small id="invite-password-rules">Usa al menos 12 caracteres con mayúscula, minúscula, número y símbolo.</small>
-          <label htmlFor="invite-confirmation">Confirmar contraseña</label><input id="invite-confirmation" name="confirmation" type="password" minLength={12} maxLength={128} autoComplete="new-password" required />
+          <div className="invitation-field">
+            <label htmlFor="invite-email">Correo invitado</label>
+            <input id="invite-email" name="email" type="email" maxLength={254} autoComplete="email" required />
+          </div>
+          <div className="invitation-field">
+            <label htmlFor="invite-password">Contraseña</label>
+            <input id="invite-password" name="password" type="password" minLength={12} maxLength={128} autoComplete="new-password" aria-describedby="invite-password-rules" required />
+            <small id="invite-password-rules">Usa al menos 12 caracteres con mayúscula, minúscula, número y símbolo.</small>
+          </div>
+          <div className="invitation-field">
+            <label htmlFor="invite-confirmation">Confirmar contraseña</label>
+            <input id="invite-confirmation" name="confirmation" type="password" minLength={12} maxLength={128} autoComplete="new-password" required />
+          </div>
           <button className="primary-button small" type="submit" disabled={pending}>{pending ? "Enviando…" : "Crear cuenta y verificar correo"}</button>
         </form>}
       </>}
