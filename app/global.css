@@ -439,7 +439,17 @@
 .audit-requirements-panel,.dossier-mail-panel{display:grid;gap:var(--portal-panel-gap)}
 .audit-requirements-panel,.rif-document-panel+.dossier-mail-panel{margin-top:var(--portal-panel-gap)}
 .dossier-mail-panel{margin-bottom:var(--portal-panel-gap)}
-.dossier-mail-panel .panel-heading>div{flex:1 1 16rem}
+.dossier-mail-panel .panel-heading{margin:0}
+.dossier-mail-form{display:grid;gap:14px}
+.dossier-mail-fields{display:grid;gap:12px;min-width:0;width:100%;max-width:480px;margin:0;padding:0;border:0}
+.dossier-mail-recipient-label{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap}
+.dossier-mail-copy{display:flex;align-items:baseline;gap:8px;color:#0e2c55;font-size:13px;overflow-wrap:anywhere}
+.dossier-mail-copy input{accent-color:#0e2c55}
+.dossier-mail-field{display:grid;align-content:start;gap:6px;min-width:0}
+.dossier-mail-field label{color:#0e2c55;font-size:13px;font-weight:700}
+.dossier-mail-field input{width:100%;min-width:0;min-height:44px;padding:8px 10px;border:1px solid #cdd9e4;border-radius:8px;background:#fff;color:#0e2c55;font:inherit;font-size:14px}
+.dossier-mail-field small{color:#526176;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.dossier-mail-fields:disabled{opacity:.65}
 .invitation-landing{display:grid;place-items:center;padding:24px 16px}
 .invitation-card{width:min(100%,520px);padding:var(--portal-panel-padding);border-radius:var(--portal-panel-radius);display:grid;gap:var(--portal-panel-gap);box-shadow:0 16px 48px #173d320d}
 .invitation-card h1{margin:0;font-size:clamp(23px,4vw,32px);line-height:1.15;color:#0e2c55}
@@ -460,7 +470,6 @@
 .dossier-evidence-form input{width:min(100%,440px);min-width:0;padding:10px 12px;border:1px solid #d4e0d7;border-radius:10px;background:#fff;font:inherit;font-size:14px}
 .dossier-evidence-form label{font-size:13px;font-weight:700;color:#0e2c55}
 .audit-area-list{display:grid;gap:12px}
-@media(max-width:420px){.dossier-mail-panel .panel-heading>div{flex-basis:auto}}
 .audit-area-group{overflow:hidden;border:1px solid #dfe6ee;border-radius:12px;background:#fff}
 .audit-area-toggle{width:100%;display:flex;align-items:center;gap:10px;padding:13px 15px;border:0;background:#f8fafc;color:#0e2c55;text-align:left;cursor:pointer}
 .audit-area-toggle:hover{background:#f1f5fa}
@@ -837,7 +846,7 @@
 :is(.portal-main,.invitation-landing) .organization-form :is(input:not([type="radio"],[type="checkbox"],[type="file"]),select),.portal-main .registration-details-form>label>:is(input,select){min-width:0;height:46px;padding:0 13px;border:1px solid #d4e0d7;border-radius:10px;background:#fff;color:#203c32;font:inherit;font-size:14px}
 :is(.portal-main,.invitation-landing) .organization-form input:focus{border-color:#0e2c55}
 :is(.portal-main,.invitation-landing) .invitation-field>label{margin:0}
-:is(.invitation-form,.dossier-mail-panel .panel-heading,.invitation-card,.invitation-card .organization-form-actions,.dossier-evidence-form)>.primary-button{justify-self:start;min-height:46px;padding:0 18px;border-radius:10px;font-size:13px;white-space:normal}
+:is(.invitation-form,.dossier-mail-form,.invitation-card,.invitation-card .organization-form-actions,.dossier-evidence-form)>.primary-button{justify-self:start;min-height:46px;padding:0 18px;border-radius:10px;font-size:13px;white-space:normal}
 :is(.invitation-form,.dossier-evidence-form)>.primary-button{margin-top:4px}
 @media(max-width:600px){
   :is(.invitation-form,.dossier-mail-panel .panel-heading,.dossier-evidence-form)>.primary-button{width:100%;justify-content:center}

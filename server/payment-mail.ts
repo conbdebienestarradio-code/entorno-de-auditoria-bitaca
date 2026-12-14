@@ -41,24 +41,62 @@ export async function sendPaymentProofEmail(options: {
 
 export async function sendAuditRequirementsEmail(options: {
   from: string;
-  to: string;
-  dossierId: string;
+  to: string[];
+  requestId: string;
+  organizationId: string;
   organizationName: string;
-  requirements: { code: string; title: string; requestedEvidence: string }[];
+  requirements: { code: string; area: string; title: string; requestedEvidence: string }[];
 }) {
-  const documents = options.requirements.map(({ code, title, requestedEvidence }) => `• ${code} — ${title}\n  Evidencia solicitada: ${requestedEvidence}`);
+  const groups = new Map<string, typeof options.requirements>();
+  for (const requirement of options.requirements) {
+    const group = groups.get(requirement.area);
+    if (group) group.push(requirement);
+    else groups.set(requirement.area, [requirement]);
+  }
+  const portal = new URL("https://entorno-de-control-b-taca.vercel.app/portal");
+  portal.search = new URLSearchParams({ empresa: options.organizationId, vista: "expediente" }).toString();
+  const count = options.requirements.length;
+  const summary = `${count} ${count === 1 ? "requisito solicitado" : "requisitos solicitados"}`;
+  const instructions = "Carga las evidencias en la sección Expediente del portal. Si todavía no tienes acceso, pide una invitación al equipo auditor. Por seguridad, no envíes documentos en respuesta a este correo.";
+  const textGroups = [...groups].map(([area, requirements]) => `${area}\n${requirements.map(({ code, title, requestedEvidence }) => `• ${code} — ${title}\n  Evidencia solicitada: ${requestedEvidence}`).join("\n\n")}`);
+  const htmlGroups = [...groups].map(([area, requirements]) => `
+    <h2 style="margin:24px 0 10px;padding-bottom:8px;border-bottom:2px solid #e4eaf0;color:#0e2c55;font-size:18px;line-height:1.4;">${escapeHtml(area)}</h2>
+    <ul style="margin:0;padding-left:20px;">
+      ${requirements.map(({ code, title, requestedEvidence }) => `<li style="margin:0 0 14px;">
+        <strong style="color:#0e2c55;">${escapeHtml(code)} · ${escapeHtml(title)}</strong><br>
+        <span style="color:#44546a;">Evidencia solicitada: ${escapeHtml(requestedEvidence).replace(/\r?\n/g, "<br>")}</span>
+      </li>`).join("")}
+    </ul>`).join("");
   const payload = {
     from: `CBDB <${options.from}>`,
-    to: [options.to],
-    subject: "Documentos solicitados para tu auditoría de certificación",
-    text: [
-      `Auditoría de ${options.organizationName}`,
-      "Prepara la siguiente documentación para la revisión de tu expediente:",
-      documents.join("\n\n"),
-      "Consulta los requisitos y carga los archivos para revisión en la sección Expediente del portal de certificación. Si no tienes acceso, pide una invitación al equipo auditor. Por seguridad, no envíes documentos como respuesta a este correo.",
-    ].join("\n\n"),
+    to: options.to,
+    subject: "Lista de requisitos de auditoría · Con B de Bienestar",
+    text: ["CON B DE BIENESTAR", `Documentos para la auditoría de ${options.organizationName}`, summary, ...textGroups, instructions, `Abrir expediente: ${portal.href}`].join("\n\n"),
+    html: `<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;background:#f0f4f8;color:#24354a;font:15px/1.55 Arial,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f0f4f8;">
+    <tr><td align="center" style="padding:20px 12px;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:620px;background:#ffffff;">
+        <tr><td style="padding:28px 24px;background:#0e2c55;border-bottom:4px solid #f8b333;color:#ffffff;">
+          <p style="margin:0 0 8px;color:#f8cf76;font-size:12px;font-weight:bold;letter-spacing:1px;">CON B DE BIENESTAR</p>
+          <h1 style="margin:0;color:#ffffff;font-size:26px;line-height:1.2;">Documentos para tu auditoría</h1>
+          <p style="margin:8px 0 0;color:#ffffff;">${escapeHtml(options.organizationName)}</p>
+        </td></tr>
+        <tr><td style="padding:24px;overflow-wrap:anywhere;">
+          <p style="margin:0 0 8px;"><strong>${summary}</strong> para la revisión de tu expediente. La lista está organizada por área de impacto.</p>
+          ${htmlGroups}
+          <h2 style="margin:28px 0 8px;color:#0e2c55;font-size:18px;">Siguiente paso</h2>
+          <p style="margin:0 0 18px;">${instructions}</p>
+          <a href="${escapeHtml(portal.href)}" style="display:inline-block;padding:11px 18px;border-radius:6px;background:#f8b333;color:#0e2c55;font-weight:bold;text-decoration:none;">Abrir expediente</a>
+        </td></tr>
+        <tr><td style="padding:14px 24px;border-top:1px solid #e4eaf0;color:#44546a;font-size:13px;">Equipo de Auditoría · Con B de Bienestar</td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`,
   };
-  const idempotencyKey = createHash("sha256").update(JSON.stringify([options.dossierId, payload])).digest("hex");
+  const idempotencyKey = createHash("sha256").update(JSON.stringify([options.requestId, payload])).digest("hex");
   await sendPortalEmail(payload, `audit-requirements/${idempotencyKey}`);
 }
 

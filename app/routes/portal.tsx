@@ -15,8 +15,9 @@ import PaymentWorkspace, { paymentStatusLabels } from "@/components/payment-work
 import { uploadBitaReport } from "@/lib/bita-report";
 import { IconArrowRight, IconBell, IconBook2, IconBuilding, IconChevronDown, IconChevronRight, IconClock, IconCreditCard, IconDownload, IconFileCheck, IconFileText, IconHelpCircle, IconLayoutDashboard, IconLock, IconMenu2, IconSearch, IconShieldCheck, IconUpload, IconX } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
+import { email as emailSchema } from "zod/v4-mini";
 import { APP_TITLE } from "@/lib/app-config";
 
 const portalNavigation = {
@@ -66,6 +67,74 @@ export function meta() {
     { title: APP_TITLE },
     { name: "description", content: "Portal privado de certificación de Empresa Con B de Bienestar" },
   ];
+}
+
+const dossierMailAddress = emailSchema();
+
+function DossierRequirementsMail({ organization, dossierId, requestedCodes, legacyRequestedCount, updatingRequirements }: {
+  organization: { id: string; name: string; ownerEmail: string };
+  dossierId: string;
+  requestedCodes: string[];
+  legacyRequestedCount: number;
+  updatingRequirements: boolean;
+}) {
+  const notifyRequirements = useActionMutation("notify-dossier-requirements", { skipActionQueryInvalidation: true });
+  const [recipient, setRecipient] = useState("");
+  const [copyPrimary, setCopyPrimary] = useState(false);
+  const [result, setResult] = useState<{ sent: boolean; message: string } | null>(null);
+  const count = requestedCodes.length;
+  const blocked = !count || legacyRequestedCount > 0 || updatingRequirements;
+  const address = recipient.trim();
+  const primary = organization.ownerEmail.trim();
+  const validPrimary = dossierMailAddress.safeParse(primary).success;
+  const validRecipient = dossierMailAddress.safeParse(address).success;
+  const isPrimary = validPrimary && primary.toLowerCase() === address.toLowerCase();
+  const canSend = !blocked && !notifyRequirements.isPending && validRecipient;
+
+  function changeRecipient(value: string) {
+    setRecipient(value);
+    setCopyPrimary(false);
+    setResult(null);
+  }
+
+  async function sendRequirements(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canSend) return;
+    setResult(null);
+    try {
+      const { notifiedCount, recipients } = await notifyRequirements.mutateAsync({
+        organizationId: organization.id,
+        dossierId,
+        expectedCodes: requestedCodes,
+        requestId: crypto.randomUUID(),
+        delivery: isPrimary ? { mode: "primary" } : { mode: copyPrimary && validPrimary ? "both" : "alternate", email: address },
+      });
+      setResult({ sent: true, message: `Se envió la lista de ${notifiedCount === 1 ? "1 requisito" : `${notifiedCount} requisitos`} a ${recipients.join(" y ")}.` });
+    } catch (error) {
+      setResult({ sent: false, message: actionErrorMessage(error) ?? "No se pudo confirmar el envío de la lista." });
+    }
+  }
+
+  return <section className="panel dossier-mail-panel" aria-labelledby="audit-mail-heading">
+    <div className="panel-heading">
+      <div><div className="eyebrow">LISTA FINAL DEL EXPEDIENTE</div><h2 id="audit-mail-heading">Enviar lista de requisitos</h2><p>{legacyRequestedCount ? "Revisa las solicitudes heredadas en Auditoría antes de enviar la lista final." : !count ? "Primero solicita los documentos que correspondan en Auditoría." : `El correo incluye ${count === 1 ? "el requisito solicitado" : `los ${count} requisitos solicitados`} para ${organization.name}, aunque hayas aplicado filtros en el expediente.`}</p></div>
+    </div>
+    <form className="dossier-mail-form" onSubmit={sendRequirements}>
+      <fieldset className="dossier-mail-fields" disabled={blocked || notifyRequirements.isPending}>
+        <div className="dossier-mail-field">
+          <div className="dossier-mail-recipient-label">
+            <label htmlFor="dossier-mail-recipient">Enviar a</label>
+            {validPrimary && !isPrimary && <button className="text-action" type="button" onClick={() => changeRecipient(primary)}>Usar correo principal</button>}
+          </div>
+          <input id="dossier-mail-recipient" type="email" autoComplete="off" maxLength={254} required value={recipient} placeholder="nombre@empresa.com" aria-describedby="dossier-mail-help" onChange={(event) => changeRecipient(event.target.value)} />
+          <small id="dossier-mail-help">{address && !validRecipient ? "Escribe una dirección de correo válida." : "Verifica el destinatario. Enviar la lista no concede acceso al expediente."}</small>
+        </div>
+        {validPrimary && validRecipient && !isPrimary && <label className="dossier-mail-copy"><input type="checkbox" checked={copyPrimary} onChange={(event) => { setCopyPrimary(event.target.checked); setResult(null); }} /><span>Enviar también al correo principal: <strong>{primary}</strong></span></label>}
+      </fieldset>
+      <button className="primary-button small" type="submit" disabled={!canSend}>{notifyRequirements.isPending ? "Enviando…" : result?.sent ? "Reenviar lista por correo" : "Enviar lista por correo"}</button>
+    </form>
+    {result && <p className={result.sent ? "registration-notice" : "form-error"} role={result.sent ? "status" : "alert"}>{result.message}</p>}
+  </section>;
 }
 
 export default function HomeRoute() {
@@ -139,8 +208,6 @@ export default function HomeRoute() {
     skipActionQueryInvalidation: true,
     onSuccess: (_, { organizationId }) => refreshCompanyRequirements(organizationId),
   });
-  const notifyRequirements = useActionMutation("notify-dossier-requirements", { skipActionQueryInvalidation: true });
-  const [auditMailResult, setAuditMailResult] = useState<{ key: string; sent: boolean; message: string } | null>(null);
   const assignedRoles = roleData?.roles ?? [];
   const isAuditor = assignedRoles.includes("auditor");
   const isAdmin = assignedRoles.includes("admin");
@@ -218,9 +285,6 @@ export default function HomeRoute() {
   const companyEvidenceNotices = organization && evidenceNotifications.data?.organizationId === organization.id ? evidenceNotifications.data?.files ?? [] : [];
   const requestedCodes = requestedRequirements.map(({ code }) => code).sort();
   const legacyRequestedCount = data?.legacyRequestedCount ?? 0;
-  const auditMailKey = JSON.stringify([dossier?.id, organization?.ownerEmail, requestedCodes]);
-  const auditMailStatus = auditMailResult?.key === auditMailKey ? auditMailResult : null;
-  const canNotifyRequirements = Boolean(canAudit && dossier && organization && requestedCodes.length && !legacyRequestedCount && !auditMailStatus?.sent && !setDossierRequirement.isPending && !notifyRequirements.isPending);
   const isOrganizationOwner = Boolean(organization && accountEmail?.toLowerCase() === organization.ownerEmail.toLowerCase());
   const canUploadEvidence = isDossierGuest || isOrganizationOwner;
   const evidenceByRequirement = useMemo(() => {
@@ -331,17 +395,6 @@ export default function HomeRoute() {
       await setDossierRequirement.mutateAsync({ organizationId: organization.id, dossierId: dossier.id, requirementId, required });
     } catch (error) {
       setRequirementError({ dossierId: dossier.id, message: actionErrorMessage(error) ?? "No se pudo actualizar la solicitud para este expediente." });
-    }
-  };
-
-  const sendAuditRequirements = async () => {
-    if (!organization || !dossier || !canNotifyRequirements || loadingCompany || companyUnavailable) return;
-    setAuditMailResult(null);
-    try {
-      const { notifiedCount, recipient } = await notifyRequirements.mutateAsync({ organizationId: organization.id, dossierId: dossier.id, expectedCodes: requestedCodes });
-      setAuditMailResult({ key: auditMailKey, sent: true, message: `Se envió la lista de ${notifiedCount === 1 ? "1 requisito" : `${notifiedCount} requisitos`} a ${recipient}.` });
-    } catch (error) {
-      setAuditMailResult({ key: auditMailKey, sent: false, message: actionErrorMessage(error) ?? "No se pudo confirmar el envío de la lista." });
     }
   };
 
@@ -509,13 +562,7 @@ export default function HomeRoute() {
               <section className="dossier-top-summary"><div className="dossier-organization-card"><div><span className="eyebrow">ORGANIZACIÓN</span><h2>{organization.name}</h2></div>{!isDossierGuest && <div className="dossier-private-fields"><div><span>RIF</span><strong>{organization.hasRif === false ? "No declarado" : organization.rif ?? "Pendiente de registro"}</strong></div><div><span>MONTO FINAL DE FACTURACIÓN</span><strong>{organization.annualRevenue === null ? "No registrado" : new Intl.NumberFormat("es-VE", { maximumFractionDigits: 2 }).format(Number(organization.annualRevenue))}</strong></div></div>}</div>{!isDossierGuest && <div className="bita-score-grid dossier-score-grid"><div><span>PUNTAJE DETECTADO DE BÍTACA</span><strong>{data?.bitaReport ? data.bitaReport.extractedScore ?? "No detectado" : "Sin reporte"}</strong><small>{data?.bitaReport ? data.bitaReport.scoreStatus === "validado" ? "Validado por Auditoría" : "Pendiente de revisión del Auditor" : "El reporte aún no se ha cargado"}</small></div><div><span>PUNTAJE FINAL</span><strong>{data?.bitaReport?.finalScore ?? "Pendiente"}</strong><small>{data?.bitaReport?.reviewedAt ? `Validado ${new Date(data.bitaReport.reviewedAt).toLocaleDateString("es")}` : "Aún no validado por Auditoría"}</small></div></div>}</section>
               <div className="dossier-summary"><div><span className="eyebrow">ESTADO DEL EXPEDIENTE</span><strong className="neutral-status"><IconClock size={16} /> Borrador</strong></div><div><span className="eyebrow">EVIDENCIAS</span><strong>{evidenceByRequirement.size} con evidencias <span className="muted">de {requestedRequirements.length} requisitos solicitados</span></strong></div></div>
               {!isDossierGuest && <RifDocumentPanel organizationId={organization.id} hasRif={organization.hasRif} document={data?.rifDocument ?? null} canUpload={isAdmin || accountEmail?.toLowerCase() === organization.ownerEmail.toLowerCase()} onUpdated={() => refetch()} />}
-              {canAudit && dossier && <section className="panel dossier-mail-panel" aria-labelledby="audit-mail-heading">
-                <div className="panel-heading">
-                  <div><div className="eyebrow">LISTA FINAL DEL EXPEDIENTE</div><h2 id="audit-mail-heading">Notificar a la empresa</h2><p>{legacyRequestedCount ? "Revisa las solicitudes heredadas en Auditoría antes de enviar la lista final." : !requestedCodes.length ? "Primero solicita los documentos que correspondan en Auditoría." : `Se enviará a ${organization.ownerEmail} la lista completa de ${requestedCodes.length === 1 ? "1 requisito solicitado" : `${requestedCodes.length} requisitos solicitados`}, independientemente de los filtros.`}</p></div>
-                  <button className="primary-button small" type="button" disabled={!canNotifyRequirements} onClick={() => void sendAuditRequirements()}>{notifyRequirements.isPending ? "Enviando…" : auditMailStatus?.sent ? "Lista enviada" : "Enviar lista por correo"}</button>
-                </div>
-                {auditMailStatus && <p className={auditMailStatus.sent ? "registration-notice" : "form-error"} role={auditMailStatus.sent ? "status" : "alert"}>{auditMailStatus.message}</p>}
-              </section>}
+              {canAudit && dossier && <DossierRequirementsMail key={JSON.stringify([accountId, dossier.id, organization.ownerEmail, requestedCodes])} organization={organization} dossierId={dossier.id} requestedCodes={requestedCodes} legacyRequestedCount={legacyRequestedCount} updatingRequirements={setDossierRequirement.isPending} />}
               <div className="catalog-toolbar"><div className="search-box"><IconSearch size={17} /><input aria-label="Buscar requisito" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar requisito…" /></div><div className="select-wrap"><select aria-label="Filtrar por área" value={activeArea} onChange={(event) => setActiveArea(event.target.value as Area)}>{areas.map((area) => <option key={area}>{area}</option>)}</select><IconChevronDown size={15} /></div></div>
               <div className="catalog-list area-group-list">{groupedRequirements.map(({ area, requirements: areaRequirements }) => <details key={area} className="catalog-area-group"><summary><span className={`area-badge ${areaColors[area]}`}>{area}</span><strong>{area}</strong><span className="catalog-area-count">{areaRequirements.length} requisitos</span><IconChevronDown className="requirement-chevron" size={17} /></summary><div className="catalog-area-content">{areaRequirements.map((item) => <details key={item.id} className="requirement-card"><summary><div className="requirement-main"><strong>{item.title}</strong><span>{item.code} <i>·</i> {item.requirementType}</span></div><span className="requirement-pending"><span />{evidenceByRequirement.has(item.id) ? "Evidencias para revisión" : "Pendiente de carga"}</span><IconChevronDown className="requirement-chevron" size={17} /></summary><div className="requirement-details"><p>{item.instructions}</p><div className="detail-grid"><div><span>APLICABILIDAD</span><p>{item.applicability}</p></div><div><span>DOCUMENTO SOLICITADO</span><p>{item.requestedEvidence}</p></div></div>{item.legacy ? <p>Solicitud heredada pendiente de confirmar por Auditoría.</p> : dossier && <DossierEvidencePanel key={`${dossier.id}-${item.id}`} organizationId={organization.id} dossierId={dossier.id} requirement={item} files={evidenceByRequirement.get(item.id) ?? []} canUpload={canUploadEvidence} onUpdated={() => refreshCompanyRequirements(organization.id)} />}</div></details>)}</div></details>)}{filteredRequirements.length === 0 && <div className="no-results">{requestedRequirements.length ? "No hay requisitos solicitados con estos filtros." : "Aún no hay requisitos solicitados en este expediente."}</div>}</div>
             </>}
