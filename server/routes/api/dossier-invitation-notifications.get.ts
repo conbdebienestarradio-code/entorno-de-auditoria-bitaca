@@ -20,5 +20,5 @@ export default defineEventHandler(async (event) => {
     .innerJoin(organizations, eq(dossiers.organizationId, organizations.id))
     .where(pendingInvitationsForEmail(session.email))
     .orderBy(asc(organizations.name));
-  return { email: session.email, invitations };
+  return { email: session.email, userId: session.userId, invitations };
 });

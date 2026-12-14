@@ -7,7 +7,7 @@
   "scripts": {
     "migrate:production": "tsx scripts/migrate-production.ts && pnpm db:migrate",
     "dev": "node scripts/dev-preview.mjs",
-    "build": "agent-native build",
+    "build": "AGENT_NATIVE_SSR_CACHE=off agent-native build",
     "start": "agent-native start",
     "typecheck": "agent-native typecheck",
     "action": "agent-native action",

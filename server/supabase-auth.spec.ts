@@ -49,10 +49,13 @@ describe("Supabase portal sessions", () => {
     upstream.mockClear();
     const link = "https://portal.example.test/portal?empresa=0eb7ad1d-faf3-4d23-bb33-2f6d564e5f90&vista=expediente";
     for (const site of ["cross-site", "same-site", "none", undefined]) {
-      const response = await api.fetch(new Request(link, { headers: { cookie, ...(site ? { "sec-fetch-site": site } : {}) } }));
-      expect(response.status).toBe(302);
-      expect(response.headers.get("location")).toBe("/informacion");
-      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      for (const url of [link, link.replace("&", "&amp;")]) {
+        const response = await api.fetch(new Request(url, { headers: { cookie, ...(site ? { "sec-fetch-site": site } : {}) } }));
+        expect(response.status).toBe(302);
+        expect(response.headers.get("location")).toBe("/informacion");
+        expect(response.headers.get("cache-control")).toBe("private, no-store");
+        expect(response.headers.get("content-type")).toBeNull();
+      }
     }
     expect(upstream).not.toHaveBeenCalled();
 

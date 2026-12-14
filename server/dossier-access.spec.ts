@@ -54,7 +54,7 @@ const api = new H3().post("/signup", invitedSignup).post("/register", publicSign
 
 function identity(actor: typeof member | null, emailVerified = true) {
   mocks.actor.mockReturnValue(actor);
-  mocks.session.mockResolvedValue(actor ? { authUserId: actor.authUserId, email: actor.userEmail, emailVerified } : null);
+  mocks.session.mockResolvedValue(actor ? { userId: actor.authUserId, authUserId: actor.authUserId, email: actor.userEmail, emailVerified } : null);
 }
 
 function post(path: string, body: Record<string, string> | File, site = "same-origin") {
@@ -114,7 +114,10 @@ describe("private certification dossier", () => {
 
   it("returns the administrator's full list only to authorized accounts", async () => {
     identity(administrator);
-    expect(await accountRoles.run({ include: "organizations" })).toMatchObject({ email: administrator.userEmail, roles: ["admin"], organizations: [{ id: org }, { id: otherOrg }] });
+    expect(await (await get("/account")).json()).toMatchObject({ email: administrator.userEmail, userId: administrator.authUserId, roles: ["admin"], organizations: [{ id: org }, { id: otherOrg }] });
+    identity({ ...administrator, authUserId: "different-verified-account" });
+    expect(await (await get("/account")).json()).toMatchObject({ email: administrator.userEmail, userId: "different-verified-account", roles: [], organizations: [] });
+    expect(await (await get(`/dossier?organizationId=${org}`)).json()).toMatchObject({ roles: [], dossier: null });
     identity({ authUserId: "owner-a", userEmail: "owner-a@example.test" });
     expect(await accountRoles.run({ include: "organizations" })).toMatchObject({ email: "owner-a@example.test", roles: [], organizations: [{ id: org }] });
     expect(await dashboard.run({ organizationId: otherOrg })).toMatchObject({ organization: null, dossier: null });
@@ -273,7 +276,7 @@ describe("private certification dossier", () => {
     identity(null);
     expect((await listNotifications()).status).toBe(401);
     identity(member);
-    expect(await (await listNotifications()).json()).toEqual({ email: member.userEmail, invitations: [] });
+    expect(await (await listNotifications()).json()).toEqual({ email: member.userEmail, userId: member.authUserId, invitations: [] });
     expect((await post("/accept", { invitationId: pendingId })).status).toBe(409);
     identity(invitee, false);
     expect((await listNotifications()).status).toBe(401);
@@ -284,24 +287,24 @@ describe("private certification dossier", () => {
     expect((await dashboard.run({})).organizations).toEqual([]);
     const inbox = await listNotifications();
     expect(inbox.headers.get("cache-control")).toBe("private, no-store");
-    expect(await inbox.json()).toEqual({ email: invitee.userEmail, invitations: [{ id: pendingId, organizationName: "Empresa B" }] });
+    expect(await inbox.json()).toEqual({ email: invitee.userEmail, userId: invitee.authUserId, invitations: [{ id: pendingId, organizationName: "Empresa B" }] });
     const dossierUrl = `/dossier?organizationId=${otherOrg}`;
     expect(await (await get("/account")).json()).toMatchObject({ organizations: [] });
     expect(await (await get(dossierUrl)).json()).toMatchObject({ dossier: null, requirements: [] });
     expect((await post(evidencePath(otherOrg, otherDossier), pdf())).status).toBe(404);
 
     expect(await (await post("/accept", { invitationId: pendingId })).json()).toEqual({ organizationId: otherOrg });
-    expect(await (await listNotifications()).json()).toEqual({ email: invitee.userEmail, invitations: [] });
+    expect(await (await listNotifications()).json()).toEqual({ email: invitee.userEmail, userId: invitee.authUserId, invitations: [] });
     expect((await post("/accept", { invitationId: pendingId })).status).toBe(409);
 
     const organizations = [{ id: otherOrg, name: "Empresa B" }];
     mocks.actor.mockReturnValue({ userEmail: invitee.userEmail });
     const account = await get("/account");
     expect(account.headers.get("cache-control")).toBe("private, no-store");
-    expect(await account.json()).toEqual({ email: invitee.userEmail, roles: [], organizations });
+    expect(await account.json()).toEqual({ email: invitee.userEmail, userId: invitee.authUserId, roles: [], organizations });
     const expediente = await get(dossierUrl);
     expect(expediente.headers.get("cache-control")).toBe("private, no-store");
-    expect(await expediente.json()).toMatchObject({ email: invitee.userEmail, isDossierGuest: true, organizations, dossier: { id: otherDossier, organizationId: otherOrg }, requirements: [{ id: "fixture", required: true }] });
+    expect(await expediente.json()).toMatchObject({ email: invitee.userEmail, userId: invitee.authUserId, isDossierGuest: true, organizations, dossier: { id: otherDossier, organizationId: otherOrg }, requirements: [{ id: "fixture", required: true }] });
     expect(await (await get("/dossier")).json()).toMatchObject({ dossier: { id: otherDossier } });
     expect(await (await get(`/dossier?organizationId=${org}`)).json()).toMatchObject({ dossier: null, requirements: [] });
     expect((await post(evidencePath(otherOrg, otherDossier), pdf())).status).toBe(200);

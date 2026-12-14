@@ -20,7 +20,7 @@ export async function getEvidenceNotifications(email: string, authUserId: string
       .from(evidence).leftJoin(reads, unread).where(and(eq(evidence.organizationId, organizationId), isNull(reads.evidenceId)))
       .orderBy(desc(evidence.uploadedAt), desc(evidence.id)).limit(50) : [],
   ]);
-  return { email, organizationId, companies, files };
+  return { email, userId: authUserId, organizationId, companies, files };
 }
 
 export default defineEventHandler(async (event) => {

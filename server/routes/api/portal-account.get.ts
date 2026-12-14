@@ -7,5 +7,5 @@ export default defineEventHandler(async (event) => {
   setResponseHeader(event, "Cache-Control", "private, no-store");
   const session = await getSupabaseSession(event);
   if (!session?.emailVerified) throw createError({ statusCode: 401, statusMessage: "Inicia sesión para consultar tus permisos." });
-  return getPortalAccountAccess(session);
+  return { ...await getPortalAccountAccess(session), userId: session.userId };
 });

@@ -8,5 +8,5 @@ export default defineEventHandler(async (event) => {
   const session = await getSupabaseSession(event);
   if (!session?.emailVerified) throw createError({ statusCode: 401, statusMessage: "Inicia sesión para consultar el expediente." });
   const query = await getValidatedQuery(event, certificationDashboardQuery);
-  return { email: session.email, ...await getCertificationDashboard(session, query) };
+  return { email: session.email, userId: session.userId, ...await getCertificationDashboard(session, query) };
 });

@@ -30,11 +30,12 @@ const portalNavigation = {
   Administración: { slug: "administracion", icon: IconLock },
 };
 type PortalSection = keyof typeof portalNavigation;
-type InvitationNotifications = { email: string; invitations: { id: string; organizationName: string }[] };
+type PortalResponseIdentity = { email: string; userId: string };
+type InvitationNotifications = PortalResponseIdentity & { invitations: { id: string; organizationName: string }[] };
 type EvidenceNotifications = Awaited<ReturnType<typeof getEvidenceNotifications>>;
 const evidenceNotificationsPath = "/api/dossier-evidence-notifications";
-type PortalAccountAccess = Awaited<ReturnType<typeof getPortalAccountAccess>>;
-type PortalDashboard = Awaited<ReturnType<typeof getCertificationDashboard>> & { email: string };
+type PortalAccountAccess = Awaited<ReturnType<typeof getPortalAccountAccess>> & PortalResponseIdentity;
+type PortalDashboard = Awaited<ReturnType<typeof getCertificationDashboard>> & PortalResponseIdentity;
 const portalSections = Object.keys(portalNavigation) as PortalSection[];
 const guestSections: PortalSection[] = ["Inicio", "Expediente", "Pagos"];
 
@@ -49,12 +50,15 @@ const areaColors: Record<string, string> = {
   Clientes: "area-rose",
 };
 
-async function loadPortalData<T extends { email: string }>(url: string, accountEmail: string | undefined, signal: AbortSignal): Promise<T> {
+async function loadPortalData<T extends PortalResponseIdentity>(url: string, account: { email?: string; userId?: string } | null, signal: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal });
   if (response.status === 401) recheckSessionAfterUnauthorized();
   if (!response.ok) throw new Error("No se pudo consultar el portal.");
   const data: T = await response.json();
-  if (data.email.toLowerCase() !== accountEmail?.toLowerCase()) throw new Error("La cuenta activa cambió.");
+  if (!account?.userId || data.userId !== account.userId || data.email.toLowerCase() !== account.email?.toLowerCase()) {
+    recheckSessionAfterUnauthorized();
+    throw new Error("La cuenta activa cambió.");
+  }
   return data;
 }
 
@@ -162,10 +166,10 @@ export default function HomeRoute() {
     queryKey: ["portal-dossier", accountEmail, accountId, selectedOrganizationId],
     queryFn: ({ signal }) => loadPortalData<PortalDashboard>(
       selectedOrganizationId ? `/api/portal-dossier?${new URLSearchParams({ organizationId: selectedOrganizationId })}` : "/api/portal-dossier",
-      accountEmail,
+      session,
       signal,
     ),
-    enabled: Boolean(accountEmail) && selectedSection !== "Administración",
+    enabled: Boolean(accountEmail && accountId) && selectedSection !== "Administración",
     refetchOnWindowFocus: true,
   });
   const mismatchedDashboard = Boolean(dashboard && (
@@ -177,25 +181,20 @@ export default function HomeRoute() {
   const companyNotFound = Boolean(selectedOrganizationId && dashboard && !isFetching && !dashboard.organizations.some(({ id }) => id === selectedOrganizationId));
   const companyUnavailable = !data && Boolean(error || (mismatchedDashboard && !isFetching));
   const { data: invitationNotifications, error: notificationsError, isFetching: notificationsLoading, refetch: refreshNotifications } = useQuery({
-    queryKey: ["dossier-invitation-notifications", accountEmail],
-    queryFn: async ({ signal }): Promise<InvitationNotifications> => {
-      const response = await fetch("/api/dossier-invitation-notifications", { signal });
-      if (!response.ok) throw Object.assign(new Error("No se pudieron consultar las notificaciones."), { status: response.status });
-      return response.json();
-    },
-    enabled: Boolean(accountEmail),
+    queryKey: ["dossier-invitation-notifications", accountEmail, accountId],
+    queryFn: ({ signal }) => loadPortalData<InvitationNotifications>("/api/dossier-invitation-notifications", session, signal),
+    enabled: Boolean(accountEmail && accountId),
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
   });
-  const pendingInvitations = invitationNotifications && invitationNotifications.email.toLowerCase() === accountEmail?.toLowerCase()
-    ? invitationNotifications.invitations : [];
+  const pendingInvitations = invitationNotifications?.invitations ?? [];
   const { data: accountAccess, isFetching: rolesLoading, error: rolesError, refetch: refetchRoles } = useQuery({
     queryKey: ["portal-account", accountEmail, accountId],
-    queryFn: ({ signal }) => loadPortalData<PortalAccountAccess>("/api/portal-account", accountEmail, signal),
-    enabled: Boolean(accountEmail),
+    queryFn: ({ signal }) => loadPortalData<PortalAccountAccess>("/api/portal-account", session, signal),
+    enabled: Boolean(accountEmail && accountId),
     refetchOnWindowFocus: true,
   });
-  const roleData = accountEmail && accountAccess?.email.toLowerCase() === accountEmail.toLowerCase() ? accountAccess : undefined;
+  const roleData = accountAccess;
   const organizations = roleData?.organizations ?? [];
   const organizationListStatus = roleData ? `${organizations.length} empresas disponibles` : rolesError ? "No se pudo consultar la lista" : "Consultando empresas…";
   const queryClient = useQueryClient();
@@ -218,7 +217,7 @@ export default function HomeRoute() {
     queryKey: [...evidenceNotificationKey, notificationOrganization],
     queryFn: ({ signal }) => loadPortalData<EvidenceNotifications>(
       notificationOrganization ? `${evidenceNotificationsPath}?${new URLSearchParams({ organizationId: notificationOrganization })}` : evidenceNotificationsPath,
-      accountEmail,
+      session,
       signal,
     ),
     enabled: canAudit,
