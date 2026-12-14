@@ -1,4 +1,4 @@
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, type SQL } from "drizzle-orm";
 import { createError, setResponseHeader, type H3Event } from "h3";
 import { z } from "zod";
 
@@ -29,9 +29,45 @@ export async function requireEvidenceAccess(event: H3Event, scope: z.infer<typeo
   throw createError({ statusCode: 404, statusMessage: "No se encontró un expediente accesible." });
 }
 
-export function activeAssignment(dossierId: string, requirementId: string) {
+function reviewableAssignment() {
   const { dossierRequirements, requirements } = schema;
-  return and(eq(dossierRequirements.dossierId, dossierId), eq(dossierRequirements.requirementId, requirementId), eq(dossierRequirements.required, true), ne(dossierRequirements.updatedBy, "system-migration"), eq(requirements.active, true));
+  return and(eq(dossierRequirements.required, true), ne(dossierRequirements.updatedBy, "system-migration"), eq(requirements.active, true));
+}
+
+export function activeAssignment(dossierId: string, requirementId: string) {
+  const { dossierRequirements } = schema;
+  return and(eq(dossierRequirements.dossierId, dossierId), eq(dossierRequirements.requirementId, requirementId), reviewableAssignment());
+}
+
+export async function requireEvidenceReviewer(event: H3Event, write = false) {
+  setResponseHeader(event, "Cache-Control", "private, no-store");
+  if (write && !isSameOriginAuthRequest(event)) throw createError({ statusCode: 403, statusMessage: "Solicitud no válida." });
+  const session = await getSupabaseSession(event);
+  if (!session?.emailVerified) throw createError({ statusCode: 401, statusMessage: "Inicia sesión para consultar los avisos de auditoría." });
+  const roles = await getPortalRoles(session);
+  if (!roles.includes("auditor") && !roles.includes("admin")) throw createError({ statusCode: 403, statusMessage: "No tienes permiso para consultar los avisos de auditoría." });
+  return session;
+}
+
+export function reviewableEvidence(condition?: SQL) {
+  const { dossierEvidence: evidence, dossierRequirements: assignments, requirements, dossiers, organizations } = schema;
+  return getDb().select({
+    id: evidence.id,
+    dossierId: evidence.dossierId,
+    requirementId: evidence.requirementId,
+    fileName: evidence.fileName,
+    uploadedAt: evidence.uploadedAt,
+    requirementCode: requirements.code,
+    requirementTitle: requirements.title,
+    area: requirements.area,
+    organizationId: dossiers.organizationId,
+    organizationName: organizations.name,
+  }).from(evidence)
+    .innerJoin(assignments, and(eq(assignments.dossierId, evidence.dossierId), eq(assignments.requirementId, evidence.requirementId)))
+    .innerJoin(requirements, eq(requirements.id, assignments.requirementId))
+    .innerJoin(dossiers, eq(dossiers.id, evidence.dossierId))
+    .innerJoin(organizations, eq(organizations.id, dossiers.organizationId))
+    .where(and(reviewableAssignment(), condition));
 }
 
 export function matchesEvidenceFormat(extension: string, bytes: Buffer) {

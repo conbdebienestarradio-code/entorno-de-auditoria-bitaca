@@ -127,6 +127,13 @@
       "when": 1797255053593,
       "tag": "0017_dossier_access_evidence",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797276278957,
+      "tag": "0018_dossier_evidence_notification_reads",
+      "breakpoints": true
     }
   ]
 }

@@ -14,6 +14,8 @@ import publicSignup from "./routes/api/auth/supabase/signup.post";
 import { hashInvitationToken } from "./dossier-invitations";
 import accept from "./routes/api/dossier-invitation-accept.post";
 import notifications from "./routes/api/dossier-invitation-notifications.get";
+import evidenceNotifications from "./routes/api/dossier-evidence-notifications.get";
+import markEvidenceSeen from "./routes/api/dossier-evidence-notifications.post";
 import portalAccount from "./routes/api/portal-account.get";
 import portalDossier from "./routes/api/portal-dossier.get";
 import download from "./routes/api/dossier-evidence.get";
@@ -47,7 +49,8 @@ const db = drizzle(client, { schema });
 const api = new H3().post("/signup", invitedSignup).post("/register", publicSignup).post("/accept", accept).get("/notifications", notifications).post("/file", upload).get("/file", download).get("/account", portalAccount).get("/dossier", portalDossier)
   .get("/payments/:organizationId", listPayments).post("/payments/:organizationId", uploadPayment).put("/payments/:organizationId", enablePayment)
   .get("/proof/:proofId", downloadPayment).post("/proof/:proofId/review", reviewPayment)
-  .get("/bita/:organizationId", openBitaReport);
+  .get("/bita/:organizationId", openBitaReport)
+  .get("/evidence-notifications", evidenceNotifications).post("/evidence-notifications", markEvidenceSeen);
 
 function identity(actor: typeof member | null, emailVerified = true) {
   mocks.actor.mockReturnValue(actor);
@@ -193,6 +196,56 @@ describe("private certification dossier", () => {
     identity(member);
     expect((await dashboard.run({})).organizations).toEqual([]);
     expect((await post(evidencePath(), pdf())).status).toBe(404);
+  });
+
+  it("counts each accepted evidence upload per company and marks it seen only for the reviewing account", async () => {
+    const path = "/evidence-notifications";
+    const companyPath = `${path}?organizationId=${org}`;
+    const requirementId = "notification-fixture";
+    await db.insert(schema.requirements).values({ id: requirementId, code: "G-NOTICE", title: "Documentos de auditoría", area: "Gobernanza", instructions: "Adjunta", requestedEvidence: "Documento", maxFiles: 2 });
+    await db.insert(schema.dossierRequirements).values([dossier, otherDossier].map((dossierId) => ({ dossierId, requirementId, required: true, updatedBy: auditor.userEmail })));
+    identity(null);
+    expect((await get(path)).status).toBe(401);
+    identity(auditor, false);
+    expect((await get(path)).status).toBe(401);
+    identity(auditor);
+    expect(await (await get(path)).json()).toMatchObject({ companies: [], files: [] });
+    identity({ authUserId: "owner-a", userEmail: "owner-a@example.test" });
+    const uploadA = evidencePath(org, dossier, requirementId);
+    expect((await post(uploadA, pdf())).status).toBe(200);
+    expect((await post(uploadA, new File([fixture], "segundo.pdf"))).status).toBe(200);
+    expect((await post(uploadA, pdf())).status).toBe(409);
+    expect((await get(companyPath)).status).toBe(403);
+    identity({ authUserId: "owner-b", userEmail: "owner-b@example.test" });
+    expect((await post(evidencePath(otherOrg, otherDossier, requirementId), pdf())).status).toBe(200);
+    identity(auditor);
+    const inbox = await get(companyPath);
+    expect(inbox.status).toBe(200);
+    expect(inbox.headers.get("cache-control")).toBe("private, no-store");
+    const notices = await inbox.json();
+    expect(notices).toMatchObject({ email: auditor.userEmail, organizationId: org, companies: [{ id: org, name: "Empresa A", pending: 2 }, { id: otherOrg, name: "Empresa B", pending: 1 }] });
+    expect(notices.files).toHaveLength(2);
+    expect(notices.files).toEqual(expect.arrayContaining([
+      expect.objectContaining({ fileName: "documento.pdf", dossierId: dossier, requirementId, requirementCode: "G-NOTICE", area: "Gobernanza" }),
+      expect.objectContaining({ fileName: "segundo.pdf", dossierId: dossier }),
+    ]));
+    expect(notices.files[0]).not.toHaveProperty("fileBase64");
+    const evidenceId = notices.files[0].id;
+    identity(member);
+    expect((await get(companyPath)).status).toBe(403);
+    expect((await post(path, { evidenceId })).status).toBe(403);
+    identity(auditor);
+    expect((await post(path, { evidenceId }, "cross-site")).status).toBe(403);
+    expect((await post(path, { evidenceId })).status).toBe(200);
+    expect((await post(path, { evidenceId })).status).toBe(200);
+    expect(await (await get(companyPath)).json()).toMatchObject({ companies: [{ id: org, pending: 1 }, { id: otherOrg, pending: 1 }], files: [{ id: notices.files[1].id }] });
+    expect((await get(`${uploadA}&id=${evidenceId}`)).status).toBe(200);
+    identity(administrator);
+    expect(await (await get(companyPath)).json()).toMatchObject({ companies: [{ id: org, pending: 2 }, { id: otherOrg, pending: 1 }] });
+    const otherInbox = await (await get(`${path}?organizationId=${otherOrg}`)).json();
+    expect(otherInbox.files).toMatchObject([{ dossierId: otherDossier }]);
+    await db.update(schema.dossierRequirements).set({ required: false }).where(and(eq(schema.dossierRequirements.requirementId, requirementId), eq(schema.dossierRequirements.dossierId, otherDossier)));
+    expect(await (await get(`${path}?organizationId=${otherOrg}`)).json()).toMatchObject({ companies: [{ id: org, pending: 2 }], files: [] });
   });
 
   it("lists only my live pending invitations and grants access only after a verified acceptance", async () => {

@@ -197,6 +197,15 @@ export const dossierEvidence = pgTable(
   ],
 ).enableRLS();
 
+export const dossierEvidenceNotificationReads = pgTable(
+  "cbdb_dossier_evidence_notification_reads",
+  {
+    authUserId: text("auth_user_id").notNull(),
+    evidenceId: text("evidence_id").notNull().references(() => dossierEvidence.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.authUserId, table.evidenceId] }), index("cbdb_dossier_evidence_notification_reads_evidence_index").on(table.evidenceId)],
+).enableRLS();
+
 export type CertificationTariffRange = {
   id: string;
   minimumRevenue: number;

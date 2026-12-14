@@ -286,6 +286,18 @@
 .notification-invitations li strong{color:#0e2c55;font-size:13px}
 .notification-invitations .primary-button,.notification-feedback button{margin-top:4px}
 .notification-wrap .notification-popover .notification-error{color:#a03934}
+.evidence-notice-badge{display:inline-grid;place-items:center;flex:none;min-width:19px;padding:2px 5px;border-radius:999px;background:#f8b333;color:#0e2c55;font-size:10px;font-weight:750;line-height:15px}
+.evidence-notice-company{display:flex;align-items:center;gap:8px;width:100%;padding:0;border:0;background:transparent;color:#0e2c55;text-align:left;cursor:pointer}
+.evidence-notice-company strong{flex:1;min-width:0;overflow-wrap:anywhere}
+.evidence-notice-company svg{flex:none}
+.audit-evidence-notices{display:grid;gap:14px;margin-bottom:var(--portal-panel-gap)}
+.audit-evidence-notices>p,.audit-evidence-notices [role="alert"] p{margin:0;font-size:13px}
+.audit-evidence-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.audit-evidence-list li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:12px;border:1px solid #e2e9e2;border-radius:9px}
+.audit-evidence-list li>div:first-child{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.audit-evidence-list li strong,.audit-evidence-list li small{display:block}
+.audit-evidence-list li small{margin-top:4px;color:#526176}
+.audit-evidence-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 .account-area{position:relative}
 .account-menu{position:absolute;left:0;bottom:calc(100% + 8px);z-index:40;width:100%;padding:14px;background:#15365e;border:1px solid #355577;border-radius:12px;box-shadow:0 12px 28px #081b3533;color:#fff}
 .account-menu-heading strong,.account-menu-heading span{display:block}

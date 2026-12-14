@@ -2,6 +2,7 @@ import { actionErrorMessage, useActionMutation, useActionQuery } from "@agent-na
 import { recheckSessionAfterUnauthorized, useSession } from "@agent-native/core/client/use-session";
 import type { getCertificationDashboard } from "../../actions/get-certification-dashboard";
 import type { getPortalAccountAccess } from "../../server/portal-organizations";
+import type { getEvidenceNotifications } from "../../server/routes/api/dossier-evidence-notifications.get";
 import { signOutFromPortal } from "@/lib/supabase-auth";
 import PortalAdminWorkspace from "@/components/portal-admin-workspace";
 import OrganizationRegistrationDetails from "@/components/organization-registration-details";
@@ -13,7 +14,7 @@ import DossierInvitationsPanel from "@/components/dossier-invitations-panel";
 import PaymentWorkspace, { paymentStatusLabels } from "@/components/payment-workspace";
 import { uploadBitaReport } from "@/lib/bita-report";
 import { IconArrowRight, IconBell, IconBook2, IconBuilding, IconChevronDown, IconChevronRight, IconClock, IconCreditCard, IconDownload, IconFileCheck, IconFileText, IconHelpCircle, IconLayoutDashboard, IconLock, IconMenu2, IconSearch, IconShieldCheck, IconUpload, IconX } from "@tabler/icons-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { APP_TITLE } from "@/lib/app-config";
@@ -29,6 +30,8 @@ const portalNavigation = {
 };
 type PortalSection = keyof typeof portalNavigation;
 type InvitationNotifications = { email: string; invitations: { id: string; organizationName: string }[] };
+type EvidenceNotifications = Awaited<ReturnType<typeof getEvidenceNotifications>>;
+const evidenceNotificationsPath = "/api/dossier-evidence-notifications";
 type PortalAccountAccess = Awaited<ReturnType<typeof getPortalAccountAccess>>;
 type PortalDashboard = Awaited<ReturnType<typeof getCertificationDashboard>> & { email: string };
 const portalSections = Object.keys(portalNavigation) as PortalSection[];
@@ -52,6 +55,10 @@ async function loadPortalData<T extends { email: string }>(url: string, accountE
   const data: T = await response.json();
   if (data.email.toLowerCase() !== accountEmail?.toLowerCase()) throw new Error("La cuenta activa cambió.");
   return data;
+}
+
+function evidenceNoticeLabel(count: number) {
+  return `${count} ${count === 1 ? "aviso" : "avisos"} de evidencia`;
 }
 
 export function meta() {
@@ -138,6 +145,35 @@ export default function HomeRoute() {
   const isAuditor = assignedRoles.includes("auditor");
   const isAdmin = assignedRoles.includes("admin");
   const canAudit = isAuditor || isAdmin;
+  const notificationOrganization = selectedSection === "Auditoría" && organizations.some(({ id }) => id === selectedOrganizationId) ? selectedOrganizationId : undefined;
+  const evidenceNotificationKey = ["dossier-evidence-notifications", accountEmail, accountId] as const;
+  const evidenceNotifications = useQuery({
+    queryKey: [...evidenceNotificationKey, notificationOrganization],
+    queryFn: ({ signal }) => loadPortalData<EvidenceNotifications>(
+      notificationOrganization ? `${evidenceNotificationsPath}?${new URLSearchParams({ organizationId: notificationOrganization })}` : evidenceNotificationsPath,
+      accountEmail,
+      signal,
+    ),
+    enabled: canAudit,
+    placeholderData: (previous, query) => query && query.queryKey[1] === accountEmail && query.queryKey[2] === accountId ? previous : undefined,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  });
+  const pendingEvidenceCompanies = canAudit ? evidenceNotifications.data?.companies ?? [] : [];
+  const pendingEvidenceCounts = new Map(pendingEvidenceCompanies.map(({ id, pending }) => [id, pending]));
+  const notificationCount = pendingInvitations.length + pendingEvidenceCompanies.reduce((total, company) => total + company.pending, 0);
+  const markEvidenceSeen = useMutation({
+    mutationFn: async ({ evidenceId }: { evidenceId: string; organizationId: string }) => {
+      const response = await fetch(evidenceNotificationsPath, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ evidenceId }),
+      });
+      if (response.status === 401) recheckSessionAfterUnauthorized();
+      if (!response.ok) throw new Error("No se pudo marcar el aviso como visto. Inténtalo de nuevo.");
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: evidenceNotificationKey }),
+  });
   const roleLabels = [isAdmin ? "Administrador" : null, isAuditor ? "Auditor" : null].filter(Boolean);
   const roleStatus = roleLabels.length ? roleLabels.join(" · ") : roleData ? null : rolesError ? "Permisos sin confirmar" : "Consultando permisos…";
   const isDossierGuest = selectedSection !== "Administración" && !canAudit && (data?.isDossierGuest ?? false);
@@ -178,6 +214,8 @@ export default function HomeRoute() {
   const organization = data?.organization;
   const dossier = data?.dossier;
   const selectedCompany = organization ?? organizations.find(({ id }) => id === selectedOrganizationId);
+  const selectedCompanyNoticeCount = pendingEvidenceCounts.get(selectedCompany?.id ?? "") ?? 0;
+  const companyEvidenceNotices = organization && evidenceNotifications.data?.organizationId === organization.id ? evidenceNotifications.data?.files ?? [] : [];
   const requestedCodes = requestedRequirements.map(({ code }) => code).sort();
   const legacyRequestedCount = data?.legacyRequestedCount ?? 0;
   const auditMailKey = JSON.stringify([dossier?.id, organization?.ownerEmail, requestedCodes]);
@@ -206,6 +244,7 @@ export default function HomeRoute() {
     setInvitationError("");
     updatePortalLocation({ notifications: true });
     void refreshNotifications({ cancelRefetch: false });
+    if (canAudit) void evidenceNotifications.refetch({ cancelRefetch: false });
     notificationButton.current?.focus();
   }
 
@@ -358,7 +397,7 @@ export default function HomeRoute() {
         </div>
         <div className="brand-caption">PORTAL DE CERTIFICACIÓN</div>
         <div className="workspace-label">EMPRESAS Y EXPEDIENTES</div>
-        <div className="org-switcher-wrap"><button className="org-switcher" type="button" aria-label={`Empresa seleccionada: ${selectedCompany?.name ?? "ninguna"}`} aria-expanded={organizationMenuOpen} aria-controls="org-switcher-menu" onClick={() => setOrganizationMenuOpen((open) => !open)}><span className="org-avatar">{selectedCompany?.name.slice(0, 1).toUpperCase() ?? "O"}</span><span className="org-switcher-copy"><strong>{selectedCompany?.name ?? "Selecciona una empresa"}</strong><small>{organizationListStatus}</small></span><IconChevronDown className={`org-switcher-chevron ${organizationMenuOpen ? "is-open" : ""}`} size={16} /></button>{organizationMenuOpen && <div className="org-switcher-menu" id="org-switcher-menu">{organizations.length ? organizations.map((item) => <button className={`org-switcher-option ${selectedCompany?.id === item.id ? "is-selected" : ""}`} type="button" key={item.id} aria-pressed={selectedCompany?.id === item.id} onClick={() => { if (item.id !== selectedOrganizationId) updatePortalLocation({ organizationId: item.id }); setExpandedAuditAreas(new Set()); setActiveArea("Todas"); setSearch(""); setOrganizationMenuOpen(false); setShowCreateOrganization(false); setRegistrationNotice(""); }}><span>{item.name}</span>{selectedCompany?.id === item.id && <strong>Seleccionada</strong>}</button>) : <p>{roleData ? "No hay empresas registradas." : organizationListStatus}</p>}</div>}</div>
+        <div className="org-switcher-wrap"><button className="org-switcher" type="button" aria-label={`Empresa seleccionada: ${selectedCompany?.name ?? "ninguna"}${selectedCompanyNoticeCount ? `, ${evidenceNoticeLabel(selectedCompanyNoticeCount)}` : ""}`} aria-expanded={organizationMenuOpen} aria-controls="org-switcher-menu" onClick={() => setOrganizationMenuOpen((open) => !open)}><span className="org-avatar">{selectedCompany?.name.slice(0, 1).toUpperCase() ?? "O"}</span><span className="org-switcher-copy"><strong>{selectedCompany?.name ?? "Selecciona una empresa"}</strong><small>{organizationListStatus}</small></span>{selectedCompanyNoticeCount > 0 && <span className="evidence-notice-badge" aria-hidden="true">{selectedCompanyNoticeCount}</span>}<IconChevronDown className={`org-switcher-chevron ${organizationMenuOpen ? "is-open" : ""}`} size={16} /></button>{organizationMenuOpen && <div className="org-switcher-menu" id="org-switcher-menu">{organizations.length ? organizations.map((item) => <button className={`org-switcher-option ${selectedCompany?.id === item.id ? "is-selected" : ""}`} type="button" key={item.id} aria-pressed={selectedCompany?.id === item.id} onClick={() => { if (item.id !== selectedOrganizationId) updatePortalLocation({ organizationId: item.id }); setExpandedAuditAreas(new Set()); setActiveArea("Todas"); setSearch(""); setOrganizationMenuOpen(false); setShowCreateOrganization(false); setRegistrationNotice(""); }}><span>{item.name}</span>{pendingEvidenceCounts.has(item.id) ? <span className="evidence-notice-badge" aria-label={evidenceNoticeLabel(pendingEvidenceCounts.get(item.id) ?? 0)}>{pendingEvidenceCounts.get(item.id)}</span> : selectedCompany?.id === item.id && <strong>Seleccionada</strong>}</button>) : <p>{roleData ? "No hay empresas registradas." : organizationListStatus}</p>}</div>}</div>
         {roleData && !isDossierGuest && !loadingCompany && !companyUnavailable && <button className="new-organization-link" type="button" onClick={() => { setShowCreateOrganization(true); setRegistrationNotice(""); setActiveNav("Inicio"); }}>+ Agregar empresa</button>}
         <div className="nav-section-label">PRINCIPAL</div>
         <nav className="side-nav" aria-label="Navegación principal">
@@ -369,7 +408,7 @@ export default function HomeRoute() {
             return true;
           }).map((label) => {
             const Icon = portalNavigation[label].icon;
-            return <button key={label} className={`nav-item ${activeNav === label ? "active" : ""}`} aria-current={activeNav === label ? "page" : undefined} onClick={() => { setActiveNav(label); setMobileOpen(false); setAccountMenuOpen(false); }}><Icon size={19} stroke={1.7} /><span>{label}</span>{label === "Expediente" && data && !loadingCompany && !companyUnavailable && <span className="nav-badge">{requestedRequirements.length}</span>}</button>;
+            return <button key={label} className={`nav-item ${activeNav === label ? "active" : ""}`} aria-current={activeNav === label ? "page" : undefined} onClick={() => { setActiveNav(label); setMobileOpen(false); setAccountMenuOpen(false); }}><Icon size={19} stroke={1.7} /><span>{label}</span>{label === "Expediente" && data && !loadingCompany && !companyUnavailable && <span className="nav-badge">{requestedRequirements.length}</span>}{label === "Auditoría" && selectedCompanyNoticeCount > 0 && <span className="nav-badge" aria-label={evidenceNoticeLabel(selectedCompanyNoticeCount)}>{selectedCompanyNoticeCount}</span>}</button>;
           })}
         </nav>
         <div className="sidebar-bottom">
@@ -385,7 +424,7 @@ export default function HomeRoute() {
               {roleStatus && <div className="account-menu-roles" aria-label="Roles asignados">
                 {roleLabels.length ? roleLabels.map((role) => <span className="account-role-pill" key={role}>{role}</span>) : <span className="account-role-status">{roleStatus}</span>}
               </div>}
-              <button className="account-menu-action" type="button" onClick={openNotifications}>Notificaciones{pendingInvitations.length > 0 ? ` (${pendingInvitations.length})` : ""}</button>
+              <button className="account-menu-action" type="button" onClick={openNotifications}>Notificaciones{notificationCount > 0 ? ` (${notificationCount})` : ""}</button>
               {logoutError && <p className="account-menu-error" role="alert">{logoutError}</p>}
               <button className="account-menu-action" type="button" onClick={handleSignOut}>Cerrar sesión</button>
             </div>}
@@ -400,9 +439,9 @@ export default function HomeRoute() {
               notificationButton.current?.focus();
             }
           }}>
-            <button ref={notificationButton} className="notification-button" type="button" aria-label={pendingInvitations.length ? `Notificaciones (${pendingInvitations.length})` : "Notificaciones"} aria-expanded={notificationsOpen} aria-controls={notificationsOpen ? "portal-notifications" : undefined} onClick={() => notificationsOpen ? updatePortalLocation({ notifications: false }) : openNotifications()}>
+            <button ref={notificationButton} className="notification-button" type="button" aria-label={notificationCount ? `Notificaciones (${notificationCount})` : "Notificaciones"} aria-expanded={notificationsOpen} aria-controls={notificationsOpen ? "portal-notifications" : undefined} onClick={() => notificationsOpen ? updatePortalLocation({ notifications: false }) : openNotifications()}>
               <IconBell size={19} />
-              {pendingInvitations.length > 0 && <span className="notification-count" aria-hidden="true">{pendingInvitations.length}</span>}
+              {notificationCount > 0 && <span className="notification-count" aria-hidden="true">{notificationCount}</span>}
             </button>
             {notificationsOpen && <section id="portal-notifications" className="notification-popover" aria-labelledby="portal-notifications-heading">
               <h2 id="portal-notifications-heading">Notificaciones</h2>
@@ -413,10 +452,23 @@ export default function HomeRoute() {
                   <button className="primary-button small" type="button" disabled={Boolean(acceptingInvitationId)} aria-label={`Aceptar invitación de ${organizationName}`} onClick={() => void acceptInvitation(id)}>{acceptingInvitationId === id ? "Aceptando…" : "Aceptar invitación"}</button>
                 </li>)}</ul>
               </>}
-              {notificationsError ? <div className="notification-feedback" role="alert">
+              {pendingEvidenceCompanies.length > 0 && <>
+                <p>Evidencias nuevas para revisar</p>
+                <ul className="notification-invitations">{pendingEvidenceCompanies.map(({ id, name, pending }) => <li key={id}>
+                  <button className="evidence-notice-company" type="button" onClick={() => {
+                    setShowCreateOrganization(false);
+                    setExpandedAuditAreas(new Set());
+                    setActiveArea("Todas");
+                    setSearch("");
+                    setOrganizationMenuOpen(false);
+                    updatePortalLocation({ organizationId: id, section: "Auditoría", notifications: false });
+                  }}><strong>{name}</strong><span className="evidence-notice-badge" aria-label={evidenceNoticeLabel(pending)}>{pending}</span><IconArrowRight size={15} aria-hidden="true" /></button>
+                </li>)}</ul>
+              </>}
+              {notificationsError || (canAudit && evidenceNotifications.isError) ? <div className="notification-feedback" role="alert">
                 <p>No se pudieron actualizar las notificaciones.</p>
-                <button className="outline-button small" type="button" disabled={notificationsLoading} onClick={() => void refreshNotifications()}>Reintentar</button>
-              </div> : pendingInvitations.length === 0 && (notificationsLoading ? <p role="status">Consultando tus notificaciones…</p> : <p>No tienes invitaciones pendientes para esta cuenta.</p>)}
+                <button className="outline-button small" type="button" disabled={notificationsLoading || (canAudit && evidenceNotifications.isFetching)} onClick={openNotifications}>Reintentar</button>
+              </div> : notificationCount === 0 && (notificationsLoading || (canAudit && evidenceNotifications.isFetching) ? <p role="status">Consultando tus notificaciones…</p> : <p>{canAudit ? "No tienes notificaciones pendientes." : "No tienes invitaciones pendientes para esta cuenta."}</p>)}
               {invitationError && <p className="notification-error" role="alert">{invitationError}</p>}
             </section>}
           </div><button className="topbar-account" onClick={handleSignOut}>Cerrar sesión</button></div></header>
@@ -431,7 +483,7 @@ export default function HomeRoute() {
           {activeNav === "Inicio" && <>
             <div className="welcome-row"><div><div className="eyebrow">TU PROCESO, PASO A PASO</div><h1>{isDossierGuest ? organization?.name : "Bienvenido/a a tu espacio"}<span className="title-period">.</span></h1><p className="page-intro">{isDossierGuest ? "Consulta el expediente y los pagos de la empresa a la que tienes acceso." : "Aquí podrás gestionar el proceso de reconocimiento Empresa Con B de Bienestar."}</p></div><div className="updated-pill"><span className="live-dot" /> Portal privado</div></div>
             {!organization || (showCreateOrganization && !isDossierGuest) ? <section className="onboarding-card"><div className="onboarding-icon"><IconBuilding size={23} /></div><div className="onboarding-copy"><span className="eyebrow">{organization ? "NUEVA EMPRESA" : "PRIMER PASO"}</span><h2>{organization ? "Registra otra empresa" : "Registra tu organización"}</h2><p>{organization ? "Cada empresa tendrá su propio expediente, pagos y requisitos solicitados." : "Comienza creando el primer espacio privado para continuar con la aplicación."}</p></div><form className="organization-form" onSubmit={submitOrganization}><label htmlFor="org-name">Nombre de la organización</label><input id="org-name" required minLength={2} maxLength={160} value={orgName} onChange={(event) => setOrgName(event.target.value)} placeholder="Ej. Empresa de Bienestar, C.A." /><label htmlFor="org-sector">Sector <span>(opcional)</span></label><input id="org-sector" maxLength={100} value={sector} onChange={(event) => setSector(event.target.value)} placeholder="Ej. Alimentos, servicios, educación" /><label htmlFor="org-type">Tipo de organización</label><select id="org-type" required value={entityType} onChange={(event) => { setEntityType(event.target.value as "empresa" | "emprendimiento" | ""); setHasRif(""); setRif(""); }}><option value="">Selecciona una opción</option><option value="empresa">Empresa</option><option value="emprendimiento">Emprendimiento</option></select>{entityType && <fieldset className="organization-rif-field"><legend>¿El {entityType} cuenta con RIF?</legend><div className="organization-rif-options"><label><input type="radio" name="organization-rif" value="yes" checked={hasRif === "yes"} onChange={() => setHasRif("yes")} />Sí</label><label><input type="radio" name="organization-rif" value="no" checked={hasRif === "no"} onChange={() => { setHasRif("no"); setRif(""); }} />No</label></div></fieldset>}{hasRif === "yes" && <><label htmlFor="org-rif">Número de RIF</label><input id="org-rif" required maxLength={11} pattern="[JGVEP]-[0-9]{9}" value={rif} onChange={(event) => setRif(event.target.value.toUpperCase())} placeholder="Ej. J-123456789" /><small className="organization-rif-hint">Ingresa una letra válida, guion y nueve dígitos.</small></>}<label htmlFor="org-workers">Número de trabajadores</label><input id="org-workers" type="number" required min="0" step="1" value={workerCount} onChange={(event) => setWorkerCount(event.target.value)} placeholder="Ej. 25" /><label htmlFor="org-revenue">Monto final de ingresos al cierre del año a auditar</label><input id="org-revenue" type="number" required min="0" step="0.01" value={annualRevenue} onChange={(event) => setAnnualRevenue(event.target.value)} placeholder="Monto en moneda local" /><label htmlFor="org-bita-report">Reporte de evaluación de Bítaca <span>(PDF opcional)</span></label><input id="org-bita-report" type="file" accept="application/pdf,.pdf" onChange={(event) => { const file = event.target.files?.[0] ?? null; setFormError(""); if (file && file.size > 8 * 1024 * 1024) { setBitaReportFile(null); setFormError("El reporte PDF no puede superar 8 MB."); return; } setBitaReportFile(file); }} />{bitaReportFile && <small className="organization-report-selected">{bitaReportFile.name}</small>}{formError && <p className="form-error" role="alert">{formError}</p>}<div className="organization-form-actions"><button className="primary-button" type="submit" disabled={createOrganization.isPending}>{createOrganization.isPending ? "Guardando…" : "Crear expediente"}<IconArrowRight size={17} /></button>{organization && <button className="outline-button" type="button" onClick={() => setShowCreateOrganization(false)}>Cancelar</button>}</div><small className="form-note"><IconLock size={13} /> Los datos de cada empresa se guardan en un expediente independiente.</small></form></section> : <>
-              <section className="status-banner"><div className="status-icon"><IconClock size={21} /></div><div className="status-copy"><div className="status-heading">{organization?.certificationStatus === "aprobada" ? "Reconocimiento aprobado" : dossier?.status === "borrador" ? "Tu expediente está en preparación" : "Estado de tu expediente"}<span className="status-tag">{organization?.certificationStatus === "aprobada" ? "Certificada" : dossier?.status === "borrador" ? "Borrador" : dossier?.status}</span></div><p>{organization?.certificationStatus === "aprobada" ? isDossierGuest ? "La certificación de esta empresa ha sido aprobada." : "La certificación ha sido aprobada. Consulta la sección de Certificación para descargar el sello oficial." : "El reconocimiento aún no ha sido otorgado. Completa los pasos de aplicación y revisión para avanzar."}</p></div><button className="text-action" onClick={() => setActiveNav("Expediente")}>Ver expediente <IconArrowRight size={16} /></button></section>
+              <section className="status-banner"><div className="status-icon"><IconClock size={21} /></div><div className="status-copy"><div className="status-heading">{organization?.certificationStatus === "aprobada" ? "Reconocimiento aprobado" : dossier?.status === "borrador" ? "Tu expediente está en preparación" : "Estado de tu expediente"}<span className="status-tag">{organization?.certificationStatus === "aprobada" ? "Certificada" : dossier?.status === "borrador" ? "Borrador" : dossier?.status}</span></div><p>{organization?.certificationStatus === "aprobada" ? isDossierGuest ? "La certificación de esta empresa ha sido aprobada." : "La certificación ha sido aprobada. Consulta la sección de Certificación para descargar el sello oficial." : "El puntaje final se compartirá cuando el auditor haya revisado todos los requisitos."}</p></div><button className="text-action" onClick={() => setActiveNav("Expediente")}>Ver expediente <IconArrowRight size={16} /></button></section>
               <div className="metrics-grid"><article className="metric-card"><span className="metric-icon metric-green"><IconFileText size={19} /></span><span className="metric-label">{isDossierGuest ? "REQUISITOS SOLICITADOS" : "REQUISITOS EN CATÁLOGO"}</span><strong>{requirements.length}</strong><small>En {areasCount} áreas de impacto</small></article><article className="metric-card"><span className="metric-icon metric-amber"><IconUpload size={19} /></span><span className="metric-label">REQUISITOS CON EVIDENCIA</span><strong>{evidenceByRequirement.size}</strong><small>Comienza desde tu expediente</small></article><article className="metric-card"><span className="metric-icon metric-blue"><IconCreditCard size={19} /></span><span className="metric-label">{isDossierGuest ? "PAGO DE CERTIFICACIÓN" : "PAGO DE APLICACIÓN"}</span><strong className="metric-state">{paymentStatusLabels[(isDossierGuest ? dossier?.certificationPaymentStatus : dossier?.applicationPaymentStatus) ?? "no_habilitado"]}</strong><button type="button" className="text-action" onClick={() => setActiveNav("Pagos")}>Ver pagos <IconArrowRight size={14} /></button></article><article className="metric-card"><span className="metric-icon metric-violet"><IconShieldCheck size={19} /></span><span className="metric-label">RECONOCIMIENTO</span><strong className="metric-state">{organization?.certificationStatus === "aprobada" ? "Aprobado" : "No otorgado"}</strong><small>{organization?.certificationStatus === "aprobada" ? isDossierGuest ? "Reconocimiento concedido por CBDB" : "Descarga disponible en Certificación" : "Requiere evaluación y aprobación"}</small></article></div>
               <section className="content-grid"><div className="panel requirements-panel"><div className="panel-heading"><div><div className="eyebrow">PREPARA TU EXPEDIENTE</div><h2>Requisitos de evidencia</h2><p>Consulta la documentación solicitada por cada área de impacto.</p></div><button className="outline-button" onClick={() => setActiveNav("Expediente")}>Ver expediente <IconArrowRight size={15} /></button></div><div className="area-shortcuts">{impactAreas.map((area) => <button key={area} className={`area-chip ${activeArea === area ? "selected" : ""}`} onClick={() => { setActiveArea(activeArea === area ? "Todas" : area); setActiveNav("Expediente"); }}><span className={`area-dot ${areaColors[area]}`} />{area}<span className="area-count">{requestedRequirements.filter((r) => r.area === area).length}</span></button>)}</div><div className="checklist-preview">{requestedRequirements.slice(0, 4).map((item) => <div className="preview-row" key={item.id}><div className="file-icon"><IconFileText size={17} /></div><div className="preview-copy"><strong>{item.title}</strong><small>{item.area} · {item.code} · {item.requirementType}</small></div><span className="pending-state">Pendiente</span></div>)}</div><button className="panel-footer-link" onClick={() => setActiveNav("Expediente")}>Ver requisitos solicitados <IconArrowRight size={15} /></button></div>
                 <div className="right-column"><div className="panel next-panel"><div className="eyebrow">SIGUIENTE PASO</div><div className="next-icon"><IconBook2 size={20} /></div><h2>Conoce tus requisitos</h2><p>Consulta los requisitos solicitados y reúne tus documentos para la revisión.</p><button className="primary-button small" onClick={() => setActiveNav("Expediente")}>Ir al expediente <IconArrowRight size={16} /></button><div className="next-divider" /><div className="next-meta"><span><IconClock size={15} /> A tu propio ritmo</span><span><IconFileCheck size={15} /> 5 áreas de impacto</span></div></div><div className="privacy-note"><IconLock size={17} /><p><strong>Documentos confidenciales</strong><br />Tus evidencias no se publican en el directorio.</p></div></div></section>
@@ -477,6 +529,25 @@ export default function HomeRoute() {
 
           {activeNav === "Auditoría" && canAudit && <>
             <div className="welcome-row"><div><div className="eyebrow">ESPACIO DE AUDITORÍA</div><h1>Revisión independiente<span className="title-period">.</span></h1><p className="page-intro">Agrega las sugerencias de Bítaca o solicita requisitos manualmente. Cuando termines, envía la lista desde el expediente.</p></div><span className="status-tag">{isAuditor ? "Auditor" : "Administrador"}</span></div>
+            {organization && dossier && <section className="panel audit-evidence-notices" aria-labelledby="audit-evidence-notices-heading">
+              <div className="panel-heading">
+                <div><div className="eyebrow">AVISOS DE AUDITORÍA</div><h2 id="audit-evidence-notices-heading">Evidencias para revisar</h2><p>Archivos enviados por {organization.name}. Marcar un aviso como visto no aprueba la evidencia.</p></div>
+                {evidenceNotifications.data && <span className="status-tag">{selectedCompanyNoticeCount} {selectedCompanyNoticeCount === 1 ? "aviso" : "avisos"}</span>}
+              </div>
+              {companyEvidenceNotices.length > 0 && <ul className="audit-evidence-list">{companyEvidenceNotices.map((file) => {
+                const params = new URLSearchParams({ organizationId: organization.id, dossierId: file.dossierId, requirementId: file.requirementId, id: file.id });
+                return <li key={file.id}>
+                  <div><strong>{file.fileName}</strong><small>{file.area} · {file.requirementCode} · {file.requirementTitle}</small></div>
+                  <div className="audit-evidence-actions">
+                    <a className="outline-button small" href={`/api/dossier-evidence?${params}`} aria-label={`Descargar ${file.fileName}`}><IconDownload size={16} /> Descargar</a>
+                    <button className="text-action" type="button" disabled={markEvidenceSeen.isPending} aria-label={`Marcar como visto: ${file.fileName}`} onClick={() => markEvidenceSeen.mutate({ evidenceId: file.id, organizationId: organization.id })}>Marcar como visto</button>
+                  </div>
+                </li>;
+              })}</ul>}
+              {selectedCompanyNoticeCount > companyEvidenceNotices.length && !evidenceNotifications.isFetching && !evidenceNotifications.isError && <p>Se muestran {companyEvidenceNotices.length} de {selectedCompanyNoticeCount} avisos. Marca los que ya viste para consultar los demás.</p>}
+              {evidenceNotifications.isError ? <div role="alert"><p>No se pudieron consultar los avisos.</p><button className="outline-button small" type="button" onClick={() => void evidenceNotifications.refetch()}>Reintentar</button></div> : companyEvidenceNotices.length === 0 && (evidenceNotifications.isFetching ? <p role="status">Consultando los avisos…</p> : <p>No hay avisos de evidencia pendientes para esta empresa.</p>)}
+              {markEvidenceSeen.error && markEvidenceSeen.variables?.organizationId === organization.id && <p className="form-error" role="alert">{markEvidenceSeen.error.message}</p>}
+            </section>}
             {organization && dossier && <DossierInvitationsPanel key={`invitations-${dossier.id}`} organization={organization} dossierId={dossier.id} invitations={data?.invitations ?? []} onUpdated={() => refreshCompanyRequirements(organization.id)} />}
             {organization && dossier && <BitaRequirementsPanel key={dossier.id} dossierId={dossier.id} organization={organization} requirements={requirements} legacyRequestedCount={legacyRequestedCount} onRequirementsChanged={refreshCompanyRequirements} onOpenDossier={() => { setActiveArea("Todas"); setSearch(""); setActiveNav("Expediente"); }} />}
             {!organization ? <div className="empty-panel"><div className="empty-icon"><IconBuilding size={23} /></div><h2>Selecciona una empresa</h2><p>Elige una empresa en el selector lateral para revisar y activar requisitos por expediente.</p></div> : <section className="panel audit-requirements-panel"><div className="panel-heading"><div><div className="eyebrow">REQUISITOS POR EMPRESA</div><h2>{organization.name}</h2><p>Activa únicamente los requisitos que deban solicitarse a esta empresa.</p></div><span className="status-tag">{requirements.filter((item) => item.required).length} solicitados</span></div>{requirementError && requirementError.dossierId === dossier?.id && <p className="form-error" role="alert">{requirementError.message}</p>}<div className="audit-area-list">{impactAreas.map((area) => {
