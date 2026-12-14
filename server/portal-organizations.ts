@@ -5,12 +5,10 @@ import { createError } from "h3";
 import { getDb, schema } from "./db";
 import { getPortalRoles } from "./portal-roles";
 
-export async function getPortalOrganizationAccess() {
-  const context = getRequestContext();
-  const email = context?.userEmail;
-  if (!email) throw createError({ statusCode: 401, statusMessage: "Inicia sesión para consultar las organizaciones." });
+export type PortalIdentity = { email: string; authUserId?: string };
 
-  const roles = await getPortalRoles({ authUserId: context.authUserId, email });
+export async function getPortalOrganizationAccess({ email, authUserId }: PortalIdentity) {
+  const roles = await getPortalRoles({ authUserId, email });
   const db = getDb();
   const organizationFields = {
     id: schema.organizations.id,
@@ -32,13 +30,21 @@ export async function getPortalOrganizationAccess() {
   const { dossiers, dossierInvitations, organizations } = schema;
   const accessible = await db.select(organizationFields).from(organizations).where(sql`lower(${organizations.ownerEmail}) = lower(${email}) or exists (
     select 1 from ${dossiers} inner join ${dossierInvitations} on ${dossierInvitations.dossierId} = ${dossiers.id}
-    where ${dossiers.organizationId} = ${organizations.id} and ${dossierInvitations.acceptedBy} = ${context.authUserId ?? ""} and ${dossierInvitations.email} = lower(${email})
+    where ${dossiers.organizationId} = ${organizations.id} and ${dossierInvitations.acceptedBy} = ${authUserId ?? null} and ${dossierInvitations.email} = lower(${email})
   )`).orderBy(asc(organizations.name));
   return { roles, organizations: accessible };
 }
 
+export async function getPortalAccountAccess(identity: PortalIdentity) {
+  const { roles, organizations } = await getPortalOrganizationAccess(identity);
+  return { email: identity.email, roles, organizations: organizations.map(({ id, name }) => ({ id, name })) };
+}
+
 export async function requireAccessibleOrganization(organizationId: string) {
-  const { organizations } = await getPortalOrganizationAccess();
+  const context = getRequestContext();
+  const email = context?.userEmail;
+  if (!email) throw createError({ statusCode: 401, statusMessage: "Inicia sesión para consultar las organizaciones." });
+  const { organizations } = await getPortalOrganizationAccess({ email, authUserId: context.authUserId });
   const organization = organizations.find(({ id }) => id === organizationId);
   if (!organization) throw createError({ statusCode: 404, statusMessage: "No se encontró la organización." });
   return organization;

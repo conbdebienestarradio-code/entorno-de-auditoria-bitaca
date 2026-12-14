@@ -12,9 +12,9 @@ export type OrganizationRegistrationSummary = {
   registrationDetailsCompleted: boolean;
 };
 
-type Props = { organization: OrganizationRegistrationSummary; canEdit: boolean };
+type Props = { organization: OrganizationRegistrationSummary; canEdit: boolean; onUpdated: () => void };
 
-export default function OrganizationRegistrationDetails({ organization, canEdit }: Props) {
+export default function OrganizationRegistrationDetails({ organization, canEdit, onUpdated }: Props) {
   const completeDetails = useActionMutation("complete-organization-details");
   const [entityType, setEntityType] = useState<"empresa" | "emprendimiento" | "">("");
   const [hasRif, setHasRif] = useState<"yes" | "no" | "">("");
@@ -46,6 +46,7 @@ export default function OrganizationRegistrationDetails({ organization, canEdit 
       setSaved(true);
       setRif("");
       setAnnualRevenue("");
+      onUpdated();
     } catch {
       setError("No se pudieron guardar los datos pendientes. Actualiza la página e inténtalo nuevamente.");
     }

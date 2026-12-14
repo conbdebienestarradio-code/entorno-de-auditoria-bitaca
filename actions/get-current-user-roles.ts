@@ -2,7 +2,7 @@ import { defineAction, fail } from "@agent-native/core";
 import { getRequestContext } from "@agent-native/core/server/request-context";
 import { z } from "zod";
 
-import { getPortalOrganizationAccess } from "../server/portal-organizations.js";
+import { getPortalAccountAccess } from "../server/portal-organizations.js";
 import { getPortalRoles } from "../server/portal-roles.js";
 
 export default defineAction({
@@ -14,10 +14,8 @@ export default defineAction({
     const session = getRequestContext();
     const email = session?.userEmail;
     if (!email) fail("Inicia sesión con una cuenta verificada para consultar tus permisos.", { statusCode: 401 });
-    if (include === "organizations") {
-      const { roles, organizations } = await getPortalOrganizationAccess();
-      return { email, roles, organizations: organizations.map(({ id, name }) => ({ id, name })) };
-    }
-    return { email, roles: await getPortalRoles({ authUserId: session.authUserId, email }) };
+    const identity = { email, authUserId: session.authUserId };
+    if (include === "organizations") return getPortalAccountAccess(identity);
+    return { email, roles: await getPortalRoles(identity) };
   },
 });

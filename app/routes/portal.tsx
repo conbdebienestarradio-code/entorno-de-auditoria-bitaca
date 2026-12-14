@@ -1,5 +1,7 @@
 import { actionErrorMessage, useActionMutation, useActionQuery } from "@agent-native/core/client/hooks";
-import { useSession } from "@agent-native/core/client/use-session";
+import { recheckSessionAfterUnauthorized, useSession } from "@agent-native/core/client/use-session";
+import type { getCertificationDashboard } from "../../actions/get-certification-dashboard";
+import type { getPortalAccountAccess } from "../../server/portal-organizations";
 import { signOutFromPortal } from "@/lib/supabase-auth";
 import PortalAdminWorkspace from "@/components/portal-admin-workspace";
 import OrganizationRegistrationDetails from "@/components/organization-registration-details";
@@ -27,6 +29,8 @@ const portalNavigation = {
 };
 type PortalSection = keyof typeof portalNavigation;
 type InvitationNotifications = { email: string; invitations: { id: string; organizationName: string }[] };
+type PortalAccountAccess = Awaited<ReturnType<typeof getPortalAccountAccess>>;
+type PortalDashboard = Awaited<ReturnType<typeof getCertificationDashboard>> & { email: string };
 const portalSections = Object.keys(portalNavigation) as PortalSection[];
 
 type Area = "Todas" | "Gobernanza" | "Trabajadores" | "Comunidad" | "Medio Ambiente" | "Clientes";
@@ -40,6 +44,15 @@ const areaColors: Record<string, string> = {
   Clientes: "area-rose",
 };
 
+async function loadPortalData<T extends { email: string }>(url: string, accountEmail: string | undefined, signal: AbortSignal): Promise<T> {
+  const response = await fetch(url, { signal });
+  if (response.status === 401) recheckSessionAfterUnauthorized();
+  if (!response.ok) throw new Error("No se pudo consultar el portal.");
+  const data: T = await response.json();
+  if (data.email.toLowerCase() !== accountEmail?.toLowerCase()) throw new Error("La cuenta activa cambió.");
+  return data;
+}
+
 export function meta() {
   return [
     { title: APP_TITLE },
@@ -50,6 +63,7 @@ export function meta() {
 export default function HomeRoute() {
   const { session } = useSession();
   const accountEmail = session?.email;
+  const accountId = session?.userId;
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedOrganizationId = searchParams.get("empresa") ?? "";
   const selectedSection = portalSections.find((section) => portalNavigation[section].slug === searchParams.get("vista")) ?? "Inicio";
@@ -67,10 +81,15 @@ export default function HomeRoute() {
   }, [setSearchParams]);
   const setActiveNav = (section: PortalSection) => updatePortalLocation({ section });
   const [showCreateOrganization, setShowCreateOrganization] = useState(false);
-  const { data: dashboard, isLoading, isFetching, error, refetch } = useActionQuery("get-certification-dashboard", { organizationId: selectedOrganizationId || undefined }, {
+  const { data: dashboard, isLoading, isFetching, error, refetch } = useQuery({
+    queryKey: ["portal-dossier", accountEmail, accountId, selectedOrganizationId],
+    queryFn: ({ signal }) => loadPortalData<PortalDashboard>(
+      selectedOrganizationId ? `/api/portal-dossier?${new URLSearchParams({ organizationId: selectedOrganizationId })}` : "/api/portal-dossier",
+      accountEmail,
+      signal,
+    ),
     enabled: Boolean(accountEmail) && selectedSection !== "Administración",
-    queryKeyScope: [accountEmail],
-    placeholderData: (previous, previousQuery) => previousQuery?.queryKey[3] === accountEmail ? previous : undefined,
+    refetchOnWindowFocus: true,
   });
   const mismatchedDashboard = Boolean(dashboard && (
     (selectedOrganizationId && dashboard.organization?.id !== selectedOrganizationId) ||
@@ -93,17 +112,18 @@ export default function HomeRoute() {
   });
   const pendingInvitations = invitationNotifications && invitationNotifications.email.toLowerCase() === accountEmail?.toLowerCase()
     ? invitationNotifications.invitations : [];
-  const { data: accountAccess, isFetching: rolesLoading, error: rolesError, refetch: refetchRoles } = useActionQuery("get-current-user-roles", { include: "organizations" }, {
+  const { data: accountAccess, isFetching: rolesLoading, error: rolesError, refetch: refetchRoles } = useQuery({
+    queryKey: ["portal-account", accountEmail, accountId],
+    queryFn: ({ signal }) => loadPortalData<PortalAccountAccess>("/api/portal-account", accountEmail, signal),
     enabled: Boolean(accountEmail),
-    queryKeyScope: [accountEmail],
-    batchRefetches: false,
+    refetchOnWindowFocus: true,
   });
   const roleData = accountEmail && accountAccess?.email.toLowerCase() === accountEmail.toLowerCase() ? accountAccess : undefined;
   const organizations = roleData?.organizations ?? [];
   const organizationListStatus = roleData ? `${organizations.length} empresas disponibles` : rolesError ? "No se pudo consultar la lista" : "Consultando empresas…";
   const queryClient = useQueryClient();
   const refreshCompanyRequirements = (organizationId: string) => queryClient.invalidateQueries({
-    queryKey: ["action", "get-certification-dashboard", { organizationId }, accountEmail],
+    queryKey: ["portal-dossier", accountEmail, accountId, organizationId],
     exact: true,
   });
   const createOrganization = useActionMutation("create-organization");
@@ -257,6 +277,7 @@ export default function HomeRoute() {
         setRegistrationNotice("La empresa y su expediente se crearon correctamente.");
       }
       updatePortalLocation({ organizationId: result.organizationId, section: "Inicio" });
+      void refetchRoles();
     } catch {
       setFormError("No se pudo guardar la organización. Intenta nuevamente o contacta al equipo de CBDB.");
     }
@@ -440,7 +461,7 @@ export default function HomeRoute() {
 
           {activeNav === "Certificación" && <><div className="welcome-row"><div><div className="eyebrow">VIGENCIA Y RENOVACIÓN</div><h1>Certificación<span className="title-period">.</span></h1><p className="page-intro">Consulta el estado del reconocimiento y descarga el sello cuando esté aprobado.</p></div></div>{organization ? <section className="panel certification-panel"><div className="panel-heading"><div><div className="eyebrow">ORGANIZACIÓN</div><h2>{organization.name}</h2><p>{organization.entityType === "empresa" ? "Empresa Con B de Bienestar" : organization.entityType === "emprendimiento" ? "Emprendimiento Con B de Bienestar" : "Tipo de organización pendiente"}</p></div><span className={`status-tag ${organization.certificationStatus === "aprobada" ? "certification-approved-tag" : ""}`}>{organization.certificationStatus === "aprobada" ? "Aprobada" : organization.certificationStatus === "revocada" ? "Revocada" : "Pendiente"}</span></div>{canDownloadCertificationSeal ? <div className="certification-seal-downloads"><p>Sello oficial de {organization.entityType === "empresa" ? "Empresa" : "Emprendimiento"} aprobado. Descarga la versión adecuada al fondo donde lo colocarás.</p><div className="certification-seal-actions"><a className="outline-button" href={`/api/organizations/${encodeURIComponent(organization.id)}/certification-seal?variant=black`}><IconDownload size={16} /> Descargar sello negro</a><a className="outline-button" href={`/api/organizations/${encodeURIComponent(organization.id)}/certification-seal?variant=white`}><IconDownload size={16} /> Descargar sello blanco</a></div></div> : <div className="certification-pending-note"><IconLock size={18} /><div><strong>{organization.certificationStatus === "aprobada" ? "Descarga disponible para la cuenta titular" : organization.certificationStatus === "revocada" ? "Descargas bloqueadas" : "Descargas bloqueadas"}</strong><p>{organization.certificationStatus === "aprobada" ? "Inicia sesión con la cuenta titular de la organización para descargar el sello oficial correspondiente." : "Los sellos se habilitarán para la organización una vez que Administración apruebe formalmente la certificación."}</p></div></div>}{isAdmin && <div className="certification-admin-controls"><div><strong>Control de aprobación</strong><p>Esta aprobación es independiente del puntaje de Bítaca y de la validación de pagos.</p></div><button className={organization.certificationStatus === "aprobada" ? "outline-button" : "primary-button small"} type="button" disabled={certificationSaving || (!organization.entityType && organization.certificationStatus !== "aprobada")} onClick={() => setCertificationApproval(organization.certificationStatus !== "aprobada")}>{certificationSaving ? "Guardando…" : organization.certificationStatus === "aprobada" ? "Revocar aprobación" : "Aprobar certificación"}</button></div>}{isAdmin && !organization.entityType && <p className="form-error">Completa el tipo de organización antes de aprobar la certificación.</p>}{certificationError && <p className="form-error" role="alert">{certificationError}</p>}{certificationNotice && <p className="registration-notice" role="status">{certificationNotice}</p>}</section> : <div className="empty-panel"><div className="empty-icon"><IconBuilding size={23} /></div><h2>Selecciona una organización</h2><p>Elige una organización en el menú lateral para consultar su estado de certificación.</p></div>}<div className="renewal-info"><IconClock size={18} /><span>La vigencia será de tres años desde el otorgamiento formal. El pago anual de mantenimiento no extiende por sí mismo el período de vigencia.</span></div></>}
 
-          {activeNav === "Perfil institucional" && <><div className="welcome-row"><div><div className="eyebrow">DATOS DE ORGANIZACIÓN</div><h1>Perfil institucional<span className="title-period">.</span></h1><p className="page-intro">Completa la información pendiente de tu expediente.</p></div></div>{organization ? <><OrganizationRegistrationDetails key={`registration-details-${organization.id}`} organization={organization} canEdit={isAdmin || accountEmail?.toLowerCase() === organization.ownerEmail.toLowerCase()} /><BitaReportPanel key={`bita-report-${organization.id}`} organizationId={organization.id} report={data?.bitaReport ?? null} canReview={isAdmin || isAuditor} canUpload={isAdmin || accountEmail?.toLowerCase() === organization.ownerEmail.toLowerCase()} onUpdated={() => refetch()} /><RifDocumentPanel key={`${organization.id}-rif`} organizationId={organization.id} hasRif={organization.hasRif} document={data?.rifDocument ?? null} canUpload={isAdmin || accountEmail?.toLowerCase() === organization.ownerEmail.toLowerCase()} onUpdated={() => refetch()} /></> : <div className="empty-panel profile-empty"><div className="empty-icon"><IconBuilding size={23} /></div><h2>Tu perfil aún no está habilitado</h2><p>El perfil institucional se habilita cuando CBDB lo autoriza. La aprobación y publicación corresponden exclusivamente al administrador de contenido.</p><span className="locked-tag"><IconLock size={13} /> Bloqueado hasta cumplir condiciones</span></div>}</>}
+          {activeNav === "Perfil institucional" && <><div className="welcome-row"><div><div className="eyebrow">DATOS DE ORGANIZACIÓN</div><h1>Perfil institucional<span className="title-period">.</span></h1><p className="page-intro">Completa la información pendiente de tu expediente.</p></div></div>{organization ? <><OrganizationRegistrationDetails key={`registration-details-${organization.id}`} organization={organization} canEdit={isAdmin || accountEmail?.toLowerCase() === organization.ownerEmail.toLowerCase()} onUpdated={() => void refetch()} /><BitaReportPanel key={`bita-report-${organization.id}`} organizationId={organization.id} report={data?.bitaReport ?? null} canReview={isAdmin || isAuditor} canUpload={isAdmin || accountEmail?.toLowerCase() === organization.ownerEmail.toLowerCase()} onUpdated={() => refetch()} /><RifDocumentPanel key={`${organization.id}-rif`} organizationId={organization.id} hasRif={organization.hasRif} document={data?.rifDocument ?? null} canUpload={isAdmin || accountEmail?.toLowerCase() === organization.ownerEmail.toLowerCase()} onUpdated={() => refetch()} /></> : <div className="empty-panel profile-empty"><div className="empty-icon"><IconBuilding size={23} /></div><h2>Tu perfil aún no está habilitado</h2><p>El perfil institucional se habilita cuando CBDB lo autoriza. La aprobación y publicación corresponden exclusivamente al administrador de contenido.</p><span className="locked-tag"><IconLock size={13} /> Bloqueado hasta cumplir condiciones</span></div>}</>}
 
           {activeNav === "Auditoría" && canAudit && <>
             <div className="welcome-row"><div><div className="eyebrow">ESPACIO DE AUDITORÍA</div><h1>Revisión independiente<span className="title-period">.</span></h1><p className="page-intro">Agrega las sugerencias de Bítaca o solicita requisitos manualmente. Cuando termines, envía la lista desde el expediente.</p></div><span className="status-tag">{isAuditor ? "Auditor" : "Administrador"}</span></div>
