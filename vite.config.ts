@@ -26,8 +26,6 @@ export default defineConfig({
     ...reactRouterPlugins(),
     ...agentNativePlugins({
       ssrStubs: ["shiki"],
-      // PDF.js loads its worker and native canvas at runtime.
-      nitro: { traceDeps: ["pdfjs-dist*", "@napi-rs/canvas*"] },
     }),
   ],
 });
