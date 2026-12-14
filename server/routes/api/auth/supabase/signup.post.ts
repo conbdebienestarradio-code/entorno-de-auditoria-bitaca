@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     const { email, password } = parsed.data;
-    const result = await signUpWithSupabase(email, password, "/sign-in");
+    const result = await signUpWithSupabase(email, password);
     if (result.ok || result.errorCode === "user_already_exists" || result.errorCode === "email_exists") return { ok: true };
     if (result.status === 429) {
       setResponseStatus(event, 429);

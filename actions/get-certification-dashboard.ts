@@ -4,6 +4,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb, schema } from "../server/db.js";
+import { pendingInvitationsForEmail } from "../server/dossier-invitations.js";
 import { getAccessibleOrganizations } from "../server/portal-organizations.js";
 import { getPortalRoles } from "../server/portal-roles.js";
 
@@ -64,7 +65,13 @@ export default defineAction({
     const invites = schema.dossierInvitations;
     const invitations = canManageRequirements && dossier ? await db.select({ email: invites.email, expiresAt: invites.expiresAt, acceptedBy: invites.acceptedBy }).from(invites)
       .where(eq(invites.dossierId, dossier.id)).orderBy(asc(invites.email)) : [];
-    return { organizations: organizations.map(({ id, name }) => ({ id, name })), legacyRequestedCount, organization: organization ? {
+    const pendingInvitations = context.authUserId
+      ? await db.select({ id: invites.id, organizationName: schema.organizations.name }).from(invites)
+        .innerJoin(schema.dossiers, eq(invites.dossierId, schema.dossiers.id))
+        .innerJoin(schema.organizations, eq(schema.dossiers.organizationId, schema.organizations.id))
+        .where(pendingInvitationsForEmail(context.userEmail)).orderBy(asc(schema.organizations.name))
+      : [];
+    return { organizations: organizations.map(({ id, name }) => ({ id, name })), pendingInvitations, legacyRequestedCount, organization: organization ? {
       ...organization, ownerEmail: isDossierGuest ? "" : organization.ownerEmail, rif: organizationPrivateDetails?.rif ?? null, annualRevenue: organizationPrivateDetails?.annualRevenue ?? null,
     } : null, dossier: dossier && isDossierGuest ? { id: dossier.id, organizationId: dossier.organizationId, status: dossier.status, applicationPaymentStatus: "no_habilitado", certificationPaymentStatus: "no_habilitado" } : dossier, requirements, canManageRequirements, isDossierGuest, evidenceFiles, invitations: invitations.map(({ email, expiresAt, acceptedBy }) => ({ email, expiresAt, accepted: Boolean(acceptedBy) })), bitaReport: bitaReport ?? null, rifDocument: rifDocument ?? null, paymentTariffs: paymentTariffs ?? null };
   },

@@ -44,7 +44,7 @@ export default function InvitationRoute() {
         window.location.replace(`/portal?empresa=${encodeURIComponent(body.organizationId)}&vista=expediente`);
       } else {
         setCreating(false);
-        setMessage("Revisa tu correo y confirma tu cuenta. Después vuelve a abrir el enlace original de la invitación e inicia sesión.");
+        setMessage("Revisa tu correo y confirma tu cuenta. Luego inicia sesión con el correo invitado y acepta desde Invitaciones pendientes.");
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo completar la solicitud.");
@@ -61,8 +61,8 @@ export default function InvitationRoute() {
         <p>Abre el enlace que recibiste por correo para aceptar la invitación. Si ya la aceptaste, puedes entrar al portal.</p>
         <a className="primary-button small" href="/login">Ir al acceso</a>
       </> : status === "unavailable" ? <p role="alert">No se pudo comprobar tu sesión. Vuelve a cargar esta página.</p> : session ? <>
-        <p>Acepta la invitación con <strong>{session.email}</strong>. El correo de tu cuenta debe coincidir con el correo invitado.</p>
-        <div className="organization-form-actions"><button type="button" className="primary-button small" disabled={pending} onClick={() => void submit("/api/dossier-invitation-accept")}>{pending ? "Aceptando…" : "Aceptar invitación"}</button><a href={signInPath}>Usar otra cuenta</a></div>
+        <p>El correo de tu cuenta debe coincidir con el correo al que se envió la invitación.</p>
+        <div className="organization-form-actions"><button type="button" className="primary-button small" disabled={pending} onClick={() => void submit("/api/dossier-invitation-accept")}>{pending ? "Aceptando…" : "Aceptar la invitación del auditor"}</button><a href={signInPath}>Usar otra cuenta</a></div>
       </> : <>
         <p>Inicia sesión con el correo al que se envió la invitación o crea una cuenta si es tu primera vez.</p>
         <div className="organization-form-actions"><a className="primary-button small" href={signInPath}>Iniciar sesión</a>{!creating && <button type="button" className="outline-button small" onClick={() => setCreating(true)}>Crear cuenta</button>}</div>

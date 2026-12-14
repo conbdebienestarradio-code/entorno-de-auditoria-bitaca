@@ -97,7 +97,7 @@ describe("private certification dossier", () => {
     expect((await post("/signup", { token, email: "different@example.test", password })).status).toBe(409);
     expect(mocks.signup).not.toHaveBeenCalled();
     expect((await post("/signup", { token, email, password })).status).toBe(200);
-    expect(mocks.signup).toHaveBeenCalledWith(email, password, "/invitacion");
+    expect(mocks.signup).toHaveBeenCalledWith(email, password);
     identity(member, false);
     expect((await post("/accept", { token })).status).toBe(401);
     identity({ authUserId: "other-user", userEmail: "different@example.test" });
@@ -146,6 +146,28 @@ describe("private certification dossier", () => {
     expect((await post(evidencePath(), pdf())).status).toBe(404);
   });
 
+  it("lists only my live pending invitations and grants access only after a verified acceptance", async () => {
+    const invitee = { authUserId: "pending-member", userEmail: "pending@example.test" };
+    const pendingId = "6c1f4970-0f56-4ceb-b7de-0b4fb1cb3c7f";
+    const expiredId = "e748eadc-d355-4be8-9c10-947d59ba4aef";
+    await db.insert(schema.dossierInvitations).values([
+      { id: pendingId, dossierId: dossier, email: invitee.userEmail, tokenHash: "pending-test-hash", expiresAt: new Date(Date.now() + 60_000).toISOString(), invitedBy: auditor.userEmail },
+      { id: expiredId, dossierId: otherDossier, email: invitee.userEmail, tokenHash: "expired-test-hash", expiresAt: new Date(0).toISOString(), invitedBy: auditor.userEmail },
+    ]);
+    identity(member);
+    expect((await dashboard.run({})).pendingInvitations).toEqual([]);
+    expect((await post("/accept", { invitationId: pendingId })).status).toBe(409);
+    identity(invitee, false);
+    expect((await post("/accept", { invitationId: pendingId })).status).toBe(401);
+    identity(invitee);
+    expect((await post("/accept", { invitationId: expiredId })).status).toBe(409);
+    expect((await post("/accept", { invitationId: pendingId }, "cross-site")).status).toBe(403);
+    expect(await dashboard.run({})).toMatchObject({ organizations: [], pendingInvitations: [{ id: pendingId, organizationName: "Empresa A" }] });
+    expect(await (await post("/accept", { invitationId: pendingId })).json()).toEqual({ organizationId: org });
+    expect(await dashboard.run({})).toMatchObject({ organizations: [{ id: org, name: "Empresa A" }], pendingInvitations: [] });
+    expect((await post("/accept", { invitationId: pendingId })).status).toBe(409);
+  });
+
   it("registers a public account without creating a session, role, or dossier membership", async () => {
     const email = "new-account@example.test";
     const password = "Aa0!bcdE";
@@ -162,7 +184,7 @@ describe("private certification dossier", () => {
     expect(response.headers.has("set-cookie")).toBe(false);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toEqual({ ok: true });
-    expect(mocks.signup).toHaveBeenCalledWith(email, password, "/sign-in");
+    expect(mocks.signup).toHaveBeenCalledWith(email, password);
     identity({ authUserId: "new-account", userEmail: email });
     expect(await dashboard.run({})).toMatchObject({ organizations: [], canManageRequirements: false });
 

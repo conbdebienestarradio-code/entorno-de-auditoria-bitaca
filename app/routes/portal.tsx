@@ -95,6 +95,8 @@ export default function HomeRoute() {
   const [expandedAuditAreas, setExpandedAuditAreas] = useState<Set<Exclude<Area, "Todas">>>(() => new Set());
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [acceptingInvitationId, setAcceptingInvitationId] = useState<string>();
+  const [invitationError, setInvitationError] = useState("");
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const requirements = data?.requirements ?? [];
@@ -130,6 +132,29 @@ export default function HomeRoute() {
   useEffect(() => {
     if (!selectedOrganizationId && organization?.id) setSelectedOrganizationId(organization.id);
   }, [organization?.id, selectedOrganizationId, setSelectedOrganizationId]);
+
+  async function acceptInvitation(invitationId: string) {
+    if (acceptingInvitationId) return;
+    setAcceptingInvitationId(invitationId);
+    setInvitationError("");
+    try {
+      const response = await fetch("/api/dossier-invitation-accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invitationId }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.organizationId) {
+        setInvitationError(result.error || "No se pudo aceptar la invitación.");
+        return;
+      }
+      window.location.assign(`/portal?empresa=${encodeURIComponent(result.organizationId)}&vista=expediente`);
+    } catch {
+      setInvitationError("No se pudo aceptar la invitación. Intenta nuevamente.");
+    } finally {
+      setAcceptingInvitationId(undefined);
+    }
+  }
 
   const submitOrganization = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -280,6 +305,14 @@ export default function HomeRoute() {
         <header className="topbar"><button className="icon-button mobile-menu" aria-label="Abrir menú" onClick={() => setMobileOpen(true)}><IconMenu2 size={20} /></button><div className="breadcrumbs"><span>Portal privado</span><IconChevronRight size={15} /><strong>{activeNav}</strong></div><div className="topbar-actions"><span className="secure-label"><IconLock size={15} /> Espacio seguro</span><div className="notification-wrap"><button className="notification-button" aria-label="Notificaciones" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><IconBell size={19} /></button>{notificationsOpen && <div className="notification-popover"><strong>Notificaciones</strong><p>Aún no tienes avisos en tu portal.</p></div>}</div><button className="topbar-account" onClick={handleSignOut}>Cerrar sesión</button></div></header>
 
         <div className="page-content">
+          {!!data?.pendingInvitations?.length && <section className="panel dossier-mail-panel" aria-labelledby="pending-invitations-heading">
+            <header className="panel-heading"><div><div className="eyebrow">ACCESO AL EXPEDIENTE</div><h2 id="pending-invitations-heading">Invitaciones pendientes</h2><p>Acepta una invitación para consultar el expediente de esa empresa.</p></div></header>
+            <ul className="dossier-access-list">{data.pendingInvitations.map(({ id, organizationName }) => <li key={id}>
+              <span><strong>{organizationName}</strong></span>
+              <button className="primary-button small" type="button" disabled={Boolean(acceptingInvitationId)} aria-label={`Aceptar invitación de ${organizationName}`} onClick={() => void acceptInvitation(id)}>{acceptingInvitationId === id ? "Aceptando…" : "Aceptar invitación"}</button>
+            </li>)}</ul>
+            {invitationError && <p className="form-error" role="alert">{invitationError}</p>}
+          </section>}
           {!loadingCompany && !companyUnavailable && <>
           {activeNav === "Inicio" && <>
             <div className="welcome-row"><div><div className="eyebrow">TU PROCESO, PASO A PASO</div><h1>Bienvenido/a a tu espacio<span className="title-period">.</span></h1><p className="page-intro">Aquí podrás gestionar el proceso de reconocimiento Empresa Con B de Bienestar.</p></div><div className="updated-pill"><span className="live-dot" /> Portal privado</div></div>

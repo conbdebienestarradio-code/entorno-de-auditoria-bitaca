@@ -11,7 +11,11 @@ export function hashInvitationToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
-export function pendingInvitation(token: string, email: string, now = new Date().toISOString()) {
+export function pendingInvitationsForEmail(email: string) {
   const invites = schema.dossierInvitations;
-  return and(eq(invites.tokenHash, hashInvitationToken(token)), eq(invites.email, email.trim().toLowerCase()), isNull(invites.acceptedBy), gt(invites.expiresAt, now));
+  return and(eq(invites.email, email.trim().toLowerCase()), isNull(invites.acceptedBy), gt(invites.expiresAt, new Date().toISOString()));
+}
+
+export function pendingInvitation(token: string, email: string) {
+  return and(eq(schema.dossierInvitations.tokenHash, hashInvitationToken(token)), pendingInvitationsForEmail(email));
 }

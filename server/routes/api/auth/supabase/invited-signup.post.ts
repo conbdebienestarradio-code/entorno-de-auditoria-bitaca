@@ -24,7 +24,7 @@ export default defineEventHandler(async (event) => {
     return { error: "La invitación no es válida para ese correo o ha vencido." };
   }
   try {
-    const result = await signUpWithSupabase(body.email, body.password, "/invitacion");
+    const result = await signUpWithSupabase(body.email, body.password);
     if (result.ok) return { ok: true };
     setResponseStatus(event, result.status === 429 ? 429 : 503);
     return { error: "No se pudo enviar la confirmación de cuenta. Si ya tienes acceso, inicia sesión o recupera tu contraseña." };

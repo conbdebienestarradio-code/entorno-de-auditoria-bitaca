@@ -1,9 +1,9 @@
-import { eq } from "drizzle-orm";
 import { assertBodySize, defineEventHandler, readValidatedBody, setResponseHeader, setResponseStatus } from "h3";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb, schema } from "../../db";
-import { invitationToken, pendingInvitation } from "../../dossier-invitations";
+import { invitationToken, pendingInvitation, pendingInvitationsForEmail } from "../../dossier-invitations";
 import { getSupabaseSession, isSameOriginAuthRequest } from "../../supabase-auth";
 
 export default defineEventHandler(async (event) => {
@@ -18,10 +18,14 @@ export default defineEventHandler(async (event) => {
     return { error: "Inicia sesión con el correo invitado." };
   }
   assertBodySize(event, 2048);
-  const { token } = await readValidatedBody(event, z.object({ token: invitationToken }));
+  const input = await readValidatedBody(event, z.union([z.object({ token: invitationToken }), z.object({ invitationId: z.uuid() })]));
   const db = getDb();
-  const [accepted] = await db.update(schema.dossierInvitations).set({ acceptedBy: session.authUserId })
-    .where(pendingInvitation(token, session.email)).returning({ dossierId: schema.dossierInvitations.dossierId });
+  const invites = schema.dossierInvitations;
+  const pending = "token" in input
+    ? pendingInvitation(input.token, session.email)
+    : and(eq(invites.id, input.invitationId), pendingInvitationsForEmail(session.email));
+  const [accepted] = await db.update(invites).set({ acceptedBy: session.authUserId })
+    .where(pending).returning({ dossierId: invites.dossierId });
   if (!accepted) {
     setResponseStatus(event, 409);
     return { error: "La invitación venció, ya se usó o no corresponde al correo de esta cuenta." };

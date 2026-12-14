@@ -215,10 +215,10 @@ export async function signInWithSupabase(event: H3Event, email: string, password
   return { ok: true as const };
 }
 
-export async function signUpWithSupabase(email: string, password: string, destination: "/invitacion" | "/sign-in") {
+export async function signUpWithSupabase(email: string, password: string) {
   const config = await getSupabaseAuthConfig();
   if (!config) throw new Error("Supabase Auth is not configured.");
-  const redirect = encodeURIComponent(`https://entorno-de-control-b-taca.vercel.app${destination}`);
+  const redirect = encodeURIComponent("https://entorno-de-control-b-taca.vercel.app/sign-in");
   const response = await requestSupabase(config, `signup?redirect_to=${redirect}`, {
     method: "POST", body: JSON.stringify({ email, password }),
   });

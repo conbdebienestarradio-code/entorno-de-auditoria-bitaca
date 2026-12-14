@@ -42,7 +42,7 @@ export default function RegistrationRoute() {
           <p role="status">Confirma tu correo con el enlace que recibas antes de iniciar sesión. Si ya tienes una cuenta, puedes iniciar sesión o recuperar tu contraseña.</p>
         ) : (
           <>
-            <p>Regístrate para acceder al portal. Si te invitaron a un expediente, usa el mismo correo de la invitación y vuelve a abrir el enlace para aceptarla.</p>
+            <p>Regístrate para acceder al portal. Si te invitaron a un expediente, usa el mismo correo de la invitación. Podrás aceptarla en el portal después de iniciar sesión.</p>
             <AccountSignupForm pending={pending} onSubmit={createAccount} />
             {error && <p className="form-error" role="alert">{error}</p>}
           </>
