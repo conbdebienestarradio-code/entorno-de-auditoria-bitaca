@@ -7,15 +7,16 @@ import { reextractCertificationManual, uploadCertificationManual } from "@/lib/c
 import { certificationManualSharedContent } from "@/lib/certification-manual-shared-content";
 import { getPaymentMailSettings, savePaymentMailSettings } from "@/lib/payments";
 
-type TariffRange = { id: string; minimumRevenue: number; maximumRevenue: number | null; applicationFee: number; annualCertificationFee: number };
-type TariffRangeDraft = { minimumRevenue: string; maximumRevenue: string; applicationFee: string; annualCertificationFee: string };
+import type { CertificationTariffRange } from "../../drizzle/schema";
+
+type TariffRangeDraft = { minimumRevenue: string; maximumRevenue: string; applicationFee: string; annualCertificationFee: string; annualCertificationFeeIsMinimum: boolean };
 type CatalogRequirementDraft = { code: string; area: (typeof areas)[number]; title: string; instructions: string; requestedEvidence: string; bitaReference: string };
 type CatalogRequirement = { id: string; code: string; area: string; title: string; instructions: string; requestedEvidence: string; bitaReference: string | null; active: boolean };
 type CertificationManualSection = { id: string; title: string; body: string };
 type CertificationManualContent = { title: string; code: string; version: string; status: string; sections: CertificationManualSection[] };
 type CertificationManualSummary = { draftFileName: string | null; draftUploadedAt: string | null; draftTitle: string; draftCode: string; draftVersion: string; draftStatus: string; draftSections: CertificationManualSection[]; draftContentUpdatedBy: string | null; draftContentUpdatedAt: string | null; publishedFileName: string | null; publishedTitle: string | null; publishedCode: string | null; publishedVersion: string | null; publishedStatus: string | null; publishedAt: string | null };
 const initialManualContent: CertificationManualContent = { title: "Manual de Uso del Sello de Certificación", code: "CBDB-MUS-001", version: "1.0", status: "Primera versión oficial", sections: [] };
-const emptyRangeDraft: TariffRangeDraft = { minimumRevenue: "", maximumRevenue: "", applicationFee: "", annualCertificationFee: "" };
+const emptyRangeDraft: TariffRangeDraft = { minimumRevenue: "", maximumRevenue: "", applicationFee: "", annualCertificationFee: "", annualCertificationFeeIsMinimum: false };
 const createManualSection = (): CertificationManualSection => ({ id: crypto.randomUUID(), title: "", body: "" });
 const areas = ["Gobernanza", "Trabajadores", "Clientes", "Comunidad", "Medio Ambiente"] as const;
 const adminSections = ["requirements", "costs", "payments", "exports", "manual"] as const;
@@ -46,7 +47,7 @@ export default function PortalAdminWorkspace() {
   const publishTariffs = useActionMutation("publish-certification-tariffs");
   const saveManualContent = useActionMutation("save-certification-manual");
   const publishManual = useActionMutation("publish-certification-manual");
-  const [tariffEdits, setTariffEdits] = useState<{ currency: string; ranges: TariffRange[] } | null>(null);
+  const [tariffEdits, setTariffEdits] = useState<{ currency: string; ranges: CertificationTariffRange[] } | null>(null);
   const [rangeDraft, setRangeDraft] = useState<TariffRangeDraft>(emptyRangeDraft);
   const [tariffError, setTariffError] = useState("");
   const [tariffNotice, setTariffNotice] = useState("");
@@ -96,6 +97,7 @@ export default function PortalAdminWorkspace() {
   const ranges = tariffEdits?.ranges ?? savedRanges;
   const hasUnsavedChanges = currency !== savedCurrency || JSON.stringify(ranges) !== JSON.stringify(savedRanges);
   const hasUnaddedRange = Object.values(rangeDraft).some(Boolean);
+  const hasMinimumFee = ranges.some((range) => range.annualCertificationFeeIsMinimum);
   useEffect(() => {
     if (!hasUnsavedChanges && !hasUnaddedRange) return;
     const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
@@ -126,6 +128,7 @@ export default function PortalAdminWorkspace() {
       maximumRevenue,
       applicationFee: Number(rangeDraft.applicationFee),
       annualCertificationFee: Number(rangeDraft.annualCertificationFee),
+      ...(rangeDraft.annualCertificationFeeIsMinimum ? { annualCertificationFeeIsMinimum: true } : {}),
     }].sort((left, right) => left.minimumRevenue - right.minimumRevenue) });
     setRangeDraft(emptyRangeDraft);
     setTariffError("");
@@ -382,14 +385,16 @@ export default function PortalAdminWorkspace() {
           <label>Ingreso anual desde<div className="tariff-amount-input"><span aria-hidden="true">$</span><input type="number" min="0" step="0.01" required value={rangeDraft.minimumRevenue} onChange={(event) => setRangeDraft((current) => ({ ...current, minimumRevenue: event.target.value }))} /></div></label>
           <label>Ingreso anual hasta<div className="tariff-amount-input"><span aria-hidden="true">$</span><input type="number" min={rangeDraft.minimumRevenue || "0"} step="0.01" value={rangeDraft.maximumRevenue} onChange={(event) => setRangeDraft((current) => ({ ...current, maximumRevenue: event.target.value }))} placeholder="Sin límite superior" /></div></label>
           <label>Arancel de aplicación<div className="tariff-amount-input"><span aria-hidden="true">$</span><input type="number" min="0" step="0.01" required value={rangeDraft.applicationFee} onChange={(event) => setRangeDraft((current) => ({ ...current, applicationFee: event.target.value }))} /></div></label>
-          <label>Certificación anual<div className="tariff-amount-input"><span aria-hidden="true">$</span><input type="number" min="0" step="0.01" required value={rangeDraft.annualCertificationFee} onChange={(event) => setRangeDraft((current) => ({ ...current, annualCertificationFee: event.target.value }))} /></div></label>
+          <label>{rangeDraft.annualCertificationFeeIsMinimum ? "Certificación anual desde" : "Certificación anual"}<div className="tariff-amount-input"><span aria-hidden="true">$</span><input type="number" min="0" step="0.01" required value={rangeDraft.annualCertificationFee} onChange={(event) => setRangeDraft((current) => ({ ...current, annualCertificationFee: event.target.value }))} /></div></label>
+          <label>Tipo de tarifa anual<select value={rangeDraft.annualCertificationFeeIsMinimum ? "minimum" : "fixed"} onChange={(event) => setRangeDraft((current) => ({ ...current, annualCertificationFeeIsMinimum: event.target.value === "minimum" }))}><option value="fixed">Importe fijo</option><option value="minimum">Desde (pendiente de definir)</option></select></label>
         </div>
         <button type="submit" className="primary-button small" disabled={!data || !currency}>Agregar tramo</button>
       </form>
-      <ul className="tariff-range-list">{ranges.map((range) => <li className="tariff-range-card" key={range.id}><div><strong>{formatAmount(range.minimumRevenue, currency)} — {range.maximumRevenue === null ? "Sin límite superior" : formatAmount(range.maximumRevenue, currency)}</strong><span>Aplicación: {formatAmount(range.applicationFee, currency)}</span><span>Certificación anual: {formatAmount(range.annualCertificationFee, currency)}</span></div><button type="button" className="file-remove-button" aria-label="Eliminar tramo" onClick={() => { setTariffEdits({ currency, ranges: ranges.filter((item) => item.id !== range.id) }); setTariffNotice(""); }}>Eliminar</button></li>)}</ul>
-      <div className="admin-tariff-actions"><button type="button" className="outline-button" onClick={saveDraft} disabled={!data || !currency || saveTariffs.isPending || publishTariffs.isPending}>{saveTariffs.isPending ? "Guardando…" : "Guardar borrador"}</button><button type="button" className="primary-button" onClick={publishDraft} disabled={hasUnsavedChanges || hasUnaddedRange || !savedRanges.length || saveTariffs.isPending || publishTariffs.isPending}>{publishTariffs.isPending ? "Publicando…" : "Publicar costos"}</button></div>
+      <ul className="tariff-range-list">{ranges.map((range) => <li className="tariff-range-card" key={range.id}><div><strong>{formatAmount(range.minimumRevenue, currency)} — {range.maximumRevenue === null ? "Sin límite superior" : formatAmount(range.maximumRevenue, currency)}</strong><span>Aplicación: {formatAmount(range.applicationFee, currency)}</span><span>Certificación anual: {range.annualCertificationFeeIsMinimum ? "Desde " : ""}{formatAmount(range.annualCertificationFee, currency)}</span></div><button type="button" className="file-remove-button" aria-label="Eliminar tramo" onClick={() => { setTariffEdits({ currency, ranges: ranges.filter((item) => item.id !== range.id) }); setTariffNotice(""); }}>Eliminar</button></li>)}</ul>
+      <div className="admin-tariff-actions"><button type="button" className="outline-button" onClick={saveDraft} disabled={!data || !currency || saveTariffs.isPending || publishTariffs.isPending}>{saveTariffs.isPending ? "Guardando…" : "Guardar borrador"}</button><button type="button" className="primary-button" onClick={publishDraft} disabled={hasUnsavedChanges || hasUnaddedRange || hasMinimumFee || !savedRanges.length || saveTariffs.isPending || publishTariffs.isPending}>{publishTariffs.isPending ? "Publicando…" : "Publicar costos"}</button></div>
       {tariffNotice && <p className="tariff-success" role="status">{tariffNotice}</p>}
       {tariffError && <p className="file-error" role="alert">{tariffError}</p>}
+      {hasMinimumFee && <p className="tariff-field-hint">Puedes guardar el borrador. Para publicarlo, define la tarifa definitiva de cada tramo que indica «Desde».</p>}
       <p className="tariff-field-hint">{hasUnaddedRange ? "Pulsa «Agregar tramo» para incluir los importes del formulario en el borrador." : hasUnsavedChanges ? "Hay cambios sin guardar." : data?.tariffs ? `Borrador guardado${data.tariffs.updatedBy ? ` por ${data.tariffs.updatedBy}` : ""}.` : ""}</p>
       <div className="published-tariff-summary"><div className="eyebrow">VERSIÓN PÚBLICA ACTUAL</div>{publishedCurrency && publishedRanges.length ? <><strong>{publishedRanges.length} tramo(s) · {publishedCurrency}</strong><ul>{publishedRanges.map((range) => <li key={range.id}>{formatAmount(range.minimumRevenue, publishedCurrency)} — {range.maximumRevenue === null ? "Sin límite superior" : formatAmount(range.maximumRevenue, publishedCurrency)} · Aplicación {formatAmount(range.applicationFee, publishedCurrency)} · Certificación {formatAmount(range.annualCertificationFee, publishedCurrency)}</li>)}</ul><small>Publicada {data?.tariffs?.publishedAt ? new Date(data.tariffs.publishedAt).toLocaleString("es") : ""}</small></> : <p>Aún no hay costos publicados.</p>}<span className="locked-tag"><IconLock size={13} /> Solo la versión publicada se muestra en /baremos.</span></div>
     </section>

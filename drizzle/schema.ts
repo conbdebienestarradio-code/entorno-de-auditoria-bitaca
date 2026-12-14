@@ -232,6 +232,7 @@ export type CertificationTariffRange = {
   maximumRevenue: number | null;
   applicationFee: number;
   annualCertificationFee: number;
+  annualCertificationFeeIsMinimum?: boolean;
 };
 
 export const certificationTariffs = pgTable(
@@ -245,7 +246,10 @@ export const certificationTariffs = pgTable(
     publishedAt: text("published_at"),
     updatedBy: text("updated_by").notNull(),
   },
-  (table) => [check("cbdb_certification_tariffs_singleton_check", sql`${table.id} = 'current'`)],
+  (table) => [
+    check("cbdb_certification_tariffs_singleton_check", sql`${table.id} = 'current'`),
+    check("cbdb_certification_tariffs_published_fixed_check", sql`NOT (${table.publishedRanges} @> '[{"annualCertificationFeeIsMinimum":true}]'::jsonb)`),
+  ],
 );
 
 export type CertificationManualSection = { id: string; title: string; body: string };

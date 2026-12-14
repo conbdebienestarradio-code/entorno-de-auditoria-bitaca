@@ -148,6 +148,13 @@
       "when": 1797283717636,
       "tag": "0020_dossier_in_progress",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797284690489,
+      "tag": "0021_tariff_draft_minimum",
+      "breakpoints": true
     }
   ]
 }

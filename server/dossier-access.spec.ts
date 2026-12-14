@@ -10,6 +10,9 @@ import createOrganization from "../actions/create-organization";
 import accountRoles from "../actions/get-current-user-roles";
 import manageInvitation from "../actions/manage-dossier-invitation";
 import reviewBitaReport from "../actions/review-bita-report";
+import saveCertificationTariffs from "../actions/save-certification-tariffs";
+import publishCertificationTariffs from "../actions/publish-certification-tariffs";
+import getPublishedCertificationTariffs from "../actions/get-published-certification-tariffs";
 import * as schema from "../drizzle/schema";
 import invitedSignup from "./routes/api/auth/supabase/invited-signup.post";
 import publicSignup from "./routes/api/auth/supabase/signup.post";
@@ -673,5 +676,22 @@ describe("private certification dossier", () => {
 
     mocks.signup.mockResolvedValueOnce({ ok: false, status: 429 });
     expect((await post("/register", { email, password })).status).toBe(429);
+  });
+
+  it("saves the open-ended tariff with a starting price without changing published costs", async () => {
+    identity(administrator);
+    const fixed = { id: crypto.randomUUID(), minimumRevenue: 0, maximumRevenue: 10_000_000, applicationFee: 2500, annualCertificationFee: 3500 };
+    const last = { id: crypto.randomUUID(), minimumRevenue: 10_000_000.01, maximumRevenue: null, applicationFee: 3200, annualCertificationFee: 5000, annualCertificationFeeIsMinimum: true };
+    await saveCertificationTariffs.run({ currency: "USD", ranges: [fixed] }, ui);
+    await publishCertificationTariffs.run({}, ui);
+    const published = await getPublishedCertificationTariffs.run({});
+    expect(published).toMatchObject({ currency: "USD", ranges: [fixed] });
+
+    const draft = await saveCertificationTariffs.run({ currency: "USD", ranges: [fixed, last] }, ui);
+    expect(draft.tariffs.draftRanges).toEqual([fixed, last]);
+    await expect(publishCertificationTariffs.run({}, ui)).rejects.toThrow("Define la tarifa anual definitiva");
+    await expect(client.query("update cbdb_certification_tariffs set published_ranges = draft_ranges where id = 'current'"))
+      .rejects.toMatchObject({ code: "23514", constraint: "cbdb_certification_tariffs_published_fixed_check" });
+    expect(await getPublishedCertificationTariffs.run({})).toEqual(published);
   });
 });

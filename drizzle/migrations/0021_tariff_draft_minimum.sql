@@ -1,0 +1,1 @@
+ALTER TABLE "cbdb_certification_tariffs" ADD CONSTRAINT "cbdb_certification_tariffs_published_fixed_check" CHECK (NOT ("cbdb_certification_tariffs"."published_ranges" @> '[{"annualCertificationFeeIsMinimum":true}]'::jsonb));

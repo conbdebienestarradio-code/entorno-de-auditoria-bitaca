@@ -12,6 +12,7 @@ const tariffRangeSchema = z.object({
   maximumRevenue: z.number().finite().nonnegative().nullable(),
   applicationFee: z.number().finite().nonnegative(),
   annualCertificationFee: z.number().finite().nonnegative(),
+  annualCertificationFeeIsMinimum: z.boolean().optional(),
 });
 
 export default defineAction({

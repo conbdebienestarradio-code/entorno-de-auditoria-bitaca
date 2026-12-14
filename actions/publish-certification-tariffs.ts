@@ -15,6 +15,9 @@ export default defineAction({
     if (!tariffs?.draftCurrency || tariffs.draftRanges.length === 0) {
       fail("Guarda una moneda y al menos un tramo antes de publicar los costos.", { statusCode: 400 });
     }
+    if (tariffs.draftRanges.some((range) => range.annualCertificationFeeIsMinimum)) {
+      fail("Define la tarifa anual definitiva de cada tramo antes de publicar los costos.", { statusCode: 409 });
+    }
     await db.update(schema.certificationTariffs).set({ publishedCurrency: tariffs.draftCurrency, publishedRanges: tariffs.draftRanges, publishedAt: new Date().toISOString() }).where(eq(schema.certificationTariffs.id, "current"));
     return { publishedAt: new Date().toISOString() };
   },
