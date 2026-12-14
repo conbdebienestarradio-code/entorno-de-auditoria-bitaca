@@ -5,8 +5,7 @@ import { z } from "zod";
 
 import { getDb, schema } from "../server/db.js";
 import { pendingInvitationsForEmail } from "../server/dossier-invitations.js";
-import { getAccessibleOrganizations } from "../server/portal-organizations.js";
-import { getPortalRoles } from "../server/portal-roles.js";
+import { getPortalOrganizationAccess } from "../server/portal-organizations.js";
 
 export default defineAction({
   description: "Return the signed-in user's organization, dossier, and active certification requirements.",
@@ -15,13 +14,11 @@ export default defineAction({
   run: async ({ area, organizationId }) => {
     const context = getRequestContext();
     if (!context?.userEmail) fail("Inicia sesión para consultar el expediente.", { statusCode: 401 });
-    const organizations = await getAccessibleOrganizations();
+    const { organizations, roles } = await getPortalOrganizationAccess();
     const organization = organizationId
       ? organizations.find((item) => item.id === organizationId)
       : organizations[0];
-    if (organizationId && !organization) fail("No se encontró la organización.", { statusCode: 404 });
     const db = getDb();
-    const roles = await getPortalRoles({ authUserId: context.authUserId, email: context.userEmail });
     const canManageRequirements = roles.includes("admin") || roles.includes("auditor");
     const isDossierGuest = Boolean(organization && !canManageRequirements && organization.ownerEmail.toLowerCase() !== context.userEmail.toLowerCase());
     const [organizationPrivateDetails] = organization && !isDossierGuest
@@ -71,7 +68,7 @@ export default defineAction({
         .innerJoin(schema.organizations, eq(schema.dossiers.organizationId, schema.organizations.id))
         .where(pendingInvitationsForEmail(context.userEmail)).orderBy(asc(schema.organizations.name))
       : [];
-    return { organizations: organizations.map(({ id, name }) => ({ id, name })), pendingInvitations, legacyRequestedCount, organization: organization ? {
+    return { roles, organizations: organizations.map(({ id, name }) => ({ id, name })), pendingInvitations, legacyRequestedCount, organization: organization ? {
       ...organization, ownerEmail: isDossierGuest ? "" : organization.ownerEmail, rif: organizationPrivateDetails?.rif ?? null, annualRevenue: organizationPrivateDetails?.annualRevenue ?? null,
     } : null, dossier: dossier && isDossierGuest ? { id: dossier.id, organizationId: dossier.organizationId, status: dossier.status, applicationPaymentStatus: "no_habilitado", certificationPaymentStatus: "no_habilitado" } : dossier, requirements, canManageRequirements, isDossierGuest, evidenceFiles, invitations: invitations.map(({ email, expiresAt, acceptedBy }) => ({ email, expiresAt, accepted: Boolean(acceptedBy) })), bitaReport: bitaReport ?? null, rifDocument: rifDocument ?? null, paymentTariffs: paymentTariffs ?? null };
   },

@@ -5,7 +5,7 @@ import { createError } from "h3";
 import { getDb, schema } from "./db";
 import { getPortalRoles } from "./portal-roles";
 
-export async function getAccessibleOrganizations() {
+export async function getPortalOrganizationAccess() {
   const context = getRequestContext();
   const email = context?.userEmail;
   if (!email) throw createError({ statusCode: 401, statusMessage: "Inicia sesión para consultar las organizaciones." });
@@ -27,17 +27,19 @@ export async function getAccessibleOrganizations() {
     certificationStatus: schema.organizations.certificationStatus,
   };
   if (roles.includes("admin") || roles.includes("auditor")) {
-    return db.select(organizationFields).from(schema.organizations).orderBy(asc(schema.organizations.name));
+    return { roles, organizations: await db.select(organizationFields).from(schema.organizations).orderBy(asc(schema.organizations.name)) };
   }
   const { dossiers, dossierInvitations, organizations } = schema;
-  return db.select(organizationFields).from(organizations).where(sql`lower(${organizations.ownerEmail}) = lower(${email}) or exists (
+  const accessible = await db.select(organizationFields).from(organizations).where(sql`lower(${organizations.ownerEmail}) = lower(${email}) or exists (
     select 1 from ${dossiers} inner join ${dossierInvitations} on ${dossierInvitations.dossierId} = ${dossiers.id}
     where ${dossiers.organizationId} = ${organizations.id} and ${dossierInvitations.acceptedBy} = ${context.authUserId ?? ""} and ${dossierInvitations.email} = lower(${email})
   )`).orderBy(asc(organizations.name));
+  return { roles, organizations: accessible };
 }
 
 export async function requireAccessibleOrganization(organizationId: string) {
-  const organization = (await getAccessibleOrganizations()).find(({ id }) => id === organizationId);
+  const { organizations } = await getPortalOrganizationAccess();
+  const organization = organizations.find(({ id }) => id === organizationId);
   if (!organization) throw createError({ statusCode: 404, statusMessage: "No se encontró la organización." });
   return organization;
 }

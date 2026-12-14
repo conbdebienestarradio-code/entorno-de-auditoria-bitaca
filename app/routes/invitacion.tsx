@@ -63,6 +63,7 @@ export default function InvitationRoute() {
       </> : status === "unavailable" ? <p role="alert">No se pudo comprobar tu sesión. Vuelve a cargar esta página.</p> : session ? <>
         <p>El correo de tu cuenta debe coincidir con el correo al que se envió la invitación.</p>
         <div className="organization-form-actions"><button type="button" className="primary-button small" disabled={pending} onClick={() => void submit("/api/dossier-invitation-accept")}>{pending ? "Aceptando…" : "Aceptar la invitación del auditor"}</button><a href={signInPath}>Usar otra cuenta</a></div>
+        <a href="/portal#pending-invitations-heading">Ver invitaciones pendientes en el portal</a>
       </> : <>
         <p>Inicia sesión con el correo al que se envió la invitación o crea una cuenta si es tu primera vez.</p>
         <div className="organization-form-actions"><a className="primary-button small" href={signInPath}>Iniciar sesión</a>{!creating && <button type="button" className="outline-button small" onClick={() => setCreating(true)}>Crear cuenta</button>}</div>

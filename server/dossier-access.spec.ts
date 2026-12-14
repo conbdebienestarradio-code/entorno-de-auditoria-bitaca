@@ -6,6 +6,7 @@ import { H3 } from "h3";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import dashboard from "../actions/get-certification-dashboard";
+import accountRoles from "../actions/get-current-user-roles";
 import manageInvitation from "../actions/manage-dossier-invitation";
 import * as schema from "../drizzle/schema";
 import invitedSignup from "./routes/api/auth/supabase/invited-signup.post";
@@ -74,6 +75,15 @@ afterAll(() => client.close());
 describe("private certification dossier", () => {
   let token: string;
 
+  it("keeps the auditor's company list and roles across dossier selections", async () => {
+    identity(auditor);
+    const organizations = [{ id: org, name: "Empresa A" }, { id: otherOrg, name: "Empresa B" }];
+    expect(await accountRoles.run({ include: "organizations" })).toMatchObject({ roles: ["auditor"], organizations });
+    expect(await dashboard.run({ organizationId: org })).toMatchObject({ roles: ["auditor"], organizations, dossier: { id: dossier, organizationId: org }, isDossierGuest: false });
+    expect(await dashboard.run({ organizationId: otherOrg })).toMatchObject({ roles: ["auditor"], organizations, dossier: { id: otherDossier, organizationId: otherOrg }, isDossierGuest: false });
+    expect(await dashboard.run({ organizationId: "0b535765-5e14-419b-aa62-70bbe31845fc" })).toMatchObject({ roles: ["auditor"], organizations, organization: null, dossier: null });
+  });
+
   it("sends only an auditor-authorized invitation tied to the selected dossier", async () => {
     const invitation = { organizationId: org, dossierId: dossier, email, operation: "invite" as const };
     identity(member);
@@ -104,6 +114,7 @@ describe("private certification dossier", () => {
     expect((await post("/accept", { token })).status).toBe(409);
     identity(member);
     expect((await dashboard.run({})).organizations).toEqual([]);
+    expect(await accountRoles.run({ include: "organizations" })).toMatchObject({ roles: [], organizations: [] });
     expect((await post("/accept", { token }, "cross-site")).status).toBe(403);
     const accepted = await post("/accept", { token });
     expect(await accepted.json()).toEqual({ organizationId: org });
@@ -113,7 +124,9 @@ describe("private certification dossier", () => {
     expect(data.organization).toMatchObject({ ownerEmail: "", annualRevenue: null });
     expect(data).toMatchObject({ isDossierGuest: true, canManageRequirements: false, invitations: [] });
     expect(data.requirements.map(({ id }) => id)).toEqual(["fixture"]);
-    await expect(dashboard.run({ organizationId: otherOrg })).rejects.toMatchObject({ statusCode: 404 });
+    expect(await dashboard.run({ organizationId: otherOrg })).toMatchObject({
+      roles: [], organizations: [{ id: org, name: "Empresa A" }], organization: null, dossier: null, requirements: [], evidenceFiles: [], invitations: [],
+    });
   });
 
   it("lets the company upload to active requests and the auditor download for review", async () => {
