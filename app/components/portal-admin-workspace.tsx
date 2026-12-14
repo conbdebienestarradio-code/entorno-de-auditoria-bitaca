@@ -7,8 +7,8 @@ import { getPaymentMailSettings, savePaymentMailSettings } from "@/lib/payments"
 
 type TariffRange = { id: string; minimumRevenue: number; maximumRevenue: number | null; applicationFee: number; annualCertificationFee: number };
 type TariffRangeDraft = { minimumRevenue: string; maximumRevenue: string; applicationFee: string; annualCertificationFee: string };
-type CatalogRequirementDraft = { code: string; area: (typeof areas)[number]; title: string; instructions: string; requestedEvidence: string };
-type CatalogRequirement = { id: string; code: string; area: string; title: string; instructions: string; requestedEvidence: string; active: boolean };
+type CatalogRequirementDraft = { code: string; area: (typeof areas)[number]; title: string; instructions: string; requestedEvidence: string; bitaReference: string };
+type CatalogRequirement = { id: string; code: string; area: string; title: string; instructions: string; requestedEvidence: string; bitaReference: string | null; active: boolean };
 type CertificationManualSection = { id: string; title: string; body: string };
 type CertificationManualContent = { title: string; code: string; version: string; status: string; sections: CertificationManualSection[] };
 type CertificationManualSummary = { draftFileName: string | null; draftUploadedAt: string | null; draftTitle: string; draftCode: string; draftVersion: string; draftStatus: string; draftSections: CertificationManualSection[]; draftContentUpdatedBy: string | null; draftContentUpdatedAt: string | null; publishedFileName: string | null; publishedTitle: string | null; publishedCode: string | null; publishedVersion: string | null; publishedStatus: string | null; publishedAt: string | null };
@@ -30,6 +30,7 @@ export default function PortalAdminWorkspace() {
   const [title, setTitle] = useState("");
   const [instructions, setInstructions] = useState("");
   const [evidence, setEvidence] = useState("");
+  const [bitaReference, setBitaReference] = useState("");
   const saveTariffs = useActionMutation("save-certification-tariffs");
   const publishTariffs = useActionMutation("publish-certification-tariffs");
   const saveManualContent = useActionMutation("save-certification-manual");
@@ -120,11 +121,12 @@ export default function PortalAdminWorkspace() {
     event.preventDefault();
     setCatalogError("");
     try {
-      await createRequirement.mutateAsync({ code: code.trim().toUpperCase(), area, title, instructions, requestedEvidence: evidence });
+      await createRequirement.mutateAsync({ code: code.trim().toUpperCase(), area, title, instructions, requestedEvidence: evidence, bitaReference });
       setCode("");
       setTitle("");
       setInstructions("");
       setEvidence("");
+      setBitaReference("");
       setCatalogExpanded(true);
     } catch {
       setCatalogError("No se pudo agregar el requisito. Verifica que el código no exista.");
@@ -139,6 +141,7 @@ export default function PortalAdminWorkspace() {
       title: requirement.title,
       instructions: requirement.instructions,
       requestedEvidence: requirement.requestedEvidence,
+      bitaReference: requirement.bitaReference ?? "",
     });
     setCatalogError("");
   };
@@ -324,6 +327,7 @@ export default function PortalAdminWorkspace() {
         <label htmlFor="admin-requirement-area">Área</label><select id="admin-requirement-area" value={area} onChange={(event) => setArea(event.target.value as (typeof areas)[number])}>{areas.map((item) => <option key={item}>{item}</option>)}</select>
         <label htmlFor="admin-requirement-title">Nombre del requisito</label><input id="admin-requirement-title" required maxLength={300} value={title} onChange={(event) => setTitle(event.target.value)} />
         <label htmlFor="admin-requirement-evidence">Evidencia solicitada</label><input id="admin-requirement-evidence" required maxLength={1000} value={evidence} onChange={(event) => setEvidence(event.target.value)} />
+        <label htmlFor="admin-requirement-bita-reference">Campos de Bítaca (opcional)</label><input id="admin-requirement-bita-reference" maxLength={1000} value={bitaReference} onChange={(event) => setBitaReference(event.target.value)} placeholder="Nombres de la columna Campo, separados por comas" />
         <label htmlFor="admin-requirement-instructions">Instrucciones</label><textarea id="admin-requirement-instructions" required maxLength={5000} rows={4} value={instructions} onChange={(event) => setInstructions(event.target.value)} />
         {catalogError && <p className="form-error" role="alert">{catalogError}</p>}
         <button className="primary-button" type="submit" disabled={createRequirement.isPending}>{createRequirement.isPending ? "Guardando…" : "Agregar al catálogo"}<IconArrowRight size={17} /></button>
@@ -337,6 +341,7 @@ export default function PortalAdminWorkspace() {
             <label htmlFor={`edit-requirement-area-${requirement.id}`}>Área</label><select id={`edit-requirement-area-${requirement.id}`} value={requirementDraft.area} onChange={(event) => setRequirementDraft((current) => current ? { ...current, area: event.target.value as (typeof areas)[number] } : current)}>{areas.map((item) => <option key={item}>{item}</option>)}</select>
             <label htmlFor={`edit-requirement-title-${requirement.id}`}>Nombre del requisito</label><input id={`edit-requirement-title-${requirement.id}`} required maxLength={300} value={requirementDraft.title} onChange={(event) => setRequirementDraft((current) => current ? { ...current, title: event.target.value } : current)} />
             <label htmlFor={`edit-requirement-evidence-${requirement.id}`}>Evidencia solicitada</label><input id={`edit-requirement-evidence-${requirement.id}`} required maxLength={1000} value={requirementDraft.requestedEvidence} onChange={(event) => setRequirementDraft((current) => current ? { ...current, requestedEvidence: event.target.value } : current)} />
+            <label htmlFor={`edit-requirement-bita-reference-${requirement.id}`}>Campos de Bítaca (opcional)</label><input id={`edit-requirement-bita-reference-${requirement.id}`} maxLength={1000} value={requirementDraft.bitaReference} onChange={(event) => setRequirementDraft((current) => current ? { ...current, bitaReference: event.target.value } : current)} placeholder="Nombres de la columna Campo, separados por comas" />
             <label htmlFor={`edit-requirement-instructions-${requirement.id}`}>Instrucciones</label><textarea id={`edit-requirement-instructions-${requirement.id}`} required maxLength={5000} rows={4} value={requirementDraft.instructions} onChange={(event) => setRequirementDraft((current) => current ? { ...current, instructions: event.target.value } : current)} />
             <button className="primary-button" type="submit" disabled={updateRequirement.isPending}>{updateRequirement.isPending ? "Guardando…" : "Guardar cambios"}<IconArrowRight size={17} /></button>
           </form> : <><div><span>{requirement.area} · {requirement.code}</span><strong>{requirement.title}</strong>{!requirement.active && <small>Archivado</small>}</div><div className="admin-catalog-item-actions"><button type="button" className="outline-button small" onClick={() => beginRequirementEdit(requirement)}>Editar</button><button type="button" className="outline-button small" disabled={setRequirementActive.isPending} onClick={() => toggleRequirement(requirement.id, !requirement.active)}>{requirement.active ? "Archivar" : "Reactivar"}</button></div></>}

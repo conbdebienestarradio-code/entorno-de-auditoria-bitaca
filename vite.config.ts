@@ -1,4 +1,5 @@
 import { agentNative } from "@agent-native/core/vite";
+import "dotenv/config";
 import { reactRouter } from "@react-router/dev/vite";
 import { defineConfig } from "vite";
 

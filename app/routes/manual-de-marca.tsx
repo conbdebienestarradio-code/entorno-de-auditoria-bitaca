@@ -331,9 +331,9 @@ export default function BrandManualRoute() {
   return (
     <div className="public-info-shell">
       <header className="public-info-header">
-        <a className="public-info-brand" href="/"><span>B</span>Con B de Bienestar</a>
+        <a className="public-info-brand" href="/informacion"><span>B</span>Con B de Bienestar</a>
         <nav className="public-info-nav" aria-label="Información pública">
-          <a href="/">Inicio</a>
+          <a href="/informacion">Inicio</a>
           <a href="/baremos">Costos de Aplicación y Certificación</a>
           <a href="/empresas-certificadas">Empresas certificadas</a>
           <a href="/manual-de-marca" aria-current="page">Manual de Uso del Sello</a>
