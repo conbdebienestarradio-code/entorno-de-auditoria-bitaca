@@ -72,13 +72,16 @@ export const dossiers = pgTable(
   {
     id: text("id").primaryKey(),
     organizationId: text("organization_id").notNull().references(() => organizations.id),
-    status: text("status").notNull().default("borrador"),
+    status: text("status").notNull().default("en_curso"),
     applicationPaymentStatus: text("application_payment_status").notNull().default("no_habilitado"),
     certificationPaymentStatus: text("certification_payment_status").notNull().default("no_habilitado"),
     createdAt: text("created_at").notNull().default(sql`now()`),
     updatedAt: text("updated_at").notNull().default(sql`now()`),
   },
-  (table) => [uniqueIndex("cbdb_cbdb_certification_dossiers_organization_unique").on(table.organizationId)],
+  (table) => [
+    uniqueIndex("cbdb_cbdb_certification_dossiers_organization_unique").on(table.organizationId),
+    check("cbdb_certification_dossiers_no_draft_check", sql`${table.status} <> 'borrador'`),
+  ],
 );
 
 export const paymentMailSettings = pgTable(

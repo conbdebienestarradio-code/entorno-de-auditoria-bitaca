@@ -116,9 +116,13 @@ beforeAll(async () => {
   mocks.send.mockResolvedValue(undefined);
   mocks.signup.mockResolvedValue({ ok: true });
   const journal = JSON.parse(readFileSync("drizzle/migrations/meta/_journal.json", "utf8")) as { entries: { tag: string }[] };
-  for (const { tag } of journal.entries) await client.exec(readFileSync(`drizzle/migrations/${tag}.sql`, "utf8"));
-  await db.insert(schema.organizations).values([{ id: org, name: "Empresa A", ownerEmail: "owner-a@example.test", annualRevenue: "100000" }, { id: otherOrg, name: "Empresa B", ownerEmail: "owner-b@example.test" }]);
-  await db.insert(schema.dossiers).values([{ id: dossier, organizationId: org }, { id: otherDossier, organizationId: otherOrg }]);
+  for (const { tag } of journal.entries) {
+    if (tag === "0020_dossier_in_progress") {
+      await db.insert(schema.organizations).values([{ id: org, name: "Empresa A", ownerEmail: "owner-a@example.test", annualRevenue: "100000" }, { id: otherOrg, name: "Empresa B", ownerEmail: "owner-b@example.test" }]);
+      await db.insert(schema.dossiers).values([{ id: dossier, organizationId: org, status: "borrador" }, { id: otherDossier, organizationId: otherOrg, status: "en_revision" }]);
+    }
+    await client.exec(readFileSync(`drizzle/migrations/${tag}.sql`, "utf8"));
+  }
   await db.insert(schema.portalUserRoles).values([
     { authUserId: auditor.authUserId, userEmail: auditor.userEmail, role: "auditor" },
     { authUserId: administrator.authUserId, userEmail: administrator.userEmail, role: "admin" },
@@ -135,6 +139,14 @@ afterAll(() => client.close());
 
 describe("private certification dossier", () => {
   const legacyToken = "a".repeat(64);
+
+  it("moves only draft dossiers to in progress and rejects future drafts", async () => {
+    identity(auditor);
+    expect(await dashboard.run({ organizationId: org })).toMatchObject({ dossier: { id: dossier, status: "en_curso" } });
+    expect(await dashboard.run({ organizationId: otherOrg })).toMatchObject({ dossier: { id: otherDossier, status: "en_revision" } });
+    await expect(client.query("update cbdb_certification_dossiers set status = 'borrador' where id = $1", [dossier]))
+      .rejects.toMatchObject({ code: "23514", constraint: "cbdb_certification_dossiers_no_draft_check" });
+  });
 
   it("keeps the auditor's company list and roles across dossier selections", async () => {
     identity(auditor);
@@ -622,9 +634,10 @@ describe("private certification dossier", () => {
 
   it("does not require documents to create another company and reflects the score after a later upload", async () => {
     identity({ authUserId: "new-profile-owner", userEmail: "new-profile-owner@example.test" });
-    const { organizationId } = await createOrganization.run({ name: "Empresa nueva", entityType: "empresa", hasRif: true, rif: "J-345678901", workerCount: 3, annualRevenue: 100 });
+    const { organizationId, status } = await createOrganization.run({ name: "Empresa nueva", entityType: "empresa", hasRif: true, rif: "J-345678901", workerCount: 3, annualRevenue: 100 });
+    expect(status).toBe("en_curso");
     const path = `/dossier?organizationId=${organizationId}`;
-    expect(await (await get(path)).json()).toMatchObject({ organization: { id: organizationId, hasRif: true }, bitaReport: null, bitaScore: null, hasRifDocument: false });
+    expect(await (await get(path)).json()).toMatchObject({ organization: { id: organizationId, hasRif: true }, dossier: { status: "en_curso" }, bitaReport: null, bitaScore: null, hasRifDocument: false });
     expect((await submitProfilePdf(organizationId, "report", bitaPdf("85"))).status).toBe(200);
     expect(await (await get(path)).json()).toMatchObject({ bitaScore: { extractedScore: "85" }, hasRifDocument: false });
     expect((await submitProfilePdf(organizationId, "rif", pdf())).status).toBe(200);

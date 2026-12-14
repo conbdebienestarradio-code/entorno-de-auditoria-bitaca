@@ -16,13 +16,13 @@ export default defineAction({
     const dossierId = crypto.randomUUID();
     const [dossier] = await db.transaction(async (tx) => {
       await tx.insert(schema.organizations).values({ id: organizationId, name: name.trim(), sector: sector?.trim() || null, entityType, hasRif, rif: hasRif ? rif?.trim().toUpperCase() ?? null : null, ownerEmail: email, workerCount, annualRevenue: String(annualRevenue), registrationDetailsCompleted: true });
-      const [createdDossier] = await tx.insert(schema.dossiers).values({ id: dossierId, organizationId }).returning();
+      const [createdDossier] = await tx.insert(schema.dossiers).values({ id: dossierId, organizationId, status: "en_curso" }).returning();
       const activeRequirements = await tx.select({ id: schema.requirements.id, requirementType: schema.requirements.requirementType }).from(schema.requirements).where(eq(schema.requirements.active, true));
       if (activeRequirements.length) {
         await tx.insert(schema.dossierRequirements).values(activeRequirements.map((requirement) => ({ dossierId, requirementId: requirement.id, required: false, updatedBy: email })));
       }
       return [createdDossier];
     });
-    return { organizationId, dossierId: dossier.id, status: dossier.status, message: "Organización registrada. El expediente se ha creado como borrador." };
+    return { organizationId, dossierId: dossier.id, status: dossier.status, message: "Organización registrada. El expediente está en curso." };
   },
 });

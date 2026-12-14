@@ -141,6 +141,13 @@
       "when": 1797278475806,
       "tag": "0019_dossier_evidence_review",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797283717636,
+      "tag": "0020_dossier_in_progress",
+      "breakpoints": true
     }
   ]
 }
