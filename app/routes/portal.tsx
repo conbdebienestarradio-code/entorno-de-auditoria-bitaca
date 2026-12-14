@@ -118,7 +118,7 @@ export default function HomeRoute() {
   const isAdmin = assignedRoles.includes("admin");
   const canAudit = isAuditor || isAdmin;
   const roleLabels = [isAdmin ? "Administrador" : null, isAuditor ? "Auditor" : null].filter(Boolean);
-  const roleStatus = roleData ? "Sin rol de administrador ni auditor" : rolesError ? "Permisos sin confirmar" : "Consultando permisos…";
+  const roleStatus = roleLabels.length ? roleLabels.join(" · ") : roleData ? null : rolesError ? "Permisos sin confirmar" : "Consultando permisos…";
   const isDossierGuest = selectedSection !== "Administración" && !canAudit && (data?.isDossierGuest ?? false);
   const activeNav = isDossierGuest ? "Expediente" : selectedSection;
   const [activeArea, setActiveArea] = useState<Area>("Todas");
@@ -352,8 +352,20 @@ export default function HomeRoute() {
         <div className="sidebar-bottom">
           <div className="help-card"><div className="help-icon"><IconHelpCircle size={18} /></div><strong>¿Necesitas ayuda?</strong><p>El equipo CBDB puede orientarte durante tu proceso.</p><span className="help-contact">Consulta los canales de atención publicados por CBDB.</span></div>
           <div className="account-area">
-            <button className="profile-row" type="button" aria-expanded={accountMenuOpen} aria-controls="portal-account-menu" onClick={() => setAccountMenuOpen(!accountMenuOpen)}><span className="profile-avatar">{accountEmail?.slice(0, 1).toUpperCase() ?? "U"}</span><span><strong>Mi cuenta</strong><small>{roleLabels.length ? roleLabels.join(" · ") : roleStatus}</small></span><IconChevronDown className="profile-chevron" size={16} /></button>
-            {accountMenuOpen && <div className="account-menu" id="portal-account-menu"><div className="account-menu-heading"><strong>Cuenta del portal</strong><span>{accountEmail ?? "Sesión iniciada"}</span></div><div className="account-menu-roles" aria-label="Roles asignados">{roleLabels.length ? roleLabels.map((role) => <span className="account-role-pill" key={role}>{role}</span>) : <span className="account-role-status">{roleStatus}</span>}</div><button className="account-menu-action" type="button" onClick={openNotifications}>Notificaciones{pendingInvitations.length > 0 ? ` (${pendingInvitations.length})` : ""}</button>{logoutError && <p className="account-menu-error" role="alert">{logoutError}</p>}<button className="account-menu-action" type="button" onClick={handleSignOut}>Cerrar sesión</button></div>}
+            <button className="profile-row" type="button" aria-expanded={accountMenuOpen} aria-controls="portal-account-menu" onClick={() => setAccountMenuOpen(!accountMenuOpen)}>
+              <span className="profile-avatar">{accountEmail?.slice(0, 1).toUpperCase() ?? "U"}</span>
+              <span><strong>Mi cuenta</strong>{roleStatus && <small>{roleStatus}</small>}</span>
+              <IconChevronDown className="profile-chevron" size={16} />
+            </button>
+            {accountMenuOpen && <div className="account-menu" id="portal-account-menu">
+              <div className="account-menu-heading"><strong>Cuenta del portal</strong><span>{accountEmail ?? "Sesión iniciada"}</span></div>
+              {roleStatus && <div className="account-menu-roles" aria-label="Roles asignados">
+                {roleLabels.length ? roleLabels.map((role) => <span className="account-role-pill" key={role}>{role}</span>) : <span className="account-role-status">{roleStatus}</span>}
+              </div>}
+              <button className="account-menu-action" type="button" onClick={openNotifications}>Notificaciones{pendingInvitations.length > 0 ? ` (${pendingInvitations.length})` : ""}</button>
+              {logoutError && <p className="account-menu-error" role="alert">{logoutError}</p>}
+              <button className="account-menu-action" type="button" onClick={handleSignOut}>Cerrar sesión</button>
+            </div>}
           </div>
         </div>
       </aside>
@@ -388,7 +400,7 @@ export default function HomeRoute() {
 
         {accountEmail && <div className="portal-session-summary" aria-label="Cuenta activa">
           <span>Sesión iniciada como <strong>{accountEmail}</strong></span>
-          <span className="portal-session-role" aria-live="polite">{roleLabels.length ? roleLabels.join(" · ") : roleStatus}</span>
+          {roleStatus && <span className="portal-session-role" aria-live="polite">{roleStatus}</span>}
         </div>}
 
         <div className="page-content">
