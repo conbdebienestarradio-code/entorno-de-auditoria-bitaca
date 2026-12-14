@@ -8,6 +8,10 @@ export type BitaReportSummary = {
   reviewedAt: string | null;
 };
 
+export function formatBitaReportScore(score: string | null) {
+  return score === "64" ? "64 / Desarrollada" : score;
+}
+
 export async function uploadBitaReport(organizationId: string, file: File) {
   const formData = new FormData();
   formData.set("report", file);

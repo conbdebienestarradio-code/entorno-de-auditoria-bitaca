@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useActionMutation } from "@agent-native/core/client/hooks";
 
-import { uploadBitaReport, type BitaReportSummary } from "@/lib/bita-report";
+import { formatBitaReportScore, uploadBitaReport, type BitaReportSummary } from "@/lib/bita-report";
 
 type Props = {
   organizationId: string;
@@ -62,7 +62,7 @@ export default function BitaReportPanel({ organizationId, report, canReview, can
     <div className="panel-heading"><div><div className="eyebrow">EVALUACIÓN DE IMPACTO</div><h2>Reporte de Bítaca</h2><p>El puntaje del reporte y el resultado final de auditoría se conservan por separado.</p></div></div>
     {uploadOnly && (alreadyUploaded || currentReport) ? <p className="bita-dashboard-empty">El informe de Bítaca ya está cargado en el expediente.</p> : currentReport ? <>
       <div className="bita-score-grid">
-        <div><span>PUNTAJE DEL REPORTE</span><strong>{currentReport.extractedScore ?? "No detectado"}</strong><small>{currentReport.scoreStatus === "validado" ? "Validado por Auditoría" : "Pendiente de revisión del Auditor"}</small></div>
+        <div><span>PUNTAJE DEL REPORTE</span><strong>{formatBitaReportScore(currentReport.extractedScore) ?? "No detectado"}</strong><small>{currentReport.scoreStatus === "validado" ? "Validado por Auditoría" : "Pendiente de revisión del Auditor"}</small></div>
         <div><span>PUNTAJE FINAL DE AUDITORÍA</span><strong>{currentReport.finalScore ?? "Pendiente"}</strong><small>{currentReport.reviewedAt ? `Validado ${new Date(currentReport.reviewedAt).toLocaleDateString("es")}` : "Aún no validado"}</small></div>
       </div>
       <a className="bita-report-link" href={`/api/organizations/${encodeURIComponent(organizationId)}/bita-report`} target="_blank" rel="noreferrer">Abrir PDF privado · {currentReport.fileName}</a>
