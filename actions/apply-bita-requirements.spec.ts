@@ -99,7 +99,7 @@ it("writes an additive, atomic, idempotent batch only for an authorized auditor 
     expect(notify.schema.safeParse({ ...notification, delivery: { mode: "both" } }).success).toBe(false);
     await expect(notify.run(notification, ui)).resolves.toEqual({ recipients: ["owner@example.test"], notifiedCount: 8 });
     expect(stubs.sendAuditRequirementsEmail).toHaveBeenCalledWith({
-      from: "portal@example.test", to: ["owner@example.test"], requestId: notification.requestId, organizationId, organizationName: "Organización & Equipo",
+      from: "portal@example.test", to: ["owner@example.test"], requestId: notification.requestId, organizationName: "Organización & Equipo",
       requirements: [...expectedCodes.filter((code) => code !== "AMB-06").sort().map((code) => ({ code, area: "Gobernanza", title: "Título", requestedEvidence: "Documento" })), { code: "AMB-06", area: "Medio Ambiente", title: "Título", requestedEvidence: "<img src=x> & agua" }],
     });
     await expect(notify.run({ ...notification, delivery: { mode: "both", email: "OWNER@example.test" } }, ui)).resolves.toEqual({ recipients: ["owner@example.test"], notifiedCount: 8 });
@@ -162,7 +162,13 @@ it("writes an additive, atomic, idempotent batch only for an authorized auditor 
     expect(delivered.html).toContain("Organización &amp; Equipo");
     expect(delivered.html).toContain("&lt;img src=x&gt; &amp; agua");
     expect(delivered.html).not.toContain("<img");
-    expect(delivered.html).toContain(`/portal?empresa=${organizationId}&amp;vista=expediente`);
+    for (const content of [delivered.html, delivered.text]) {
+      expect(content).not.toMatch(/href=|Abrir expediente|\/portal\?|https?:\/\//i);
+      expect(content).not.toContain(organizationId);
+      expect(content).not.toContain(dossierId);
+      expect(content).toContain("con tu propia cuenta");
+      expect(content).toContain("no concede acceso");
+    }
 
     await client.exec("UPDATE cbdb_certification_requirements SET active = false WHERE code = 'GOB-13'");
     await expect(action.run({ organizationId, dossierId, codes: ["AMB-06"] })).resolves.toEqual({ codes: ["AMB-06"], addedCount: 0 });

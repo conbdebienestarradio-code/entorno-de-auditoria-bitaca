@@ -1,9 +1,11 @@
-import { H3 } from "h3";
+import { H3, type H3Event } from "h3";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import portalAuth from "./middleware/auth";
 import { getSupabaseSession, signInWithSupabase } from "./supabase-auth";
 
 vi.mock("@agent-native/core/server", () => ({
+  runAuthGuard: async (event: H3Event) => ({ session: await getSupabaseSession(event) }),
   readDeployCredentialEnv: (name: string) => ({
     SUPABASE_URL: "https://example.supabase.co",
     SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test-fixture",
@@ -15,6 +17,7 @@ const email = "test@example.test";
 const user = { id: "test-user", email, email_confirmed_at: "2026-01-01T00:00:00Z" };
 const api = new H3()
   .post("/login", (event) => signInWithSupabase(event, email, "fixture"))
+  .get("/portal", portalAuth)
   .get("/session", async (event) => {
     const [session] = await Promise.all([getSupabaseSession(event), getSupabaseSession(event)]);
     return { session };
@@ -40,6 +43,26 @@ afterEach(() => {
 });
 
 describe("Supabase portal sessions", () => {
+  it("sends older dossier links to the public page when opened outside the portal even with a live session cookie", async () => {
+    vi.stubGlobal("fetch", upstream);
+    const cookie = await signIn(3600);
+    upstream.mockClear();
+    const link = "https://portal.example.test/portal?empresa=0eb7ad1d-faf3-4d23-bb33-2f6d564e5f90&vista=expediente";
+    for (const site of ["cross-site", "same-site", "none", undefined]) {
+      const response = await api.fetch(new Request(link, { headers: { cookie, ...(site ? { "sec-fetch-site": site } : {}) } }));
+      expect(response.status).toBe(302);
+      expect(response.headers.get("location")).toBe("/informacion");
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+    }
+    expect(upstream).not.toHaveBeenCalled();
+
+    upstream.mockResolvedValueOnce(Response.json(user));
+    const authorized = await api.fetch(new Request(link, { headers: { cookie, "sec-fetch-site": "same-origin" } }));
+    expect(await authorized.json()).toMatchObject({ session: { email, authUserId: user.id } });
+    const anonymous = await api.fetch(new Request(link, { headers: { "sec-fetch-site": "same-origin" } }));
+    expect(await anonymous.json()).toEqual({ session: null });
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
   it.each([429, 503])("keeps the session cookie when renewal returns a temporary %i", async (status) => {
     vi.stubGlobal("fetch", upstream);
     const cookie = await signIn();

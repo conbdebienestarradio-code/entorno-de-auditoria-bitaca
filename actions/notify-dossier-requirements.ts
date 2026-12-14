@@ -71,7 +71,6 @@ export default defineAction({
         from: senderEmail,
         to: recipients,
         requestId,
-        organizationId,
         organizationName: organization.name,
         requirements: requirements.map(({ code, area, title, requestedEvidence }) => ({ code, area, title, requestedEvidence })),
       });

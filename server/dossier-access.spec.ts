@@ -120,6 +120,20 @@ describe("private certification dossier", () => {
     expect(await dashboard.run({ organizationId: otherOrg })).toMatchObject({ organization: null, dossier: null });
   });
 
+  it("does not grant access to a recipient who only knows the dossier's organization identifier", async () => {
+    const path = `/dossier?organizationId=${org}`;
+    identity(administrator);
+    const adminResponse = await get(path);
+    expect(adminResponse.headers.get("cache-control")).toBe("private, no-store");
+    expect(await adminResponse.json()).toMatchObject({ email: administrator.userEmail, roles: ["admin"], dossier: { id: dossier } });
+    identity(null);
+    expect((await get(path)).status).toBe(401);
+    expect((await get("/account")).status).toBe(401);
+    identity({ authUserId: "mail-recipient", userEmail: "mail-recipient@example.test" });
+    expect(await (await get(`${path}&email=${administrator.userEmail}`)).json()).toMatchObject({ email: "mail-recipient@example.test", roles: [], organizations: [], organization: null, dossier: null, evidenceFiles: [] });
+    expect(await (await get("/account")).json()).toMatchObject({ email: "mail-recipient@example.test", roles: [], organizations: [] });
+  });
+
   it("sends only an auditor-authorized invitation tied to the selected dossier", async () => {
     const invitation = { organizationId: org, dossierId: dossier, email, operation: "invite" as const };
     identity(member);

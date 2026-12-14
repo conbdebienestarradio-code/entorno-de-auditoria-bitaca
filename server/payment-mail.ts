@@ -43,7 +43,6 @@ export async function sendAuditRequirementsEmail(options: {
   from: string;
   to: string[];
   requestId: string;
-  organizationId: string;
   organizationName: string;
   requirements: { code: string; area: string; title: string; requestedEvidence: string }[];
 }) {
@@ -53,11 +52,9 @@ export async function sendAuditRequirementsEmail(options: {
     if (group) group.push(requirement);
     else groups.set(requirement.area, [requirement]);
   }
-  const portal = new URL("https://entorno-de-control-b-taca.vercel.app/portal");
-  portal.search = new URLSearchParams({ empresa: options.organizationId, vista: "expediente" }).toString();
   const count = options.requirements.length;
   const summary = `${count} ${count === 1 ? "requisito solicitado" : "requisitos solicitados"}`;
-  const instructions = "Carga las evidencias en la sección Expediente del portal. Si todavía no tienes acceso, pide una invitación al equipo auditor. Por seguridad, no envíes documentos en respuesta a este correo.";
+  const instructions = "Entra al portal de certificación con tu propia cuenta y carga las evidencias en la sección Expediente. Este correo solo contiene el listado y no concede acceso. Si necesitas acceso al expediente, pide una invitación al equipo auditor. Por seguridad, no envíes documentos en respuesta a este correo.";
   const textGroups = [...groups].map(([area, requirements]) => `${area}\n${requirements.map(({ code, title, requestedEvidence }) => `• ${code} — ${title}\n  Evidencia solicitada: ${requestedEvidence}`).join("\n\n")}`);
   const htmlGroups = [...groups].map(([area, requirements]) => `
     <h2 style="margin:24px 0 10px;padding-bottom:8px;border-bottom:2px solid #e4eaf0;color:#0e2c55;font-size:18px;line-height:1.4;">${escapeHtml(area)}</h2>
@@ -71,7 +68,7 @@ export async function sendAuditRequirementsEmail(options: {
     from: `CBDB <${options.from}>`,
     to: options.to,
     subject: "Lista de requisitos de auditoría · Con B de Bienestar",
-    text: ["CON B DE BIENESTAR", `Documentos para la auditoría de ${options.organizationName}`, summary, ...textGroups, instructions, `Abrir expediente: ${portal.href}`].join("\n\n"),
+    text: ["CON B DE BIENESTAR", `Documentos para la auditoría de ${options.organizationName}`, summary, ...textGroups, instructions].join("\n\n"),
     html: `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
 <body style="margin:0;background:#f0f4f8;color:#24354a;font:15px/1.55 Arial,sans-serif;">
@@ -87,8 +84,7 @@ export async function sendAuditRequirementsEmail(options: {
           <p style="margin:0 0 8px;"><strong>${summary}</strong> para la revisión de tu expediente. La lista está organizada por área de impacto.</p>
           ${htmlGroups}
           <h2 style="margin:28px 0 8px;color:#0e2c55;font-size:18px;">Siguiente paso</h2>
-          <p style="margin:0 0 18px;">${instructions}</p>
-          <a href="${escapeHtml(portal.href)}" style="display:inline-block;padding:11px 18px;border-radius:6px;background:#f8b333;color:#0e2c55;font-weight:bold;text-decoration:none;">Abrir expediente</a>
+          <p style="margin:0;">${instructions}</p>
         </td></tr>
         <tr><td style="padding:14px 24px;border-top:1px solid #e4eaf0;color:#44546a;font-size:13px;">Equipo de Auditoría · Con B de Bienestar</td></tr>
       </table>
