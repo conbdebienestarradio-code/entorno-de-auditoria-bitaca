@@ -9,8 +9,8 @@ export default createAuthPlugin({
     return session?.emailVerified ? session : null;
   },
   rootAuth: false,
-  publicPaths: ["/", "/informacion", "/baremos", "/empresas-certificadas", "/manual-de-marca", "/api/auth/supabase/login", "/api/auth/supabase/logout", "/api/auth/supabase/recover", "/api/auth/supabase/update-password"],
-  workspaceAppPublicPaths: ["/", "/informacion", "/baremos", "/empresas-certificadas", "/manual-de-marca"],
+  publicPaths: ["/", "/informacion", "/baremos", "/empresas-certificadas", "/manual-de-marca", "/invitacion", "/api/auth/supabase/invited-signup", "/api/auth/supabase/login", "/api/auth/supabase/logout", "/api/auth/supabase/recover", "/api/auth/supabase/update-password"],
+  workspaceAppPublicPaths: ["/", "/informacion", "/baremos", "/empresas-certificadas", "/manual-de-marca", "/invitacion"],
   loginHtml: `<!doctype html>
 <html lang="es">
 <head>

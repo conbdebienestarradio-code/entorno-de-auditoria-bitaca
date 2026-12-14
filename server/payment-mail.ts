@@ -55,11 +55,25 @@ export async function sendAuditRequirementsEmail(options: {
       `Auditoría de ${options.organizationName}`,
       "Prepara la siguiente documentación para la revisión de tu expediente:",
       documents.join("\n\n"),
-      "Puedes consultar los requisitos en la sección Expediente del portal de certificación. El equipo de auditoría te indicará cómo entregar los archivos. Por seguridad, no envíes documentos como respuesta a este correo.",
+      "Consulta los requisitos y carga los archivos para revisión en la sección Expediente del portal de certificación. Si no tienes acceso, pide una invitación al equipo auditor. Por seguridad, no envíes documentos como respuesta a este correo.",
     ].join("\n\n"),
   };
   const idempotencyKey = createHash("sha256").update(JSON.stringify([options.dossierId, payload])).digest("hex");
   await sendPortalEmail(payload, `audit-requirements/${idempotencyKey}`);
+}
+
+export async function sendDossierInvitationEmail(options: { from: string; to: string; organizationName: string; invitationUrl: string; invitationId: string }) {
+  await sendPortalEmail({
+    from: `CBDB <${options.from}>`,
+    to: [options.to],
+    subject: "Invitación al expediente de auditoría de CBDB",
+    text: [
+      `Te invitaron al expediente de ${options.organizationName}.`,
+      "Con tu correo invitado podrás consultar los requisitos solicitados y cargar las evidencias para revisión.",
+      options.invitationUrl,
+      "El enlace vence en 7 días. Si no esperabas este correo, puedes ignorarlo.",
+    ].join("\n\n"),
+  }, `dossier-invite/${options.invitationId}`);
 }
 
 async function sendPortalEmail(payload: {

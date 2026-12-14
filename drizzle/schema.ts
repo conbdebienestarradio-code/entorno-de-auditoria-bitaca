@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex } from "drizzle-orm/pg-core";
 
 export const organizations = pgTable(
   "cbdb_certification_organizations",
@@ -165,6 +165,37 @@ export const dossierRequirements = pgTable(
     index("cbdb_certification_dossier_requirements_requirement_index").on(table.requirementId),
   ],
 );
+
+export const dossierInvitations = pgTable(
+  "cbdb_dossier_invitations",
+  {
+    id: text("id").primaryKey(),
+    dossierId: text("dossier_id").notNull().references(() => dossiers.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: text("expires_at").notNull(),
+    invitedBy: text("invited_by").notNull(),
+    acceptedBy: text("accepted_by"),
+  },
+  (table) => [uniqueIndex("cbdb_dossier_invitations_email_unique").on(table.dossierId, table.email), uniqueIndex("cbdb_dossier_invitations_token_unique").on(table.tokenHash), index("cbdb_dossier_invitations_member_index").on(table.acceptedBy)],
+).enableRLS();
+
+export const dossierEvidence = pgTable(
+  "cbdb_dossier_evidence",
+  {
+    id: text("id").primaryKey(),
+    dossierId: text("dossier_id").notNull(),
+    requirementId: text("requirement_id").notNull(),
+    fileName: text("file_name").notNull(),
+    fileBase64: text("file_base64").notNull(),
+    uploadedBy: text("uploaded_by").notNull(),
+    uploadedAt: text("uploaded_at").notNull().default(sql`now()`),
+  },
+  (table) => [
+    foreignKey({ columns: [table.dossierId, table.requirementId], foreignColumns: [dossierRequirements.dossierId, dossierRequirements.requirementId], name: "cbdb_dossier_evidence_assignment_fk" }).onDelete("cascade"),
+    index("cbdb_dossier_evidence_assignment_index").on(table.dossierId, table.requirementId),
+  ],
+).enableRLS();
 
 export type CertificationTariffRange = {
   id: string;

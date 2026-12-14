@@ -414,6 +414,23 @@
 .dossier-mail-panel .panel-heading{flex-wrap:wrap;align-items:flex-start;margin-bottom:0}
 .dossier-mail-panel .panel-heading>div{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
 @media(max-width:420px){.dossier-mail-panel .panel-heading>div{flex-basis:auto}}
+.invitation-landing{display:grid;place-items:center;padding:24px 16px}
+.invitation-card{width:min(100%,520px);padding:clamp(20px,5vw,36px);display:grid;gap:16px}
+.invitation-card h1{font-size:clamp(23px,4vw,32px);line-height:1.15;color:#0e2c55}
+.invitation-card p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.invitation-card a:not(.primary-button){color:#0e2c55;text-decoration:underline}
+.invitation-card>a{justify-self:start}
+.invitation-form{display:grid;max-width:420px;gap:8px;margin-top:14px}
+.invitation-form>button,.dossier-evidence-form>button{justify-self:start;margin-top:4px}
+.dossier-access-list{display:grid;gap:8px;list-style:none;margin:12px 0 0;padding:0}
+.dossier-access-list li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px;border:1px solid #dfe6ee;border-radius:8px;overflow-wrap:anywhere}
+.dossier-access-list li>span{display:grid;gap:4px;min-width:0}
+.dossier-access-list a{color:#0e2c55;text-decoration:underline;font-weight:650}
+.dossier-access-list small,.dossier-evidence-form small{color:#536b84}
+.dossier-evidence{margin-top:14px;display:grid;gap:10px}
+.dossier-evidence-form{display:grid;gap:8px;justify-items:start}
+.dossier-evidence-form input{max-width:100%;font:inherit}
+.dossier-evidence-form label{font-weight:700;color:#0e2c55}
 .audit-area-list{display:grid;gap:10px}
 .audit-area-group{overflow:hidden;border:1px solid #dfe6ee;border-radius:12px;background:#fff}
 .audit-area-toggle{width:100%;display:flex;align-items:center;gap:10px;padding:13px 15px;border:0;background:#f8fafc;color:#0e2c55;text-align:left;cursor:pointer}

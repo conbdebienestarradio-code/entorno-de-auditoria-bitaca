@@ -29,7 +29,11 @@ export async function getAccessibleOrganizations() {
   if (roles.includes("admin") || roles.includes("auditor")) {
     return db.select(organizationFields).from(schema.organizations).orderBy(asc(schema.organizations.name));
   }
-  return db.select(organizationFields).from(schema.organizations).where(sql`lower(${schema.organizations.ownerEmail}) = lower(${email})`).orderBy(asc(schema.organizations.name));
+  const { dossiers, dossierInvitations, organizations } = schema;
+  return db.select(organizationFields).from(organizations).where(sql`lower(${organizations.ownerEmail}) = lower(${email}) or exists (
+    select 1 from ${dossiers} inner join ${dossierInvitations} on ${dossierInvitations.dossierId} = ${dossiers.id}
+    where ${dossiers.organizationId} = ${organizations.id} and ${dossierInvitations.acceptedBy} = ${context.authUserId ?? ""} and ${dossierInvitations.email} = lower(${email})
+  )`).orderBy(asc(organizations.name));
 }
 
 export async function requireAccessibleOrganization(organizationId: string) {

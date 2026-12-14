@@ -1,0 +1,146 @@
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/pglite";
+import { H3 } from "h3";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import dashboard from "../actions/get-certification-dashboard";
+import manageInvitation from "../actions/manage-dossier-invitation";
+import * as schema from "../drizzle/schema";
+import signup from "./routes/api/auth/supabase/invited-signup.post";
+import accept from "./routes/api/dossier-invitation-accept.post";
+import download from "./routes/api/dossier-evidence.get";
+import upload from "./routes/api/dossier-evidence.post";
+
+const mocks = vi.hoisted(() => ({ db: vi.fn(), session: vi.fn(), actor: vi.fn(), signup: vi.fn(), send: vi.fn() }));
+vi.mock("./db", async () => ({ getDb: mocks.db, schema: await import("../drizzle/schema") }));
+vi.mock("@agent-native/core/server/request-context", () => ({ getRequestContext: mocks.actor }));
+vi.mock("./supabase-auth", () => ({ getSupabaseSession: mocks.session, signUpInvitedUser: mocks.signup, isSameOriginAuthRequest: (event: { req: Request }) => event.req.headers.get("sec-fetch-site") === "same-origin" }));
+vi.mock("./payment-mail", async (original) => ({ ...await original<typeof import("./payment-mail")>(), getPaymentMailConfiguration: async () => ({ senderEmail: "sender@example.test" }), sendDossierInvitationEmail: mocks.send }));
+
+const org = "d2d9a5dd-fd45-47d7-8e31-f49c5877b08e";
+const otherOrg = "68222be0-065f-4664-956f-5fbf4225fcfc";
+const dossier = "ca540988-7bc9-4ae5-96e8-fa8297900e34";
+const otherDossier = "20b00cbc-b0e6-4f69-a6fc-27825d932ab3";
+const email = "member@example.test";
+const auditor = { authUserId: "auditor-1", userEmail: "audit@example.test" };
+const member = { authUserId: "member-1", userEmail: email };
+const fixture = "%PDF-1.7\nfixture\n";
+const ui = { caller: "frontend" as const };
+
+const client = new PGlite();
+const db = drizzle(client, { schema });
+const api = new H3().post("/signup", signup).post("/accept", accept).post("/file", upload).get("/file", download);
+
+function identity(actor: typeof member | null, emailVerified = true) {
+  mocks.actor.mockReturnValue(actor);
+  mocks.session.mockResolvedValue(actor ? { authUserId: actor.authUserId, email: actor.userEmail, emailVerified } : null);
+}
+
+function post(path: string, body: Record<string, string> | File, site = "same-origin") {
+  const isFile = body instanceof File;
+  return api.fetch(new Request(`http://portal.example.test${path}`, { method: "POST", body: isFile ? body : JSON.stringify(body), headers: { "sec-fetch-site": site, ...(isFile ? { "X-Evidence-Name": encodeURIComponent(body.name) } : { "Content-Type": "application/json" }) } }));
+}
+
+function evidencePath(organizationId = org, dossierId = dossier, requirementId = "fixture") {
+  return `/file?${new URLSearchParams({ organizationId, dossierId, requirementId })}`;
+}
+
+function pdf(content = fixture) {
+  return new File([content], "documento.pdf", { type: "application/pdf" });
+}
+
+beforeAll(async () => {
+  mocks.db.mockReturnValue(db);
+  mocks.send.mockResolvedValue(undefined);
+  mocks.signup.mockResolvedValue({ ok: true, status: 200 });
+  const journal = JSON.parse(readFileSync("drizzle/migrations/meta/_journal.json", "utf8")) as { entries: { tag: string }[] };
+  for (const { tag } of journal.entries) await client.exec(readFileSync(`drizzle/migrations/${tag}.sql`, "utf8"));
+  await db.insert(schema.organizations).values([{ id: org, name: "Empresa A", ownerEmail: "owner-a@example.test", annualRevenue: "100000" }, { id: otherOrg, name: "Empresa B", ownerEmail: "owner-b@example.test" }]);
+  await db.insert(schema.dossiers).values([{ id: dossier, organizationId: org }, { id: otherDossier, organizationId: otherOrg }]);
+  await db.insert(schema.portalUserRoles).values({ authUserId: auditor.authUserId, userEmail: auditor.userEmail, role: "auditor" });
+  await db.insert(schema.requirements).values(["fixture", "not-requested", "legacy"].map((id) => ({ id, code: id, area: "Gobernanza", title: id, instructions: "Adjunta", requestedEvidence: "Documento", maxFiles: 1 })));
+  await db.insert(schema.dossierRequirements).values([
+    { dossierId: dossier, requirementId: "fixture", required: true, updatedBy: auditor.userEmail },
+    { dossierId: dossier, requirementId: "not-requested", required: false, updatedBy: auditor.userEmail },
+    { dossierId: dossier, requirementId: "legacy", required: true, updatedBy: "system-migration" },
+    { dossierId: otherDossier, requirementId: "fixture", required: true, updatedBy: auditor.userEmail },
+  ]);
+}, 20_000);
+afterAll(() => client.close());
+
+describe("private certification dossier", () => {
+  let token: string;
+
+  it("sends only an auditor-authorized invitation tied to the selected dossier", async () => {
+    const invitation = { organizationId: org, dossierId: dossier, email, operation: "invite" as const };
+    identity(member);
+    await expect(manageInvitation.run(invitation, ui)).rejects.toMatchObject({ statusCode: 403 });
+    identity(auditor);
+    await expect(manageInvitation.run(invitation)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(manageInvitation.run({ ...invitation, organizationId: otherOrg }, ui)).rejects.toMatchObject({ statusCode: 404 });
+    expect(mocks.send).not.toHaveBeenCalled();
+    await expect(manageInvitation.run(invitation, ui)).resolves.toEqual({ email });
+    const delivered = mocks.send.mock.lastCall?.[0];
+    expect(delivered).toMatchObject({ to: email, organizationName: "Empresa A" });
+    token = new URLSearchParams(new URL(delivered.invitationUrl).hash.slice(1)).get("token")!;
+    expect(token).toMatch(/^[a-f0-9]{64}$/);
+    expect((await db.select().from(schema.dossierInvitations))[0].tokenHash).not.toBe(token);
+  });
+
+  it("requires the invited verified account to activate access, and only exposes its assigned dossier", async () => {
+    identity(null);
+    const password = "Fixture-password-123!";
+    expect((await post("/signup", { token, email, password }, "cross-site")).status).toBe(403);
+    expect((await post("/signup", { token, email: "different@example.test", password })).status).toBe(409);
+    expect(mocks.signup).not.toHaveBeenCalled();
+    expect((await post("/signup", { token, email, password })).status).toBe(200);
+    identity(member, false);
+    expect((await post("/accept", { token })).status).toBe(401);
+    identity({ authUserId: "other-user", userEmail: "different@example.test" });
+    expect((await post("/accept", { token })).status).toBe(409);
+    identity(member);
+    expect((await dashboard.run({})).organizations).toEqual([]);
+    expect((await post("/accept", { token }, "cross-site")).status).toBe(403);
+    const accepted = await post("/accept", { token });
+    expect(await accepted.json()).toEqual({ organizationId: org });
+    expect((await post("/accept", { token })).status).toBe(409);
+    const data = await dashboard.run({ organizationId: org });
+    expect(data.organizations).toEqual([{ id: org, name: "Empresa A" }]);
+    expect(data.organization).toMatchObject({ ownerEmail: "", annualRevenue: null });
+    expect(data).toMatchObject({ isDossierGuest: true, canManageRequirements: false, invitations: [] });
+    expect(data.requirements.map(({ id }) => id)).toEqual(["fixture"]);
+    await expect(dashboard.run({ organizationId: otherOrg })).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("lets the company upload to active requests and the auditor download for review", async () => {
+    identity(member);
+    expect((await post(evidencePath(otherOrg, otherDossier), pdf())).status).toBe(404);
+    expect((await post(evidencePath(otherOrg, dossier), pdf())).status).toBe(404);
+    expect((await post(evidencePath(org, dossier, "not-requested"), pdf())).status).toBe(404);
+    expect((await post(evidencePath(org, dossier, "legacy"), pdf())).status).toBe(404);
+    expect((await post(evidencePath(), pdf("invalid document"))).status).toBe(400);
+    expect((await post(evidencePath(), pdf(), "cross-site")).status).toBe(403);
+    const submissions = await Promise.all([post(evidencePath(), pdf()), post(evidencePath(), pdf())]);
+    expect(submissions.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const [file] = (await dashboard.run({ organizationId: org })).evidenceFiles;
+    expect(file).toMatchObject({ fileName: "documento.pdf" });
+    expect(file).not.toHaveProperty("fileBase64");
+    const fileUrl = `http://portal.example.test${evidencePath()}&id=${file.id}`;
+    identity({ authUserId: "other-user", userEmail: "owner-b@example.test" });
+    expect((await api.fetch(new Request(fileUrl))).status).toBe(404);
+    identity(auditor);
+    const response = await api.fetch(new Request(fileUrl));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("content-disposition")).toMatch(/^attachment;/);
+    expect(await response.text()).toBe(fixture);
+    await db.update(schema.dossierRequirements).set({ required: false }).where(eq(schema.dossierRequirements.requirementId, "fixture"));
+    expect((await api.fetch(new Request(fileUrl))).status).toBe(404);
+    await manageInvitation.run({ organizationId: org, dossierId: dossier, email, operation: "revoke" }, ui);
+    identity(member);
+    expect((await dashboard.run({})).organizations).toEqual([]);
+    expect((await post(evidencePath(), pdf())).status).toBe(404);
+  });
+});

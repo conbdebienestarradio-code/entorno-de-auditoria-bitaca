@@ -78,7 +78,7 @@ function DbSyncSetup() {
 export default function Root() {
   const [queryClient] = useState(() => createAgentNativeQueryClient());
   const { pathname } = useLocation();
-  const isPublicRoute = ["/", "/informacion", "/baremos", "/empresas-certificadas", "/manual-de-marca"].includes(pathname);
+  const isPublicRoute = ["/", "/informacion", "/baremos", "/empresas-certificadas", "/manual-de-marca", "/invitacion"].includes(pathname);
   return (
     <AppToolkitProvider>
       <AppProviders queryClient={queryClient} isPublicPath={isPublicRoute}>
