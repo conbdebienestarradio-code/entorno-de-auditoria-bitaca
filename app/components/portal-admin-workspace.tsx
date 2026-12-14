@@ -19,6 +19,11 @@ const emptyRangeDraft: TariffRangeDraft = { minimumRevenue: "", maximumRevenue: 
 const createManualSection = (): CertificationManualSection => ({ id: crypto.randomUUID(), title: "", body: "" });
 const areas = ["Gobernanza", "Trabajadores", "Clientes", "Comunidad", "Medio Ambiente"] as const;
 const adminSections = ["requirements", "costs", "payments", "exports", "manual"] as const;
+const currencyNames = new Intl.DisplayNames("es", { type: "currency" });
+const currencyOptions = Intl.supportedValuesOf("currency")
+  .filter((code) => !["ANG", "BGN", "CUC", "SLL", "XDR", "XSU", "ZWL"].includes(code))
+  .map((code) => ({ code, name: currencyNames.of(code) ?? code }))
+  .sort((left, right) => left.name.localeCompare(right.name, "es"));
 
 export default function PortalAdminWorkspace() {
   const { data, isLoading, error, isFetching, refetch } = useActionQuery("get-administration-data", {});
@@ -375,14 +380,26 @@ export default function PortalAdminWorkspace() {
       <div className="panel-heading"><div><div className="eyebrow">COSTOS DE APLICACIÓN Y CERTIFICACIÓN</div><h2>Tramos por ingresos anuales</h2><p>Los cambios se guardan como borrador y requieren publicación explícita.</p></div><IconCreditCard size={22} /></div>
       {isLoading && <p className="tariff-field-hint" role="status">Cargando el borrador de costos…</p>}
       {error && <div role="alert"><p className="form-error">No se pudo actualizar la configuración de costos.</p><button className="outline-button small" type="button" disabled={isFetching} onClick={() => void refetch()}>Reintentar carga de costos</button></div>}
-      <label className="tariff-currency-label">Moneda (código ISO 4217)<input disabled={!data || ranges.length > 0} required minLength={3} maxLength={3} pattern="[A-Za-z]{3}" value={currency} onChange={(event) => setTariffEdits({ currency: event.target.value.toUpperCase(), ranges })} placeholder="USD, EUR…" /></label>
-      {ranges.length > 0 && <p className="tariff-field-hint">Para cambiar la moneda, elimina primero los tramos existentes.</p>}
+      <label className="tariff-currency-label">Moneda de los ingresos y aranceles
+        <select
+          disabled={!data || ranges.length > 0}
+          required
+          value={currency}
+          aria-describedby={ranges.length > 0 ? "tariff-currency-lock" : undefined}
+          onChange={(event) => setTariffEdits({ currency: event.target.value, ranges })}
+        >
+          <option value="" disabled>Selecciona una moneda</option>
+          {currency && !currencyOptions.some(({ code }) => code === currency) && <option value={currency}>{currency} (moneda guardada)</option>}
+          {currencyOptions.map(({ code, name }) => <option key={code} value={code}>{name} ({code})</option>)}
+        </select>
+      </label>
+      {ranges.length > 0 && <p id="tariff-currency-lock" className="tariff-field-hint">Para cambiar la moneda, elimina primero los tramos existentes.</p>}
       <form className="tariff-form" onSubmit={addRange}>
         <div className="tariff-field-grid">
-          <label>Ingreso anual desde<div className="tariff-amount-input"><span aria-hidden="true">$</span><input type="number" min="0" step="0.01" required value={rangeDraft.minimumRevenue} onChange={(event) => setRangeDraft((current) => ({ ...current, minimumRevenue: event.target.value }))} /></div></label>
-          <label>Ingreso anual hasta<div className="tariff-amount-input"><span aria-hidden="true">$</span><input type="number" min={rangeDraft.minimumRevenue || "0"} step="0.01" value={rangeDraft.maximumRevenue} onChange={(event) => setRangeDraft((current) => ({ ...current, maximumRevenue: event.target.value }))} placeholder="Sin límite superior" /></div></label>
-          <label>Arancel de aplicación<div className="tariff-amount-input"><span aria-hidden="true">$</span><input type="number" min="0" step="0.01" required value={rangeDraft.applicationFee} onChange={(event) => setRangeDraft((current) => ({ ...current, applicationFee: event.target.value }))} /></div></label>
-          <label>Certificación anual<div className="tariff-amount-input"><span aria-hidden="true">$</span><input type="number" min="0" step="0.01" required value={rangeDraft.annualCertificationFee} onChange={(event) => setRangeDraft((current) => ({ ...current, annualCertificationFee: event.target.value }))} /></div></label>
+          <label>Ingreso anual desde<div className="tariff-amount-input"><span aria-hidden="true">{currency}</span><input type="number" min="0" step="0.01" required value={rangeDraft.minimumRevenue} onChange={(event) => setRangeDraft((current) => ({ ...current, minimumRevenue: event.target.value }))} /></div></label>
+          <label>Ingreso anual hasta<div className="tariff-amount-input"><span aria-hidden="true">{currency}</span><input type="number" min={rangeDraft.minimumRevenue || "0"} step="0.01" value={rangeDraft.maximumRevenue} onChange={(event) => setRangeDraft((current) => ({ ...current, maximumRevenue: event.target.value }))} placeholder="Sin límite superior" /></div></label>
+          <label>Arancel de aplicación<div className="tariff-amount-input"><span aria-hidden="true">{currency}</span><input type="number" min="0" step="0.01" required value={rangeDraft.applicationFee} onChange={(event) => setRangeDraft((current) => ({ ...current, applicationFee: event.target.value }))} /></div></label>
+          <label>Certificación anual<div className="tariff-amount-input"><span aria-hidden="true">{currency}</span><input type="number" min="0" step="0.01" required value={rangeDraft.annualCertificationFee} onChange={(event) => setRangeDraft((current) => ({ ...current, annualCertificationFee: event.target.value }))} /></div></label>
         </div>
         <button type="submit" className="primary-button small" disabled={!data || !currency}>Agregar tramo</button>
       </form>

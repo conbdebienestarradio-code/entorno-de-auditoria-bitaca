@@ -777,8 +777,10 @@
 .admin-catalog-item strong{color:#0e2c55;font-size:12px}
 .admin-catalog-item.is-archived{opacity:.7}
 .tariff-currency-label{display:grid;gap:6px;margin:14px 0;color:#0e2c55;font-size:11px;font-weight:700}
-.tariff-currency-label input{max-width:240px;height:38px;padding:8px 10px;border:1px solid #dbe4dc;border-radius:7px;background:#fff;color:#203c32;font:inherit;font-size:12px;font-weight:400}
-.tariff-currency-label input:focus{outline:2px solid #0e2c5533;border-color:#0e2c55}
+.tariff-currency-label select{width:min(100%,360px);height:38px;padding:8px 10px;border:1px solid #dbe4dc;border-radius:7px;background:#fff;color:#203c32;font:inherit;font-size:13px;font-weight:400}
+.tariff-currency-label select:focus{outline:2px solid #0e2c5533;border-color:#0e2c55}
+#admin-costs-panel .tariff-amount-input input{padding-left:38px}
+#admin-costs-panel .tariff-amount-input>span:empty+input{padding-left:10px}
 .admin-tariff-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 .tariff-configuration-panel .tariff-success{margin:10px 0 0;padding:10px 12px;border:1px solid #dce9df;border-radius:8px;background:#f5faf6;color:#18734a;font-size:11px;font-weight:650;line-height:1.5}
 .tariff-configuration-panel .tariff-field-hint{margin:8px 0 0}
