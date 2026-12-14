@@ -6,6 +6,7 @@ import { H3 } from "h3";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import dashboard from "../actions/get-certification-dashboard";
+import createOrganization from "../actions/create-organization";
 import accountRoles from "../actions/get-current-user-roles";
 import manageInvitation from "../actions/manage-dossier-invitation";
 import * as schema from "../drizzle/schema";
@@ -22,6 +23,9 @@ import portalDossier from "./routes/api/portal-dossier.get";
 import download from "./routes/api/dossier-evidence.get";
 import upload from "./routes/api/dossier-evidence.post";
 import openBitaReport from "./routes/api/organizations/[organizationId]/bita-report.get";
+import submitBitaReport from "./routes/api/organizations/[organizationId]/bita-report.post";
+import openRifDocument from "./routes/api/organizations/[organizationId]/rif-document.get";
+import submitRifDocument from "./routes/api/organizations/[organizationId]/rif-document.post";
 import listPayments from "./routes/api/organizations/[organizationId]/payment-proofs.get";
 import uploadPayment from "./routes/api/organizations/[organizationId]/payment-proofs.post";
 import enablePayment from "./routes/api/organizations/[organizationId]/payment-availability.put";
@@ -30,7 +34,7 @@ import reviewPayment from "./routes/api/payment-proofs/[proofId]/review.post";
 
 const mocks = vi.hoisted(() => ({ db: vi.fn(), session: vi.fn(), actor: vi.fn(), signup: vi.fn(), send: vi.fn(), sendPayment: vi.fn() }));
 vi.mock("./db", async () => ({ getDb: mocks.db, schema: await import("../drizzle/schema") }));
-vi.mock("@agent-native/core/server/request-context", () => ({ getRequestContext: mocks.actor }));
+vi.mock("@agent-native/core/server/request-context", () => ({ getRequestContext: mocks.actor, getRequestUserEmail: () => mocks.actor()?.userEmail }));
 vi.mock("./supabase-auth", async (original) => ({ ...await original<typeof import("./supabase-auth")>(), getSupabaseSession: mocks.session, signUpWithSupabase: mocks.signup }));
 vi.mock("./payment-mail", async (original) => ({ ...await original<typeof import("./payment-mail")>(), getPaymentMailConfiguration: async () => ({ senderEmail: "sender@example.test", recipientEmail: "billing@example.test" }), sendDossierInvitationEmail: mocks.send, sendPaymentProofEmail: mocks.sendPayment }));
 
@@ -50,7 +54,8 @@ const db = drizzle(client, { schema });
 const api = new H3().post("/signup", invitedSignup).post("/register", publicSignup).post("/accept", accept).get("/notifications", notifications).post("/file", upload).get("/file", download).get("/account", portalAccount).get("/dossier", portalDossier)
   .get("/payments/:organizationId", listPayments).post("/payments/:organizationId", uploadPayment).put("/payments/:organizationId", enablePayment)
   .get("/proof/:proofId", downloadPayment).post("/proof/:proofId/review", reviewPayment)
-  .get("/bita/:organizationId", openBitaReport)
+  .get("/bita/:organizationId", openBitaReport).post("/bita/:organizationId", submitBitaReport)
+  .get("/rif/:organizationId", openRifDocument).post("/rif/:organizationId", submitRifDocument)
   .get("/evidence-notifications", evidenceNotifications).post("/evidence-notifications", markEvidenceSeen)
   .post("/evidence-review", reviewEvidence);
 
@@ -78,6 +83,31 @@ function evidencePath(organizationId = org, dossierId = dossier, requirementId =
 
 function pdf(content = fixture) {
   return new File([content], "documento.pdf", { type: "application/pdf" });
+}
+
+function bitaPdf(score: string) {
+  const content = `BT /F1 12 Tf 20 100 Td (Puntaje obtenido: ${score}) Tj ET\n`;
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${Buffer.byteLength(content)} >>\nstream\n${content}endstream`,
+  ];
+  let source = "%PDF-1.7\n";
+  const offsets = objects.map((object, index) => {
+    const offset = Buffer.byteLength(source);
+    source += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return `${String(offset).padStart(10, "0")} 00000 n `;
+  });
+  const xref = Buffer.byteLength(source);
+  return pdf(`${source}xref\n0 6\n0000000000 65535 f \n${offsets.join("\n")}\ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+}
+
+function submitProfilePdf(organizationId: string, field: "report" | "rif", file: File, site = "same-origin") {
+  const body = new FormData();
+  body.set(field, file);
+  return api.fetch(new Request(`http://portal.example.test/${field === "report" ? "bita" : "rif"}/${organizationId}`, { method: "POST", headers: { "sec-fetch-site": site }, body }));
 }
 
 beforeAll(async () => {
@@ -528,6 +558,67 @@ describe("private certification dossier", () => {
     identity(invitee);
     expect((await get(paymentPath)).status).toBe(403);
     expect((await get(downloadPath)).status).toBe(403);
+  });
+
+  it("lets a verified invitee upload missing profile PDFs without granting private downloads or replacing documents", async () => {
+    const invitee = { authUserId: "profile-invitee", userEmail: "profile-invitee@example.test" };
+    const invitationId = crypto.randomUUID();
+    await db.insert(schema.dossierInvitations).values({ id: invitationId, dossierId: dossier, email: invitee.userEmail, tokenHash: "profile-upload-hash", expiresAt: new Date(Date.now() + 60_000).toISOString(), invitedBy: auditor.userEmail });
+    const report = bitaPdf("128,5");
+    const submit = (field: "report" | "rif", organizationId = org, file = field === "report" ? report : pdf(), site = "same-origin") => submitProfilePdf(organizationId, field, file, site);
+    identity(invitee);
+    expect((await submit("report")).status).toBe(403);
+    expect((await submit("rif")).status).toBe(403);
+    expect((await post("/accept", { invitationId })).status).toBe(200);
+    identity(invitee, false);
+    expect((await submit("report")).status).toBe(401);
+    identity({ ...invitee, authUserId: "another-account" });
+    expect((await submit("rif")).status).toBe(403);
+    identity(auditor);
+    expect((await submit("report")).status).toBe(403);
+    identity(invitee);
+    expect((await submit("report", otherOrg)).status).toBe(403);
+    expect((await submit("rif", otherOrg)).status).toBe(403);
+    expect((await submit("report", org, pdf(), "cross-site")).status).toBe(403);
+    expect((await submit("report", org, pdf("not a PDF"))).status).toBe(400);
+    expect((await post(`/bita/${org}`, { report: "not multipart" })).status).toBe(400);
+    const oversized = new File([fixture, new Uint8Array(9 * 1024 * 1024)], "grande.pdf", { type: "application/pdf" });
+    expect((await submit("report", org, oversized)).status).toBe(413);
+    expect((await submit("rif")).status).toBe(409);
+    await db.update(schema.organizations).set({ hasRif: true, rif: "J-123456789" }).where(eq(schema.organizations.id, org));
+    expect((await submit("rif", org, pdf("not a PDF"))).status).toBe(400);
+    expect(await (await get(`/dossier?organizationId=${org}`)).json()).toMatchObject({ bitaScore: null, rifDocument: null, hasRifDocument: false });
+
+    const reports = await Promise.all([submit("report"), submit("report")]);
+    expect(reports.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const rif = await submit("rif");
+    expect(rif.status).toBe(200);
+    expect(rif.headers.get("cache-control")).toBe("private, no-store");
+    expect((await submit("rif")).status).toBe(409);
+    expect(await (await get(`/dossier?organizationId=${org}`)).json()).toMatchObject({ bitaReport: null, bitaScore: { extractedScore: "128.5" }, rifDocument: null, hasRifDocument: true, organization: { rif: null, annualRevenue: null } });
+    expect((await get(`/bita/${org}`)).status).toBe(403);
+    expect((await get(`/rif/${org}`)).status).toBe(403);
+    expect(await (await get(`/dossier?organizationId=${otherOrg}`)).json()).toMatchObject({ organization: null, bitaScore: null, hasRifDocument: false });
+    identity(auditor);
+    expect(await (await get(`/bita/${org}`)).text()).toBe(await report.text());
+    expect(await (await get(`/rif/${org}`)).text()).toBe(fixture);
+    await manageInvitation.run({ organizationId: org, dossierId: dossier, email: invitee.userEmail, operation: "revoke" }, ui);
+    identity(invitee);
+    expect((await submit("report")).status).toBe(403);
+    expect((await submit("rif")).status).toBe(403);
+  });
+
+  it("does not require documents to create another company and reflects the score after a later upload", async () => {
+    identity({ authUserId: "new-profile-owner", userEmail: "new-profile-owner@example.test" });
+    const { organizationId } = await createOrganization.run({ name: "Empresa nueva", entityType: "empresa", hasRif: true, rif: "J-345678901", workerCount: 3, annualRevenue: 100 });
+    const path = `/dossier?organizationId=${organizationId}`;
+    expect(await (await get(path)).json()).toMatchObject({ organization: { id: organizationId, hasRif: true }, bitaReport: null, bitaScore: null, hasRifDocument: false });
+    expect((await submitProfilePdf(organizationId, "report", bitaPdf("85"))).status).toBe(200);
+    expect(await (await get(path)).json()).toMatchObject({ bitaScore: { extractedScore: "85" }, hasRifDocument: false });
+    expect((await submitProfilePdf(organizationId, "rif", pdf())).status).toBe(200);
+    expect(await (await get(path)).json()).toMatchObject({ bitaScore: { extractedScore: "85" }, hasRifDocument: true });
+    identity(auditor);
+    expect(await (await get(`/dossier?organizationId=${org}`)).json()).toMatchObject({ bitaScore: { extractedScore: "128.5" } });
   });
 
   it("registers a public account without creating a session, role, or dossier membership", async () => {
