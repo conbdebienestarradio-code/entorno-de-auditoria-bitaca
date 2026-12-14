@@ -18,6 +18,7 @@ import portalAccount from "./routes/api/portal-account.get";
 import portalDossier from "./routes/api/portal-dossier.get";
 import download from "./routes/api/dossier-evidence.get";
 import upload from "./routes/api/dossier-evidence.post";
+import openBitaReport from "./routes/api/organizations/[organizationId]/bita-report.get";
 import listPayments from "./routes/api/organizations/[organizationId]/payment-proofs.get";
 import uploadPayment from "./routes/api/organizations/[organizationId]/payment-proofs.post";
 import enablePayment from "./routes/api/organizations/[organizationId]/payment-availability.put";
@@ -45,7 +46,8 @@ const client = new PGlite();
 const db = drizzle(client, { schema });
 const api = new H3().post("/signup", invitedSignup).post("/register", publicSignup).post("/accept", accept).get("/notifications", notifications).post("/file", upload).get("/file", download).get("/account", portalAccount).get("/dossier", portalDossier)
   .get("/payments/:organizationId", listPayments).post("/payments/:organizationId", uploadPayment).put("/payments/:organizationId", enablePayment)
-  .get("/proof/:proofId", downloadPayment).post("/proof/:proofId/review", reviewPayment);
+  .get("/proof/:proofId", downloadPayment).post("/proof/:proofId/review", reviewPayment)
+  .get("/bita/:organizationId", openBitaReport);
 
 function identity(actor: typeof member | null, emailVerified = true) {
   mocks.actor.mockReturnValue(actor);
@@ -249,6 +251,36 @@ describe("private certification dossier", () => {
       expect((await get("/account")).status).toBe(401);
       expect((await get(dossierUrl)).status).toBe(401);
     }
+  });
+
+  it("shares the extracted Bítaca score without exposing the private report or another company's score", async () => {
+    const invitee = { authUserId: "score-viewer", userEmail: "score@example.test" };
+    const invitationId = crypto.randomUUID();
+    const dossierUrl = `/dossier?organizationId=${org}`;
+    await db.insert(schema.dossierInvitations).values({ id: invitationId, dossierId: dossier, email: invitee.userEmail, tokenHash: "score-test-hash", expiresAt: new Date(Date.now() + 60_000).toISOString(), invitedBy: auditor.userEmail });
+    const report = { fileName: "evaluacion.pdf", pdfBase64: Buffer.from(fixture).toString("base64"), uploadedBy: auditor.userEmail };
+    await db.insert(schema.bitaReports).values([
+      { ...report, id: crypto.randomUUID(), organizationId: org, extractedScore: "128.5", finalScore: "125", scoreStatus: "validado", reviewedBy: auditor.userEmail },
+      { ...report, id: crypto.randomUUID(), organizationId: otherOrg, extractedScore: "88" },
+    ]);
+    identity(invitee);
+    expect(await (await get(dossierUrl)).json()).toMatchObject({ organization: null, bitaScore: null, bitaReport: null });
+    expect((await post("/accept", { invitationId })).status).toBe(200);
+    const guestDashboard = await (await get(dossierUrl)).json();
+    expect(guestDashboard.bitaScore).toEqual({ extractedScore: "128.5" });
+    expect(guestDashboard.bitaReport).toBeNull();
+    expect(await (await get(`/dossier?organizationId=${otherOrg}`)).json()).toMatchObject({ organization: null, bitaScore: null, bitaReport: null });
+    expect((await get(`/bita/${org}`)).status).toBe(403);
+
+    identity(auditor);
+    expect(await (await get(dossierUrl)).json()).toMatchObject({ bitaScore: { extractedScore: "128.5" }, bitaReport: { extractedScore: "128.5", finalScore: "125" } });
+    expect((await get(`/bita/${org}`)).status).toBe(200);
+
+    await db.update(schema.bitaReports).set({ extractedScore: null }).where(eq(schema.bitaReports.organizationId, org));
+    identity(invitee);
+    expect(await (await get(dossierUrl)).json()).toMatchObject({ bitaScore: { extractedScore: null }, bitaReport: null });
+    await db.delete(schema.bitaReports).where(eq(schema.bitaReports.organizationId, org));
+    expect(await (await get(dossierUrl)).json()).toMatchObject({ bitaScore: null, bitaReport: null });
   });
 
   it("refreshes the same in-portal invitation even if the resend email fails", async () => {

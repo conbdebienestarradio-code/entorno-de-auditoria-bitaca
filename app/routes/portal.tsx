@@ -437,7 +437,17 @@ export default function HomeRoute() {
                 <div className="right-column"><div className="panel next-panel"><div className="eyebrow">SIGUIENTE PASO</div><div className="next-icon"><IconBook2 size={20} /></div><h2>Conoce tus requisitos</h2><p>Consulta los requisitos solicitados y reúne tus documentos para la revisión.</p><button className="primary-button small" onClick={() => setActiveNav("Expediente")}>Ir al expediente <IconArrowRight size={16} /></button><div className="next-divider" /><div className="next-meta"><span><IconClock size={15} /> A tu propio ritmo</span><span><IconFileCheck size={15} /> 5 áreas de impacto</span></div></div><div className="privacy-note"><IconLock size={17} /><p><strong>Documentos confidenciales</strong><br />Tus evidencias no se publican en el directorio.</p></div></div></section>
             </>}
             {registrationNotice && <p className="registration-notice" role="status">{registrationNotice}</p>}
-            {organization && !isDossierGuest && !showCreateOrganization && <section className="panel bita-dashboard-score"><div className="panel-heading"><div><div className="eyebrow">EVALUACIÓN DE IMPACTO</div><h2>Puntaje del reporte de Bítaca</h2><p>Resultado detectado del PDF asociado a {organization.name}.</p></div></div>{data?.bitaReport ? <div className="bita-score-grid"><div><span>PUNTAJE DETECTADO</span><strong>{data.bitaReport.extractedScore ?? "No detectado"}</strong><small>{data.bitaReport.scoreStatus === "validado" ? "Validado por Auditoría" : "Pendiente de revisión del Auditor"}</small></div><div><span>PUNTAJE FINAL DE AUDITORÍA</span><strong>{data.bitaReport.finalScore ?? "Pendiente"}</strong><small>{data.bitaReport.reviewedAt ? `Validado ${new Date(data.bitaReport.reviewedAt).toLocaleDateString("es")}` : "Aún no validado"}</small></div></div> : <p className="bita-dashboard-empty">Aún no se ha cargado un reporte de Bítaca para esta empresa.</p>}</section>}
+            {organization && (!showCreateOrganization || isDossierGuest) && <section className="panel bita-dashboard-score">
+              <div className="panel-heading"><div><div className="eyebrow">EVALUACIÓN DE IMPACTO</div><h2>Puntaje del reporte de Bítaca</h2><p>Resultado detectado del PDF asociado a {organization.name}.</p></div></div>
+              {data?.bitaScore ? <div className="bita-score-grid">
+                <div>
+                  <span>{isDossierGuest ? "PUNTAJE GENERADO POR BÍTACA" : "PUNTAJE DETECTADO"}</span>
+                  <strong>{data.bitaScore.extractedScore ?? "No detectado"}</strong>
+                  <small>{isDossierGuest ? "Este puntaje es independiente del resultado de la auditoría." : data.bitaReport?.scoreStatus === "validado" ? "Validado por Auditoría" : "Pendiente de revisión del Auditor"}</small>
+                </div>
+                {data.bitaReport && <div><span>PUNTAJE FINAL DE AUDITORÍA</span><strong>{data.bitaReport.finalScore ?? "Pendiente"}</strong><small>{data.bitaReport.reviewedAt ? `Validado ${new Date(data.bitaReport.reviewedAt).toLocaleDateString("es")}` : "Aún no validado"}</small></div>}
+              </div> : <p className="bita-dashboard-empty">Aún no se ha cargado un reporte de Bítaca para esta empresa.</p>}
+            </section>}
             <div className="footer-note">Con B de Bienestar <span>·</span> El proceso de certificación se gestiona de manera independiente de Bítaca.</div>
           </>}
 
