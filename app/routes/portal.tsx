@@ -146,10 +146,9 @@ export default function HomeRoute() {
   const accountEmail = session?.email;
   const accountId = session?.userId;
   const [searchParams, setSearchParams] = useSearchParams();
-  const selectedOrganizationId = searchParams.get("empresa") ?? "";
+  const requestedOrganizationId = searchParams.get("empresa") ?? "";
   const selectedSection = portalSections.find((section) => portalNavigation[section].slug === searchParams.get("vista")) ?? "Inicio";
   const notificationsOpen = searchParams.get("notificaciones") === "1";
-  const focusedRequirementId = searchParams.get("requisito");
   const focusRequirement = useCallback((heading: HTMLElement | null) => {
     heading?.focus({ preventScroll: true });
     heading?.scrollIntoView({ block: "center" });
@@ -169,6 +168,16 @@ export default function HomeRoute() {
   }, [setSearchParams]);
   const setActiveNav = (section: PortalSection) => updatePortalLocation({ section });
   const [showCreateOrganization, setShowCreateOrganization] = useState(false);
+  const { data: roleData, isFetching: rolesLoading, error: rolesError, refetch: refetchRoles } = useQuery({
+    queryKey: ["portal-account", accountEmail, accountId],
+    queryFn: ({ signal }) => loadPortalData<PortalAccountAccess>("/api/portal-account", session, signal),
+    enabled: Boolean(accountEmail && accountId),
+    refetchOnWindowFocus: true,
+  });
+  const organizations = roleData?.organizations ?? [];
+  const soleOrganization = organizations.length === 1 ? organizations[0] : undefined;
+  const selectedOrganizationId = soleOrganization?.id ?? requestedOrganizationId;
+  const focusedRequirementId = selectedOrganizationId === requestedOrganizationId ? searchParams.get("requisito") : null;
   const { data: dashboard, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ["portal-dossier", accountEmail, accountId, selectedOrganizationId],
     queryFn: ({ signal }) => loadPortalData<PortalDashboard>(
@@ -176,7 +185,7 @@ export default function HomeRoute() {
       session,
       signal,
     ),
-    enabled: Boolean(accountEmail && accountId) && selectedSection !== "Administración",
+    enabled: Boolean(roleData) && selectedSection !== "Administración",
     refetchInterval: selectedSection === "Expediente" || selectedSection === "Auditoría" ? 30_000 : false,
     refetchOnWindowFocus: true,
   });
@@ -185,7 +194,7 @@ export default function HomeRoute() {
     (dashboard.dossier && dashboard.dossier.organizationId !== dashboard.organization?.id)
   ));
   const data = mismatchedDashboard ? undefined : dashboard;
-  const loadingCompany = isLoading || (mismatchedDashboard && isFetching);
+  const loadingCompany = (!roleData && !rolesError) || isLoading || (mismatchedDashboard && isFetching);
   const companyNotFound = Boolean(selectedOrganizationId && dashboard && !isFetching && !dashboard.organizations.some(({ id }) => id === selectedOrganizationId));
   const companyUnavailable = !data && Boolean(error || (mismatchedDashboard && !isFetching));
   const { data: invitationNotifications, error: notificationsError, isFetching: notificationsLoading, refetch: refreshNotifications } = useQuery({
@@ -196,14 +205,6 @@ export default function HomeRoute() {
     refetchOnWindowFocus: true,
   });
   const pendingInvitations = invitationNotifications?.invitations ?? [];
-  const { data: accountAccess, isFetching: rolesLoading, error: rolesError, refetch: refetchRoles } = useQuery({
-    queryKey: ["portal-account", accountEmail, accountId],
-    queryFn: ({ signal }) => loadPortalData<PortalAccountAccess>("/api/portal-account", session, signal),
-    enabled: Boolean(accountEmail && accountId),
-    refetchOnWindowFocus: true,
-  });
-  const roleData = accountAccess;
-  const organizations = roleData?.organizations ?? [];
   const organizationListStatus = roleData ? `${organizations.length} empresas disponibles` : rolesError ? "No se pudo consultar la lista" : "Consultando empresas…";
   const queryClient = useQueryClient();
   const refreshCompanyRequirements = (organizationId: string) => queryClient.invalidateQueries({
@@ -312,9 +313,12 @@ export default function HomeRoute() {
   }, [data?.evidenceFiles]);
   const canDownloadCertificationSeal = Boolean(organization?.certificationStatus === "aprobada" && (isAdmin || accountEmail?.toLowerCase() === organization.ownerEmail.toLowerCase()));
 
+  const canonicalOrganizationId = soleOrganization?.id ?? (!requestedOrganizationId ? organization?.id : undefined);
   useEffect(() => {
-    if (selectedSection !== "Administración" && !selectedOrganizationId && organization?.id) updatePortalLocation({ organizationId: organization.id });
-  }, [organization?.id, selectedOrganizationId, selectedSection, updatePortalLocation]);
+    if (selectedSection !== "Administración" && canonicalOrganizationId && canonicalOrganizationId !== requestedOrganizationId) {
+      updatePortalLocation({ organizationId: canonicalOrganizationId });
+    }
+  }, [canonicalOrganizationId, requestedOrganizationId, selectedSection, updatePortalLocation]);
 
   function openNotifications() {
     setAccountMenuOpen(false);
@@ -546,7 +550,7 @@ export default function HomeRoute() {
         </div>}
 
         <div className="page-content">
-          {!loadingCompany && !companyUnavailable && <>
+          {roleData && !loadingCompany && !companyUnavailable && <>
           {activeNav === "Inicio" && <>
             <div className="welcome-row"><div><div className="eyebrow">TU PROCESO, PASO A PASO</div><h1>{isDossierGuest ? organization?.name : "Bienvenido/a a tu espacio"}<span className="title-period">.</span></h1><p className="page-intro">{isDossierGuest ? "Consulta el expediente y los pagos de la empresa a la que tienes acceso." : "Aquí podrás gestionar el proceso de reconocimiento Empresa Con B de Bienestar."}</p></div><div className="updated-pill"><span className="live-dot" /> Portal privado</div></div>
             {!organization || (showCreateOrganization && !isDossierGuest) ? <section className="onboarding-card"><div className="onboarding-icon"><IconBuilding size={23} /></div><div className="onboarding-copy"><span className="eyebrow">{organization ? "NUEVA EMPRESA" : "PRIMER PASO"}</span><h2>{organization ? "Registra otra empresa" : "Registra tu organización"}</h2><p>{organization ? "Cada empresa tendrá su propio expediente, pagos y requisitos solicitados." : "Comienza creando el primer espacio privado para continuar con la aplicación."}</p></div><form className="organization-form" onSubmit={submitOrganization}><label htmlFor="org-name">Nombre de la organización</label><input id="org-name" required minLength={2} maxLength={160} value={orgName} onChange={(event) => setOrgName(event.target.value)} placeholder="Ej. Empresa de Bienestar, C.A." /><label htmlFor="org-sector">Sector <span>(opcional)</span></label><input id="org-sector" maxLength={100} value={sector} onChange={(event) => setSector(event.target.value)} placeholder="Ej. Alimentos, servicios, educación" /><label htmlFor="org-type">Tipo de organización</label><select id="org-type" required value={entityType} onChange={(event) => { setEntityType(event.target.value as "empresa" | "emprendimiento" | ""); setHasRif(""); setRif(""); }}><option value="">Selecciona una opción</option><option value="empresa">Empresa</option><option value="emprendimiento">Emprendimiento</option></select>{entityType && <fieldset className="organization-rif-field"><legend>¿El {entityType} cuenta con RIF?</legend><div className="organization-rif-options"><label><input type="radio" name="organization-rif" value="yes" checked={hasRif === "yes"} onChange={() => setHasRif("yes")} />Sí</label><label><input type="radio" name="organization-rif" value="no" checked={hasRif === "no"} onChange={() => { setHasRif("no"); setRif(""); }} />No</label></div></fieldset>}{hasRif === "yes" && <><label htmlFor="org-rif">Número de RIF</label><input id="org-rif" required maxLength={11} pattern="[JGVEP]-[0-9]{9}" value={rif} onChange={(event) => setRif(event.target.value.toUpperCase())} placeholder="Ej. J-123456789" /><small className="organization-rif-hint">Ingresa una letra válida, guion y nueve dígitos.</small></>}<label htmlFor="org-workers">Número de trabajadores</label><input id="org-workers" type="number" required min="0" step="1" value={workerCount} onChange={(event) => setWorkerCount(event.target.value)} placeholder="Ej. 25" /><label htmlFor="org-revenue">Monto final de ingresos al cierre del año a auditar</label><input id="org-revenue" type="number" required min="0" step="0.01" value={annualRevenue} onChange={(event) => setAnnualRevenue(event.target.value)} placeholder="Monto en moneda local" /><label htmlFor="org-bita-report">Reporte de evaluación de Bítaca <span>(PDF opcional)</span></label><input id="org-bita-report" type="file" accept="application/pdf,.pdf" onChange={(event) => { const file = event.target.files?.[0] ?? null; setFormError(""); if (file && file.size > 8 * 1024 * 1024) { setBitaReportFile(null); setFormError("El reporte PDF no puede superar 8 MB."); return; } setBitaReportFile(file); }} />{bitaReportFile && <small className="organization-report-selected">{bitaReportFile.name}</small>}{formError && <p className="form-error" role="alert">{formError}</p>}<div className="organization-form-actions"><button className="primary-button" type="submit" disabled={createOrganization.isPending}>{createOrganization.isPending ? "Guardando…" : "Crear expediente"}<IconArrowRight size={17} /></button>{organization && <button className="outline-button" type="button" onClick={() => setShowCreateOrganization(false)}>Cancelar</button>}</div><small className="form-note"><IconLock size={13} /> Los datos de cada empresa se guardan en un expediente independiente.</small></form></section> : <>
@@ -643,7 +647,7 @@ export default function HomeRoute() {
             <p className="load-error">{companyNotFound ? "La empresa seleccionada no está disponible para esta cuenta." : "No se pudo cargar el expediente de la empresa seleccionada."}</p>
             <div className="organization-form-actions">
               {!companyNotFound && <button className="outline-button small" type="button" onClick={() => void refetch()}>Reintentar</button>}
-              {selectedOrganizationId && <button className="outline-button small" type="button" onClick={() => updatePortalLocation({ organizationId: null })}>Volver a las empresas disponibles</button>}
+              {requestedOrganizationId && !soleOrganization && <button className="outline-button small" type="button" onClick={() => updatePortalLocation({ organizationId: null })}>Volver a las empresas disponibles</button>}
             </div>
           </div>}
           {activeNav !== "Administración" && loadingCompany && <div className="loading-screen" role="status"><span className="loading-spinner" /> {selectedCompany ? `Cargando expediente de ${selectedCompany.name}…` : "Cargando información segura del expediente…"}</div>}
