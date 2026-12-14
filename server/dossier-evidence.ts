@@ -10,6 +10,11 @@ import { getSupabaseSession, isSameOriginAuthRequest } from "./supabase-auth";
 export const maxEvidenceBytes = 4 * 1024 * 1024;
 export const evidenceScope = z.object({ organizationId: z.uuid(), dossierId: z.uuid(), requirementId: z.string().min(1).max(160) });
 
+export function evidenceRound(dossierId: string, requirementId: string, round: number) {
+  const evidence = schema.dossierEvidence;
+  return and(eq(evidence.dossierId, dossierId), eq(evidence.requirementId, requirementId), eq(evidence.round, round));
+}
+
 export async function requireEvidenceAccess(event: H3Event, scope: z.infer<typeof evidenceScope>, write = false) {
   setResponseHeader(event, "Cache-Control", "private, no-store");
   if (write && !isSameOriginAuthRequest(event)) throw createError({ statusCode: 403, statusMessage: "Solicitud no válida." });
@@ -43,9 +48,9 @@ export async function requireEvidenceReviewer(event: H3Event, write = false) {
   setResponseHeader(event, "Cache-Control", "private, no-store");
   if (write && !isSameOriginAuthRequest(event)) throw createError({ statusCode: 403, statusMessage: "Solicitud no válida." });
   const session = await getSupabaseSession(event);
-  if (!session?.emailVerified) throw createError({ statusCode: 401, statusMessage: "Inicia sesión para consultar los avisos de auditoría." });
+  if (!session?.emailVerified) throw createError({ statusCode: 401, statusMessage: "Inicia sesión para acceder a la revisión de evidencias." });
   const roles = await getPortalRoles(session);
-  if (!roles.includes("auditor") && !roles.includes("admin")) throw createError({ statusCode: 403, statusMessage: "No tienes permiso para consultar los avisos de auditoría." });
+  if (!roles.includes("auditor") && !roles.includes("admin")) throw createError({ statusCode: 403, statusMessage: "No tienes permiso para revisar evidencias." });
   return session;
 }
 
@@ -56,6 +61,7 @@ export function reviewableEvidence(condition?: SQL) {
     dossierId: evidence.dossierId,
     requirementId: evidence.requirementId,
     fileName: evidence.fileName,
+    round: evidence.round,
     uploadedAt: evidence.uploadedAt,
     requirementCode: requirements.code,
     requirementTitle: requirements.title,

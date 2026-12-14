@@ -1,11 +1,14 @@
 import { and, count, eq } from "drizzle-orm";
 import { assertBodySize, createError, defineEventHandler, getValidatedQuery } from "h3";
+import { z } from "zod";
 
 import { getDb, schema } from "../../db";
-import { activeAssignment, evidenceScope, matchesEvidenceFormat, maxEvidenceBytes, requireEvidenceAccess } from "../../dossier-evidence";
+import { activeAssignment, evidenceRound, evidenceScope, matchesEvidenceFormat, maxEvidenceBytes, requireEvidenceAccess } from "../../dossier-evidence";
+
+const inputs = evidenceScope.extend({ round: z.coerce.number().int().min(0).max(2147483647).default(0) });
 
 export default defineEventHandler(async (event) => {
-  const scope = await getValidatedQuery(event, evidenceScope);
+  const scope = await getValidatedQuery(event, inputs);
   const uploadedBy = await requireEvidenceAccess(event, scope, true);
   const encodedName = event.req.headers.get("x-evidence-name") ?? "";
   if (!encodedName || encodedName.length > 2160) throw createError({ statusCode: 400, statusMessage: "Falta el nombre del archivo." });
@@ -21,7 +24,8 @@ export default defineEventHandler(async (event) => {
   if (fileName.length > 180 || !matchesEvidenceFormat(extension, bytes)) {
     throw createError({ statusCode: 400, statusMessage: "El nombre o formato del archivo no es válido." });
   }
-  const { dossierRequirements, requirements, dossierEvidence } = schema;
+  const { dossierRequirements, requirements, dossierEvidence, dossierEvidenceReviews } = schema;
+  const { dossierId, requirementId } = scope;
   return getDb().transaction(async (tx) => {
     const [assignment] = await tx.select({ formats: requirements.acceptedFormats, maxFiles: requirements.maxFiles, maxSize: requirements.maxFileSizeMb })
       .from(dossierRequirements).innerJoin(requirements, eq(requirements.id, dossierRequirements.requirementId))
@@ -31,9 +35,19 @@ export default defineEventHandler(async (event) => {
     const allowed = formats.includes(extension) || (extension === "jpeg" && formats.includes("jpg")) || (extension === "jpg" && formats.includes("jpeg"));
     const cap = Math.min(4, assignment.maxSize);
     if (!allowed || bytes.length > cap * 1024 * 1024) throw createError({ statusCode: 400, statusMessage: `Usa uno de estos formatos: ${assignment.formats}. Máximo ${cap} MB.` });
-    const [files] = await tx.select({ count: count() }).from(dossierEvidence).where(and(eq(dossierEvidence.dossierId, scope.dossierId), eq(dossierEvidence.requirementId, scope.requirementId)));
-    if (files.count >= assignment.maxFiles) throw createError({ statusCode: 409, statusMessage: "Ya se alcanzó el máximo de archivos para este requisito." });
-    await tx.insert(dossierEvidence).values({ id: crypto.randomUUID(), dossierId: scope.dossierId, requirementId: scope.requirementId, fileName, fileBase64: bytes.toString("base64"), uploadedBy });
+    const reviewKey = and(eq(dossierEvidenceReviews.dossierId, dossierId), eq(dossierEvidenceReviews.requirementId, requirementId));
+    const [review] = await tx.select().from(dossierEvidenceReviews).where(reviewKey);
+    if (review?.status === "en_revision" || review?.status === "aprobado") {
+      throw createError({ statusCode: 409, statusMessage: "Este requisito no admite cargas en su estado actual." });
+    }
+    const round = (review?.round ?? 0) + (review?.status === "correcciones" ? 1 : 0);
+    if (scope.round !== round) throw createError({ statusCode: 409, statusMessage: "La revisión cambió. Actualiza el requisito antes de enviar el archivo." });
+    const [files] = await tx.select({ count: count() }).from(dossierEvidence).where(evidenceRound(dossierId, requirementId, round));
+    if (files.count >= assignment.maxFiles) throw createError({ statusCode: 409, statusMessage: "Ya se alcanzó el máximo de archivos para este envío." });
+    await tx.insert(dossierEvidence).values({ id: crypto.randomUUID(), dossierId, requirementId, round, fileName, fileBase64: bytes.toString("base64"), uploadedBy });
+    if (review?.status === "correcciones") {
+      await tx.update(dossierEvidenceReviews).set({ round, status: "cargado", note: null }).where(reviewKey);
+    }
     return { ok: true };
   });
 });

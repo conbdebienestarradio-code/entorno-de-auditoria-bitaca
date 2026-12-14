@@ -35,8 +35,12 @@ export async function getCertificationDashboard(identity: PortalIdentity, { area
     .from(schema.requirements)
     .where(area ? and(eq(schema.requirements.active, true), eq(schema.requirements.area, area)) : eq(schema.requirements.active, true))
     .orderBy(asc(schema.requirements.area), asc(schema.requirements.code));
+  const { dossierRequirements, dossierEvidenceReviews: reviews } = schema;
   const assignments = dossier
-    ? await db.select({ requirementId: schema.dossierRequirements.requirementId, required: schema.dossierRequirements.required, updatedBy: schema.dossierRequirements.updatedBy }).from(schema.dossierRequirements).where(eq(schema.dossierRequirements.dossierId, dossier.id))
+    ? await db.select({ requirementId: dossierRequirements.requirementId, required: dossierRequirements.required, updatedBy: dossierRequirements.updatedBy, evidenceReview: { status: reviews.status, round: reviews.round, note: reviews.note } })
+      .from(dossierRequirements)
+      .leftJoin(reviews, and(eq(reviews.dossierId, dossierRequirements.dossierId), eq(reviews.requirementId, dossierRequirements.requirementId)))
+      .where(eq(dossierRequirements.dossierId, dossier.id))
     : [];
   const assignedRequirements = new Map(assignments.map((assignment) => [assignment.requirementId, assignment]));
   const areaOrder = ["Gobernanza", "Trabajadores", "Clientes", "Comunidad", "Medio Ambiente"];
@@ -45,7 +49,7 @@ export async function getCertificationDashboard(identity: PortalIdentity, { area
     .map((requirement) => {
       const assignment = assignedRequirements.get(requirement.id);
       const legacy = assignment?.updatedBy === "system-migration";
-      return { ...requirement, legacy, required: Boolean(assignment?.required && !(isDossierGuest && legacy)) };
+      return { ...requirement, legacy, required: Boolean(assignment?.required && !(isDossierGuest && legacy)), evidenceReview: assignment?.required && !legacy ? assignment.evidenceReview : null };
     })
     .filter((requirement) => canManageRequirements || requirement.required);
   const legacyRequestedCount = canManageRequirements ? assignments.filter(({ requirementId, required, updatedBy }) =>
@@ -53,7 +57,7 @@ export async function getCertificationDashboard(identity: PortalIdentity, { area
   ).length : 0;
   const requestedIds = requirements.filter(({ required, legacy }) => required && !legacy).map(({ id }) => id);
   const evidence = schema.dossierEvidence;
-  const evidenceFiles = dossier && requestedIds.length ? await db.select({ id: evidence.id, requirementId: evidence.requirementId, fileName: evidence.fileName, uploadedAt: evidence.uploadedAt }).from(evidence)
+  const evidenceFiles = dossier && requestedIds.length ? await db.select({ id: evidence.id, requirementId: evidence.requirementId, fileName: evidence.fileName, round: evidence.round, uploadedAt: evidence.uploadedAt }).from(evidence)
     .where(and(eq(evidence.dossierId, dossier.id), inArray(evidence.requirementId, requestedIds))).orderBy(asc(evidence.uploadedAt)) : [];
   const invites = schema.dossierInvitations;
   const invitations = canManageRequirements && dossier ? await db.select({ email: invites.email, expiresAt: invites.expiresAt, acceptedBy: invites.acceptedBy }).from(invites)

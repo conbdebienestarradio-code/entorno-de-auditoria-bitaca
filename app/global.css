@@ -467,7 +467,18 @@
 .requirement-details .dossier-evidence{display:grid;gap:16px;margin-top:18px;padding:clamp(16px,2.5vw,24px);border-radius:12px;background:#f8fafc}
 .dossier-evidence>p{margin:0;font-size:13px;line-height:1.5}
 .dossier-evidence-form{display:grid;gap:8px;min-width:0}
-.dossier-evidence-form input{width:min(100%,440px);min-width:0;padding:10px 12px;border:1px solid #d4e0d7;border-radius:10px;background:#fff;font:inherit;font-size:14px}
+.dossier-evidence-form :is(input,textarea){box-sizing:border-box;width:min(100%,440px);min-width:0;padding:10px 12px;border:1px solid #d4e0d7;border-radius:10px;background:#fff;font:inherit;font-size:14px}
+.dossier-evidence-form textarea{resize:vertical}
+.dossier-evidence-actions{display:flex;flex-wrap:wrap;gap:8px}
+.dossier-evidence-history>summary{width:fit-content;cursor:pointer;color:#0e2c55;font-size:13px;font-weight:700}
+.dossier-evidence-history>.dossier-access-list{margin-top:10px}
+.dossier-evidence-correction{padding:12px 14px;border-radius:10px;background:#fff1da;color:#714700;font-size:13px;overflow-wrap:anywhere}
+.dossier-evidence-correction p{margin:4px 0 0;line-height:1.5;white-space:pre-wrap}
+.dossier-evidence-status{display:inline-block;justify-self:start;max-width:100%;padding:5px 10px;border-radius:12px;background:#eef2f5;color:#465b70;font-size:11px;line-height:1.35;font-weight:700;text-align:center}
+.dossier-evidence-status[data-status="cargado"]{background:#e7f0fc;color:#254e85}
+.dossier-evidence-status[data-status="en_revision"]{background:#eee8f8;color:#584185}
+.dossier-evidence-status[data-status="correcciones"]{background:#fff1da;color:#714700}
+.dossier-evidence-status[data-status="aprobado"]{background:#e4f3e9;color:#1b6544}
 .dossier-evidence-form label{font-size:13px;font-weight:700;color:#0e2c55}
 .audit-area-list{display:grid;gap:12px}
 .audit-area-group{overflow:hidden;border:1px solid #dfe6ee;border-radius:12px;background:#fff}

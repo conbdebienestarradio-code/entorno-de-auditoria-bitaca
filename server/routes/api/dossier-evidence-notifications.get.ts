@@ -16,7 +16,7 @@ export async function getEvidenceNotifications(email: string, authUserId: string
     db.select({ id: evidence.organizationId, name: evidence.organizationName, pending: count() })
       .from(evidence).leftJoin(reads, unread).where(isNull(reads.evidenceId))
       .groupBy(evidence.organizationId, evidence.organizationName).orderBy(asc(evidence.organizationName)),
-    organizationId ? db.select({ id: evidence.id, dossierId: evidence.dossierId, requirementId: evidence.requirementId, requirementCode: evidence.requirementCode, requirementTitle: evidence.requirementTitle, area: evidence.area, fileName: evidence.fileName })
+    organizationId ? db.select({ id: evidence.id, dossierId: evidence.dossierId, requirementId: evidence.requirementId, requirementCode: evidence.requirementCode, requirementTitle: evidence.requirementTitle, area: evidence.area, fileName: evidence.fileName, round: evidence.round })
       .from(evidence).leftJoin(reads, unread).where(and(eq(evidence.organizationId, organizationId), isNull(reads.evidenceId)))
       .orderBy(desc(evidence.uploadedAt), desc(evidence.id)).limit(50) : [],
   ]);

@@ -180,12 +180,29 @@ export const dossierInvitations = pgTable(
   (table) => [uniqueIndex("cbdb_dossier_invitations_email_unique").on(table.dossierId, table.email), uniqueIndex("cbdb_dossier_invitations_token_unique").on(table.tokenHash), index("cbdb_dossier_invitations_member_index").on(table.acceptedBy)],
 ).enableRLS();
 
+export const dossierEvidenceReviews = pgTable(
+  "cbdb_dossier_evidence_reviews",
+  {
+    dossierId: text("dossier_id").notNull(),
+    requirementId: text("requirement_id").notNull(),
+    round: integer("round").notNull().default(0),
+    status: text("status", { enum: ["cargado", "en_revision", "correcciones", "aprobado"] }).notNull(),
+    note: text("note"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.dossierId, table.requirementId] }),
+    foreignKey({ columns: [table.dossierId, table.requirementId], foreignColumns: [dossierRequirements.dossierId, dossierRequirements.requirementId], name: "cbdb_dossier_evidence_reviews_assignment_fk" }).onDelete("cascade"),
+    check("cbdb_dossier_evidence_reviews_status_check", sql`${table.status} in ('cargado', 'en_revision', 'correcciones', 'aprobado')`),
+  ],
+).enableRLS();
+
 export const dossierEvidence = pgTable(
   "cbdb_dossier_evidence",
   {
     id: text("id").primaryKey(),
     dossierId: text("dossier_id").notNull(),
     requirementId: text("requirement_id").notNull(),
+    round: integer("round").notNull().default(0),
     fileName: text("file_name").notNull(),
     fileBase64: text("file_base64").notNull(),
     uploadedBy: text("uploaded_by").notNull(),

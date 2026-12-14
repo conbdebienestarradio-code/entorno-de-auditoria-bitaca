@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { H3 } from "h3";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -16,6 +16,7 @@ import accept from "./routes/api/dossier-invitation-accept.post";
 import notifications from "./routes/api/dossier-invitation-notifications.get";
 import evidenceNotifications from "./routes/api/dossier-evidence-notifications.get";
 import markEvidenceSeen from "./routes/api/dossier-evidence-notifications.post";
+import reviewEvidence from "./routes/api/dossier-evidence-review.post";
 import portalAccount from "./routes/api/portal-account.get";
 import portalDossier from "./routes/api/portal-dossier.get";
 import download from "./routes/api/dossier-evidence.get";
@@ -50,14 +51,15 @@ const api = new H3().post("/signup", invitedSignup).post("/register", publicSign
   .get("/payments/:organizationId", listPayments).post("/payments/:organizationId", uploadPayment).put("/payments/:organizationId", enablePayment)
   .get("/proof/:proofId", downloadPayment).post("/proof/:proofId/review", reviewPayment)
   .get("/bita/:organizationId", openBitaReport)
-  .get("/evidence-notifications", evidenceNotifications).post("/evidence-notifications", markEvidenceSeen);
+  .get("/evidence-notifications", evidenceNotifications).post("/evidence-notifications", markEvidenceSeen)
+  .post("/evidence-review", reviewEvidence);
 
 function identity(actor: typeof member | null, emailVerified = true) {
   mocks.actor.mockReturnValue(actor);
   mocks.session.mockResolvedValue(actor ? { userId: actor.authUserId, authUserId: actor.authUserId, email: actor.userEmail, emailVerified } : null);
 }
 
-function post(path: string, body: Record<string, string> | File, site = "same-origin") {
+function post(path: string, body: Record<string, string | number> | File, site = "same-origin") {
   const isFile = body instanceof File;
   return api.fetch(new Request(`http://portal.example.test${path}`, { method: "POST", body: isFile ? body : JSON.stringify(body), headers: { "sec-fetch-site": site, ...(isFile ? { "X-Evidence-Name": encodeURIComponent(body.name) } : { "Content-Type": "application/json" }) } }));
 }
@@ -263,6 +265,89 @@ describe("private certification dossier", () => {
     expect(otherInbox.files).toMatchObject([{ dossierId: otherDossier }]);
     await db.update(schema.dossierRequirements).set({ required: false }).where(and(eq(schema.dossierRequirements.requirementId, requirementId), eq(schema.dossierRequirements.dossierId, otherDossier)));
     expect(await (await get(`${path}?organizationId=${otherOrg}`)).json()).toMatchObject({ companies: [{ id: org, pending: 2 }], files: [] });
+  });
+
+  it("reviews each requirement independently and accepts new correction rounds until approval", async () => {
+    const requirementId = "review-fixture";
+    const secondRequirementId = "separate-review-fixture";
+    const invitee = { authUserId: "correction-member", userEmail: "correction@example.test" };
+    const invitationId = crypto.randomUUID();
+    await db.insert(schema.dossierInvitations).values({ id: invitationId, dossierId: dossier, email: invitee.userEmail, tokenHash: "correction-test-hash", expiresAt: new Date(Date.now() + 60_000).toISOString(), invitedBy: auditor.userEmail });
+    await db.insert(schema.requirements).values([requirementId, secondRequirementId].map((id) => ({ id, code: id, title: id, area: "Gobernanza", instructions: "Adjunta", requestedEvidence: "Documento", maxFiles: id === requirementId ? 1 : 2 })));
+    await db.insert(schema.dossierRequirements).values([
+      { dossierId: dossier, requirementId, required: true, updatedBy: auditor.userEmail },
+      { dossierId: dossier, requirementId: secondRequirementId, required: true, updatedBy: auditor.userEmail },
+      { dossierId: otherDossier, requirementId, required: true, updatedBy: auditor.userEmail },
+    ]);
+    const uploadPath = evidencePath(org, dossier, requirementId);
+    const secondUpload = evidencePath(org, dossier, secondRequirementId);
+    const dossierPath = `/dossier?organizationId=${org}`;
+    const next = (status: string, round = 0, extra: Record<string, string | number> = {}, site?: string) => post("/evidence-review", {
+      organizationId: org, dossierId: dossier, requirementId, status, round, fileCount: 1, ...extra,
+    }, site);
+    const state = async (id = requirementId, path = dossierPath) => (await (await get(path)).json()).requirements.find((item: { id: string }) => item.id === id).evidenceReview;
+
+    identity(null);
+    expect((await next("en_revision")).status).toBe(401);
+    identity(auditor);
+    expect((await next("en_revision")).status).toBe(409);
+    expect((await next("en_revision", 0, { organizationId: otherOrg })).status).toBe(404);
+    expect((await next("en_revision", 0, { requirementId: "legacy" })).status).toBe(404);
+    expect((await next("en_revision", 0, {}, "cross-site")).status).toBe(403);
+
+    identity(invitee);
+    expect((await post("/accept", { invitationId })).status).toBe(200);
+    expect((await post(`${uploadPath}&round=1`, pdf())).status).toBe(409);
+    expect((await post(uploadPath, pdf())).status).toBe(200);
+    expect((await post(secondUpload, pdf())).status).toBe(200);
+    expect((await post(secondUpload, new File([fixture], "otro-documento.pdf"))).status).toBe(200);
+    expect((await next("en_revision")).status).toBe(403);
+    expect(await (await get(`/dossier?organizationId=${otherOrg}`)).json()).toMatchObject({ requirements: [], evidenceFiles: [] });
+    const { evidenceFiles: originalFiles } = await (await get(dossierPath)).json();
+    const original = originalFiles.find((file: { requirementId: string }) => file.requirementId === requirementId);
+    expect(original).toMatchObject({ round: 0 });
+
+    identity(auditor);
+    expect((await next("aprobado")).status).toBe(409);
+    expect((await next("en_revision", 0, { requirementId: secondRequirementId })).status).toBe(409);
+    expect((await next("en_revision")).status).toBe(200);
+    expect(await state()).toEqual({ status: "en_revision", round: 0, note: null });
+    identity(invitee);
+    expect((await post(uploadPath, pdf())).status).toBe(409);
+    identity(auditor);
+    const correction = await next("correcciones", 0, { note: "  Adjunta el documento firmado.  " });
+    expect(correction.status).toBe(200);
+    expect(correction.headers.get("cache-control")).toBe("private, no-store");
+    identity(invitee);
+    expect(await state()).toEqual({ status: "correcciones", round: 0, note: "Adjunta el documento firmado." });
+    expect(await state(secondRequirementId)).toBeNull();
+    expect((await post(uploadPath, pdf())).status).toBe(409);
+    expect((await post(`${uploadPath}&round=1`, new File([fixture], "correccion-1.pdf"))).status).toBe(200);
+    expect(await state()).toEqual({ status: "cargado", round: 1, note: null });
+    expect((await post(`${uploadPath}&round=1`, pdf())).status).toBe(409);
+
+    identity(auditor);
+    const inbox = await (await get(`/evidence-notifications?organizationId=${org}`)).json();
+    expect(inbox.files).toEqual(expect.arrayContaining([expect.objectContaining({ requirementId, round: 1, fileName: "correccion-1.pdf" })]));
+    expect((await next("en_revision", 0)).status).toBe(409);
+    expect((await next("en_revision", 1)).status).toBe(200);
+    expect((await next("correcciones", 1)).status).toBe(200);
+    identity(invitee);
+    expect((await post(`${uploadPath}&round=2`, new File([fixture], "correccion-2.pdf"))).status).toBe(200);
+    identity(administrator);
+    expect((await next("en_revision", 2)).status).toBe(200);
+    expect((await next("aprobado", 1)).status).toBe(409);
+    expect((await next("aprobado", 2)).status).toBe(200);
+    expect(await state(requirementId, `/dossier?organizationId=${otherOrg}`)).toBeNull();
+    identity(invitee);
+    expect(await state()).toEqual({ status: "aprobado", round: 2, note: null });
+    expect((await post(`${uploadPath}&round=2`, pdf())).status).toBe(409);
+    expect(await (await get(`${uploadPath}&id=${original.id}`)).text()).toBe(fixture);
+    const { evidenceFiles } = await (await get(dossierPath)).json();
+    expect(evidenceFiles.filter((file: { requirementId: string }) => file.requirementId === requirementId)).toMatchObject([
+      { round: 0, fileName: "documento.pdf" }, { round: 1, fileName: "correccion-1.pdf" }, { round: 2, fileName: "correccion-2.pdf" },
+    ]);
+    await db.delete(schema.requirements).where(inArray(schema.requirements.id, [requirementId, secondRequirementId]));
   });
 
   it("lists only my live pending invitations and grants access only after a verified acceptance", async () => {

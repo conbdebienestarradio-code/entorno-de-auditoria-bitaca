@@ -1,58 +1,129 @@
-import { useState, type FormEvent } from "react";
+import { recheckSessionAfterUnauthorized } from "@agent-native/core/client/use-session";
+import { useId, useState, type FormEvent } from "react";
 
-export default function DossierEvidencePanel({ organizationId, dossierId, requirement, files, canUpload, onUpdated }: {
+import type { getCertificationDashboard } from "../../actions/get-certification-dashboard";
+
+type Dashboard = Awaited<ReturnType<typeof getCertificationDashboard>>;
+type Requirement = Dashboard["requirements"][number];
+const statusLabels = {
+  pendiente: "Pendiente de carga",
+  cargado: "Cargado",
+  en_revision: "En revisión",
+  correcciones: "Correcciones solicitadas",
+  aprobado: "Aprobado",
+};
+
+export function DossierEvidenceStatus({ review, hasFiles }: { review: Requirement["evidenceReview"]; hasFiles: boolean }) {
+  const status = review?.status ?? (hasFiles ? "cargado" : "pendiente");
+  return <span className="dossier-evidence-status" data-status={status}>{statusLabels[status]}</span>;
+}
+
+export default function DossierEvidencePanel({ organizationId, dossierId, requirement, files, canUpload, canReview, onUpdated }: {
   organizationId: string;
   dossierId: string;
-  requirement: { id: string; code: string; acceptedFormats: string; maxFileSizeMb: number; maxFiles: number };
-  files: { id: string; fileName: string }[];
+  requirement: Requirement;
+  files: Dashboard["evidenceFiles"];
   canUpload: boolean;
+  canReview: boolean;
   onUpdated: () => Promise<unknown>;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [uploaded, setUploaded] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [showCorrectionForm, setShowCorrectionForm] = useState(false);
+  const formId = useId();
   const maxMb = Math.min(4, requirement.maxFileSizeMb);
-  const query = new URLSearchParams({ organizationId, dossierId, requirementId: requirement.id });
-  const path = `/api/dossier-evidence?${query}`;
+  const scope = { organizationId, dossierId, requirementId: requirement.id };
+  const path = `/api/dossier-evidence?${new URLSearchParams(scope)}`;
+  const review = requirement.evidenceReview;
+  const status = review?.status ?? (files.length ? "cargado" : "pendiente");
+  const round = review?.round ?? 0;
+  const currentFiles = files.filter((file) => file.round === round);
+  const pastFiles = files.filter((file) => file.round < round);
+  const needsCorrection = status === "correcciones";
+  const openForUpload = status === "pendiente" || status === "cargado" || needsCorrection;
+  const canAttach = needsCorrection || currentFiles.length < requirement.maxFiles;
 
-  async function upload(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submit(url: string, request: RequestInit, successMessage: string, onSuccess?: () => void) {
     if (pending) return;
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const file = data.get("evidence");
-    setError("");
-    setUploaded(false);
-    if (!(file instanceof File) || !file.size || file.size > maxMb * 1024 * 1024) {
-      setError(`Selecciona un archivo de hasta ${maxMb} MB.`);
-      return;
-    }
     setPending(true);
+    setError("");
+    setNotice("");
     try {
-      const response = await fetch(path, { method: "POST", headers: { "X-Evidence-Name": encodeURIComponent(file.name) }, body: file });
+      const response = await fetch(url, { ...request, method: "POST" });
+      if (response.status === 401) recheckSessionAfterUnauthorized();
       if (!response.ok) {
+        if (response.status === 409) await onUpdated();
         const payload = await response.json().catch(() => null);
-        throw new Error(payload?.statusMessage ?? (response.status === 413 ? `El archivo supera ${maxMb} MB.` : "No se pudo cargar la evidencia."));
+        throw new Error(payload?.statusMessage ?? (response.status === 413 ? `El archivo supera ${maxMb} MB.` : "No se pudo guardar el cambio."));
       }
-      form.reset();
-      setUploaded(true);
+      onSuccess?.();
       await onUpdated();
+      setNotice(successMessage);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "No se pudo cargar la evidencia.");
+      setError(cause instanceof Error ? cause.message : "No se pudo guardar el cambio.");
     } finally {
       setPending(false);
     }
   }
 
-  return <section className="evidence-slot dossier-evidence" aria-label={`Evidencias de ${requirement.code}`}>
-    {files.length ? <ul className="dossier-access-list">{files.map((file) => <li key={file.id}><a href={`${path}&id=${encodeURIComponent(file.id)}`}>{file.fileName}</a><small>Enviada para revisión</small></li>)}</ul> : <p>Todavía no hay evidencias cargadas.</p>}
-    {canUpload && (files.length < requirement.maxFiles ? <form className="dossier-evidence-form" onSubmit={upload}>
-      <label htmlFor={`evidence-${requirement.id}`}>Adjuntar evidencia</label>
-      <input id={`evidence-${requirement.id}`} name="evidence" type="file" accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png" required disabled={pending} />
+  function upload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const file = new FormData(form).get("evidence");
+    if (!(file instanceof File) || !file.size || file.size > maxMb * 1024 * 1024) {
+      setNotice("");
+      setError(`Selecciona un archivo de hasta ${maxMb} MB.`);
+      return;
+    }
+    void submit(`${path}&round=${needsCorrection ? round + 1 : round}`, {
+      headers: { "X-Evidence-Name": encodeURIComponent(file.name) }, body: file,
+    }, needsCorrection ? "Corrección cargada. Auditoría recibió un nuevo aviso." : "Evidencia cargada. Auditoría recibió un aviso.", () => form.reset());
+  }
+
+  function decide(status: "en_revision" | "aprobado" | "correcciones", note?: string) {
+    void submit("/api/dossier-evidence-review", {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...scope, status, round, fileCount: currentFiles.length, note }),
+    }, {
+      en_revision: "El requisito está en revisión.",
+      aprobado: "Requisito aprobado.",
+      correcciones: "Correcciones solicitadas. La empresa ya puede cargar una nueva versión.",
+    }[status], () => setShowCorrectionForm(false));
+  }
+
+  const fileLink = (file: Dashboard["evidenceFiles"][number]) => <a href={`${path}&id=${encodeURIComponent(file.id)}`}>{file.fileName}</a>;
+
+  return <section className="evidence-slot dossier-evidence" aria-label={`Evidencias de ${requirement.code}`} aria-busy={pending}>
+    {currentFiles.length ? <ul className="dossier-access-list" aria-label={needsCorrection ? "Archivos por corregir" : "Archivos del envío actual"}>
+      {currentFiles.map((file) => <li key={file.id}>{fileLink(file)}<small>{needsCorrection ? "Por corregir" : round > 0 ? `Corrección ${round}` : "Envío inicial"}</small></li>)}
+    </ul> : <p>Todavía no hay evidencias cargadas.</p>}
+    {pastFiles.length > 0 && <details className="dossier-evidence-history"><summary>Versiones anteriores ({pastFiles.length})</summary><ul className="dossier-access-list">
+      {pastFiles.map((file) => <li key={file.id}>{fileLink(file)}<small>{file.round > 0 ? `Corrección ${file.round}` : "Envío inicial"}</small></li>)}
+    </ul></details>}
+    {needsCorrection && <div className="dossier-evidence-correction"><strong>Correcciones solicitadas</strong>{review?.note && <p>{review.note}</p>}<p>{canUpload ? "Adjunta una nueva versión para que Auditoría vuelva a revisarla." : "En espera de que la empresa cargue una nueva versión."}</p></div>}
+    {canUpload && openForUpload && (canAttach ? <form className="dossier-evidence-form" onSubmit={upload}>
+      <label htmlFor={`${formId}-evidence`}>{needsCorrection ? "Cargar archivo corregido" : "Adjuntar evidencia"}</label>
+      <input id={`${formId}-evidence`} name="evidence" type="file" accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png" required disabled={pending} />
       <small>{requirement.acceptedFormats} · Hasta {maxMb} MB por archivo</small>
-      <button className="primary-button small" type="submit" disabled={pending}>{pending ? "Cargando…" : "Enviar para revisión"}</button>
-    </form> : <p>Se alcanzó el límite de archivos para este requisito.</p>)}
+      <button className="primary-button small" type="submit" disabled={pending}>{pending ? "Cargando…" : needsCorrection ? "Enviar corrección" : "Enviar para revisión"}</button>
+    </form> : <p>Se alcanzó el límite de archivos para este envío.</p>)}
+    {canReview && status === "cargado" && <div className="dossier-evidence-actions"><button className="outline-button small" type="button" disabled={pending} onClick={() => decide("en_revision")}>Iniciar revisión</button></div>}
+    {canReview && status === "en_revision" && (showCorrectionForm ? <form className="dossier-evidence-form" onSubmit={(event) => {
+      event.preventDefault();
+      decide("correcciones", String(new FormData(event.currentTarget).get("note") ?? ""));
+    }}>
+      <label htmlFor={`${formId}-note`}>Indicaciones de corrección (opcional)</label>
+      <textarea id={`${formId}-note`} name="note" rows={3} maxLength={1000} disabled={pending} />
+      <div className="dossier-evidence-actions">
+        <button className="primary-button small" type="submit" disabled={pending}>Solicitar correcciones</button>
+        <button className="outline-button small" type="button" disabled={pending} onClick={() => setShowCorrectionForm(false)}>Cancelar</button>
+      </div>
+    </form> : <div className="dossier-evidence-actions">
+      <button className="primary-button small" type="button" disabled={pending} onClick={() => decide("aprobado")}>Aprobar requisito</button>
+      <button className="outline-button small" type="button" disabled={pending} onClick={() => setShowCorrectionForm(true)}>Aplicar correcciones</button>
+    </div>)}
     {error && <p className="form-error" role="alert">{error}</p>}
-    {uploaded && <p className="registration-notice" role="status">Evidencia enviada para revisión.</p>}
+    {notice && <p className="registration-notice" role="status">{notice}</p>}
   </section>;
 }
