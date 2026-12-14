@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { schema } from "./db";
@@ -14,6 +14,11 @@ export function hashInvitationToken(token: string) {
 export function pendingInvitationsForEmail(email: string) {
   const invites = schema.dossierInvitations;
   return and(eq(invites.email, email.trim().toLowerCase()), isNull(invites.acceptedBy), gt(invites.expiresAt, new Date().toISOString()));
+}
+
+export function acceptedInvitationsForAccount(email: string, authUserId?: string) {
+  const invites = schema.dossierInvitations;
+  return and(eq(invites.email, email.trim().toLowerCase()), sql`${invites.acceptedBy} = ${authUserId ?? null}`);
 }
 
 export function pendingInvitation(token: string, email: string) {

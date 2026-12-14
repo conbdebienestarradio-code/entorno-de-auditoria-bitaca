@@ -18,12 +18,17 @@ import portalAccount from "./routes/api/portal-account.get";
 import portalDossier from "./routes/api/portal-dossier.get";
 import download from "./routes/api/dossier-evidence.get";
 import upload from "./routes/api/dossier-evidence.post";
+import listPayments from "./routes/api/organizations/[organizationId]/payment-proofs.get";
+import uploadPayment from "./routes/api/organizations/[organizationId]/payment-proofs.post";
+import enablePayment from "./routes/api/organizations/[organizationId]/payment-availability.put";
+import downloadPayment from "./routes/api/payment-proofs/[proofId].get";
+import reviewPayment from "./routes/api/payment-proofs/[proofId]/review.post";
 
-const mocks = vi.hoisted(() => ({ db: vi.fn(), session: vi.fn(), actor: vi.fn(), signup: vi.fn(), send: vi.fn() }));
+const mocks = vi.hoisted(() => ({ db: vi.fn(), session: vi.fn(), actor: vi.fn(), signup: vi.fn(), send: vi.fn(), sendPayment: vi.fn() }));
 vi.mock("./db", async () => ({ getDb: mocks.db, schema: await import("../drizzle/schema") }));
 vi.mock("@agent-native/core/server/request-context", () => ({ getRequestContext: mocks.actor }));
 vi.mock("./supabase-auth", async (original) => ({ ...await original<typeof import("./supabase-auth")>(), getSupabaseSession: mocks.session, signUpWithSupabase: mocks.signup }));
-vi.mock("./payment-mail", async (original) => ({ ...await original<typeof import("./payment-mail")>(), getPaymentMailConfiguration: async () => ({ senderEmail: "sender@example.test" }), sendDossierInvitationEmail: mocks.send }));
+vi.mock("./payment-mail", async (original) => ({ ...await original<typeof import("./payment-mail")>(), getPaymentMailConfiguration: async () => ({ senderEmail: "sender@example.test", recipientEmail: "billing@example.test" }), sendDossierInvitationEmail: mocks.send, sendPaymentProofEmail: mocks.sendPayment }));
 
 const org = "d2d9a5dd-fd45-47d7-8e31-f49c5877b08e";
 const otherOrg = "68222be0-065f-4664-956f-5fbf4225fcfc";
@@ -38,7 +43,9 @@ const ui = { caller: "frontend" as const };
 
 const client = new PGlite();
 const db = drizzle(client, { schema });
-const api = new H3().post("/signup", invitedSignup).post("/register", publicSignup).post("/accept", accept).get("/notifications", notifications).post("/file", upload).get("/file", download).get("/account", portalAccount).get("/dossier", portalDossier);
+const api = new H3().post("/signup", invitedSignup).post("/register", publicSignup).post("/accept", accept).get("/notifications", notifications).post("/file", upload).get("/file", download).get("/account", portalAccount).get("/dossier", portalDossier)
+  .get("/payments/:organizationId", listPayments).post("/payments/:organizationId", uploadPayment).put("/payments/:organizationId", enablePayment)
+  .get("/proof/:proofId", downloadPayment).post("/proof/:proofId/review", reviewPayment);
 
 function identity(actor: typeof member | null, emailVerified = true) {
   mocks.actor.mockReturnValue(actor);
@@ -258,6 +265,82 @@ describe("private certification dossier", () => {
     identity(invitee);
     expect(await (await listNotifications()).json()).toMatchObject({ invitations: [{ id: old.id, organizationName: "Empresa B" }] });
     expect(await (await post("/accept", { invitationId: old.id })).json()).toEqual({ organizationId: otherOrg });
+  });
+
+  it("lets an invited member see the applicable annual fee and submit a proof only for the invited company", async () => {
+    const invitee = { authUserId: "billing-member", userEmail: "member-billing@example.test" };
+    const invitationId = crypto.randomUUID();
+    const paymentPath = `/payments/${org}`;
+    const dossierPath = `/dossier?organizationId=${org}`;
+    const submit = (organizationId = org, site = "same-origin") => {
+      const body = new FormData();
+      body.set("paymentType", "certification");
+      body.set("proof", pdf());
+      body.set("amount", "1");
+      return api.fetch(new Request(`http://portal.example.test/payments/${organizationId}`, { method: "POST", headers: { "sec-fetch-site": site }, body }));
+    };
+    const enableCertification = () => api.fetch(new Request(`http://portal.example.test${paymentPath}`, { method: "PUT", headers: { "sec-fetch-site": "same-origin", "Content-Type": "application/json" }, body: JSON.stringify({ paymentType: "certification", enabled: true }) }));
+    await db.insert(schema.dossierInvitations).values({ id: invitationId, dossierId: dossier, email: invitee.userEmail, tokenHash: "billing-test-hash", expiresAt: new Date(Date.now() + 60_000).toISOString(), invitedBy: auditor.userEmail });
+    await db.update(schema.organizations).set({ rif: "J-123456789" }).where(eq(schema.organizations.id, org));
+    await db.insert(schema.certificationTariffs).values({ id: "current", updatedBy: administrator.userEmail, publishedCurrency: "USD", publishedRanges: [
+      { id: "lower", minimumRevenue: 0, maximumRevenue: 99_999.99, applicationFee: 50, annualCertificationFee: 240 },
+      { id: "higher", minimumRevenue: 100_000, maximumRevenue: null, applicationFee: 90, annualCertificationFee: 640 },
+    ] });
+
+    identity(invitee);
+    expect((await get(paymentPath)).status).toBe(403);
+    expect((await submit()).status).toBe(403);
+    expect((await post("/accept", { invitationId })).status).toBe(200);
+    expect(await (await get(dossierPath)).json()).toMatchObject({
+      organization: { id: org, rif: null, annualRevenue: null, ownerEmail: "" },
+      paymentQuote: { currency: "USD", applicationFee: 90, annualCertificationFee: 640 },
+      dossier: { certificationPaymentStatus: "no_habilitado" },
+    });
+    expect(await (await get(`/dossier?organizationId=${otherOrg}`)).json()).toMatchObject({ organization: null, paymentQuote: null });
+    expect((await get(paymentPath)).headers.get("cache-control")).toBe("private, no-store");
+    expect((await get(`/payments/${otherOrg}`)).status).toBe(403);
+    expect((await submit(otherOrg)).status).toBe(403);
+    expect((await submit(org, "cross-site")).status).toBe(403);
+    expect((await submit()).status).toBe(409);
+    expect((await enableCertification()).status).toBe(403);
+
+    identity(administrator);
+    expect((await enableCertification()).status).toBe(409);
+    await db.update(schema.dossiers).set({ applicationPaymentStatus: "validado" }).where(eq(schema.dossiers.id, dossier));
+    expect((await enableCertification()).status).toBe(200);
+    identity(invitee);
+    expect(await (await get(dossierPath)).json()).toMatchObject({ dossier: { certificationPaymentStatus: "pendiente_pago" } });
+    const submissions = await Promise.all([submit(), submit()]);
+    expect(submissions.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const { proof } = await submissions.find(({ ok }) => ok)!.json();
+    expect(proof).toMatchObject({ fileName: "documento.pdf", amount: "640", status: "pendiente_revision" });
+    expect(mocks.sendPayment).toHaveBeenCalledTimes(1);
+    expect(mocks.sendPayment).toHaveBeenCalledWith(expect.objectContaining({ amount: "640", currency: "USD", organizationName: "Empresa A" }));
+    expect(await (await get(dossierPath)).json()).toMatchObject({ dossier: { certificationPaymentStatus: "pendiente_revision" } });
+    expect(await (await get(paymentPath)).json()).toMatchObject({ proofs: [{ id: proof.id, submittedBy: invitee.userEmail }] });
+    const downloadPath = `/proof/${proof.id}`;
+    expect(await (await get(downloadPath)).text()).toBe(fixture);
+    expect((await post(`${downloadPath}/review`, { status: "validado", note: "" })).status).toBe(403);
+
+    for (const otherIdentity of [member, { ...invitee, authUserId: "different-billing-user" }]) {
+      identity(otherIdentity);
+      expect((await get(paymentPath)).status).toBe(403);
+      expect((await get(downloadPath)).status).toBe(403);
+      expect((await submit()).status).toBe(403);
+    }
+    identity(invitee, false);
+    expect((await get(paymentPath)).status).toBe(401);
+    identity(auditor);
+    expect((await get(downloadPath)).status).toBe(200);
+    expect((await post(`${downloadPath}/review`, { status: "validado", note: "" })).status).toBe(200);
+    identity(invitee);
+    expect(await (await get(dossierPath)).json()).toMatchObject({ dossier: { certificationPaymentStatus: "validado" } });
+    expect((await submit()).status).toBe(409);
+    identity(auditor);
+    await manageInvitation.run({ organizationId: org, dossierId: dossier, email: invitee.userEmail, operation: "revoke" }, ui);
+    identity(invitee);
+    expect((await get(paymentPath)).status).toBe(403);
+    expect((await get(downloadPath)).status).toBe(403);
   });
 
   it("registers a public account without creating a session, role, or dossier membership", async () => {

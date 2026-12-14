@@ -3,6 +3,7 @@ import { asc, sql } from "drizzle-orm";
 import { createError } from "h3";
 
 import { getDb, schema } from "./db";
+import { acceptedInvitationsForAccount } from "./dossier-invitations";
 import { getPortalRoles } from "./portal-roles";
 
 export type PortalIdentity = { email: string; authUserId?: string };
@@ -30,7 +31,7 @@ export async function getPortalOrganizationAccess({ email, authUserId }: PortalI
   const { dossiers, dossierInvitations, organizations } = schema;
   const accessible = await db.select(organizationFields).from(organizations).where(sql`lower(${organizations.ownerEmail}) = lower(${email}) or exists (
     select 1 from ${dossiers} inner join ${dossierInvitations} on ${dossierInvitations.dossierId} = ${dossiers.id}
-    where ${dossiers.organizationId} = ${organizations.id} and ${dossierInvitations.acceptedBy} = ${authUserId ?? null} and ${dossierInvitations.email} = lower(${email})
+    where ${dossiers.organizationId} = ${organizations.id} and ${acceptedInvitationsForAccount(email, authUserId)}
   )`).orderBy(asc(organizations.name));
   return { roles, organizations: accessible };
 }

@@ -3,6 +3,7 @@ import { createError, setResponseHeader, type H3Event } from "h3";
 import { z } from "zod";
 
 import { getDb, schema } from "./db";
+import { acceptedInvitationsForAccount } from "./dossier-invitations";
 import { getPortalRoles } from "./portal-roles";
 import { getSupabaseSession, isSameOriginAuthRequest } from "./supabase-auth";
 
@@ -18,7 +19,7 @@ export async function requireEvidenceAccess(event: H3Event, scope: z.infer<typeo
   const db = getDb();
   const [dossier] = await db.select({ ownerEmail: organizations.ownerEmail, member: dossierInvitations.id })
     .from(dossiers).innerJoin(organizations, eq(organizations.id, dossiers.organizationId))
-    .leftJoin(dossierInvitations, and(eq(dossierInvitations.dossierId, dossiers.id), eq(dossierInvitations.acceptedBy, session.authUserId), eq(dossierInvitations.email, session.email.toLowerCase())))
+    .leftJoin(dossierInvitations, and(eq(dossierInvitations.dossierId, dossiers.id), acceptedInvitationsForAccount(session.email, session.authUserId)))
     .where(and(eq(dossiers.id, scope.dossierId), eq(dossiers.organizationId, scope.organizationId))).limit(1);
   if (dossier && (dossier.ownerEmail.toLowerCase() === session.email.toLowerCase() || dossier.member)) return session.email;
   if (dossier && !write) {

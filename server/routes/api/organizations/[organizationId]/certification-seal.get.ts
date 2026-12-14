@@ -10,14 +10,14 @@ export default defineEventHandler(async (event) => {
   setResponseHeader(event, "X-Content-Type-Options", "nosniff");
   setResponseHeader(event, "Cross-Origin-Resource-Policy", "same-origin");
 
-  const { email, roles } = await requirePaymentActor(event);
+  const actor = await requirePaymentActor(event);
   const organizationId = getRouterParam(event, "organizationId");
   if (!organizationId) throw createError({ statusCode: 400, statusMessage: "Falta la organización." });
 
   const variant = getQuery(event).variant;
   if (variant !== "black" && variant !== "white") throw createError({ statusCode: 400, statusMessage: "Selecciona una versión válida del sello." });
 
-  await requirePaymentOrganizationAccess(organizationId, email, roles, "owner");
+  await requirePaymentOrganizationAccess(organizationId, actor, "owner");
   const [organization] = await getDb().select({ entityType: schema.organizations.entityType, certificationStatus: schema.organizations.certificationStatus }).from(schema.organizations).where(eq(schema.organizations.id, organizationId)).limit(1);
   if (!organization || organization.certificationStatus !== "aprobada") throw createError({ statusCode: 403, statusMessage: "La descarga solo está disponible para certificaciones aprobadas." });
   if (organization.entityType !== "empresa" && organization.entityType !== "emprendimiento") throw createError({ statusCode: 409, statusMessage: "El tipo de organización no permite seleccionar un sello." });

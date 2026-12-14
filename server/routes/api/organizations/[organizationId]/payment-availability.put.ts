@@ -6,11 +6,11 @@ import { requirePaymentActor, requirePaymentOrganizationAccess } from "../../../
 
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, "Cache-Control", "private, no-store");
-  const { email, roles } = await requirePaymentActor(event, true);
-  if (!roles.includes("admin")) throw createError({ statusCode: 403, statusMessage: "Solo Administración puede habilitar pagos." });
+  const actor = await requirePaymentActor(event, true);
+  if (!actor.roles.includes("admin")) throw createError({ statusCode: 403, statusMessage: "Solo Administración puede habilitar pagos." });
   const organizationId = getRouterParam(event, "organizationId");
   if (!organizationId) throw createError({ statusCode: 400, statusMessage: "Falta la organización." });
-  await requirePaymentOrganizationAccess(organizationId, email, roles);
+  await requirePaymentOrganizationAccess(organizationId, actor, "owner");
   const body = await readBody(event) as { paymentType?: unknown; enabled?: unknown };
   const paymentType = body.paymentType;
   const enabled = body.enabled;

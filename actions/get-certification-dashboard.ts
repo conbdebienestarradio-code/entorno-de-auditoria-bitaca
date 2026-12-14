@@ -4,6 +4,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDb, schema } from "../server/db.js";
+import { getPublishedPaymentQuote } from "../server/payment-access.js";
 import { getPortalOrganizationAccess, type PortalIdentity } from "../server/portal-organizations.js";
 
 export const certificationDashboardQuery = z.object({ area: z.string().optional().describe("Optional impact area filter"), organizationId: z.string().uuid().optional() });
@@ -16,10 +17,10 @@ export async function getCertificationDashboard(identity: PortalIdentity, { area
   const db = getDb();
   const canManageRequirements = roles.includes("admin") || roles.includes("auditor");
   const isDossierGuest = Boolean(organization && !canManageRequirements && organization.ownerEmail.toLowerCase() !== identity.email.toLowerCase());
-  const [organizationPrivateDetails] = organization && !isDossierGuest
+  const [organizationPrivateDetails] = organization
     ? await db.select({ rif: schema.organizations.rif, annualRevenue: schema.organizations.annualRevenue }).from(schema.organizations).where(eq(schema.organizations.id, organization.id)).limit(1)
     : [];
-  const [paymentTariffs] = await db.select({ currency: schema.certificationTariffs.publishedCurrency, ranges: schema.certificationTariffs.publishedRanges }).from(schema.certificationTariffs).where(eq(schema.certificationTariffs.id, "current")).limit(1);
+  const paymentQuote = await getPublishedPaymentQuote(organizationPrivateDetails?.annualRevenue ?? null);
   const dossier = organization
     ? (await db.select().from(schema.dossiers).where(eq(schema.dossiers.organizationId, organization.id)).limit(1))[0] ?? null
     : null;
@@ -58,8 +59,8 @@ export async function getCertificationDashboard(identity: PortalIdentity, { area
   const invitations = canManageRequirements && dossier ? await db.select({ email: invites.email, expiresAt: invites.expiresAt, acceptedBy: invites.acceptedBy }).from(invites)
     .where(eq(invites.dossierId, dossier.id)).orderBy(asc(invites.email)) : [];
   return { roles, organizations: organizations.map(({ id, name }) => ({ id, name })), legacyRequestedCount, organization: organization ? {
-    ...organization, ownerEmail: isDossierGuest ? "" : organization.ownerEmail, rif: organizationPrivateDetails?.rif ?? null, annualRevenue: organizationPrivateDetails?.annualRevenue ?? null,
-  } : null, dossier: dossier && isDossierGuest ? { id: dossier.id, organizationId: dossier.organizationId, status: dossier.status, applicationPaymentStatus: "no_habilitado", certificationPaymentStatus: "no_habilitado" } : dossier, requirements, canManageRequirements, isDossierGuest, evidenceFiles, invitations: invitations.map(({ email, expiresAt, acceptedBy }) => ({ email, expiresAt, accepted: Boolean(acceptedBy) })), bitaReport: bitaReport ?? null, rifDocument: rifDocument ?? null, paymentTariffs: paymentTariffs ?? null };
+    ...organization, ownerEmail: isDossierGuest ? "" : organization.ownerEmail, rif: isDossierGuest ? null : organizationPrivateDetails?.rif ?? null, annualRevenue: isDossierGuest ? null : organizationPrivateDetails?.annualRevenue ?? null,
+  } : null, dossier: dossier && isDossierGuest ? { id: dossier.id, organizationId: dossier.organizationId, status: dossier.status, applicationPaymentStatus: dossier.applicationPaymentStatus, certificationPaymentStatus: dossier.certificationPaymentStatus } : dossier, requirements, canManageRequirements, isDossierGuest, evidenceFiles, invitations: invitations.map(({ email, expiresAt, acceptedBy }) => ({ email, expiresAt, accepted: Boolean(acceptedBy) })), bitaReport: bitaReport ?? null, rifDocument: rifDocument ?? null, paymentQuote };
 }
 
 export default defineAction({
