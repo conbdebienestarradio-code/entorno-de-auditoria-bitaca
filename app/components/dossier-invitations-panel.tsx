@@ -17,7 +17,10 @@ export default function DossierInvitationsPanel({ organization, dossierId, invit
     setResult(undefined);
     try {
       const reply = await mutation.mutateAsync({ operation, organizationId: organization.id, dossierId, email: address });
-      setResult({ message: operation === "invite" ? `Invitación enviada a ${reply.email}.` : `Se retiró el acceso de ${reply.email}.` });
+      const emailWarning = "emailWarning" in reply ? reply.emailWarning : undefined;
+      setResult({ message: operation === "invite"
+        ? `Invitación disponible en Notificaciones para ${reply.email}. ${emailWarning ?? "También se envió un aviso por correo."}`
+        : `Se retiró el acceso de ${reply.email}.` });
       if (operation === "invite") setEmail("");
       await onUpdated();
     } catch (error) {

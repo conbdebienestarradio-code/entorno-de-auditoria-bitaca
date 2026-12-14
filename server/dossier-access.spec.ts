@@ -11,7 +11,9 @@ import manageInvitation from "../actions/manage-dossier-invitation";
 import * as schema from "../drizzle/schema";
 import invitedSignup from "./routes/api/auth/supabase/invited-signup.post";
 import publicSignup from "./routes/api/auth/supabase/signup.post";
+import { hashInvitationToken } from "./dossier-invitations";
 import accept from "./routes/api/dossier-invitation-accept.post";
+import notifications from "./routes/api/dossier-invitation-notifications.get";
 import download from "./routes/api/dossier-evidence.get";
 import upload from "./routes/api/dossier-evidence.post";
 
@@ -34,7 +36,7 @@ const ui = { caller: "frontend" as const };
 
 const client = new PGlite();
 const db = drizzle(client, { schema });
-const api = new H3().post("/signup", invitedSignup).post("/register", publicSignup).post("/accept", accept).post("/file", upload).get("/file", download);
+const api = new H3().post("/signup", invitedSignup).post("/register", publicSignup).post("/accept", accept).get("/notifications", notifications).post("/file", upload).get("/file", download);
 
 function identity(actor: typeof member | null, emailVerified = true) {
   mocks.actor.mockReturnValue(actor);
@@ -44,6 +46,10 @@ function identity(actor: typeof member | null, emailVerified = true) {
 function post(path: string, body: Record<string, string> | File, site = "same-origin") {
   const isFile = body instanceof File;
   return api.fetch(new Request(`http://portal.example.test${path}`, { method: "POST", body: isFile ? body : JSON.stringify(body), headers: { "sec-fetch-site": site, ...(isFile ? { "X-Evidence-Name": encodeURIComponent(body.name) } : { "Content-Type": "application/json" }) } }));
+}
+
+function listNotifications() {
+  return api.fetch(new Request("http://portal.example.test/notifications"));
 }
 
 function evidencePath(organizationId = org, dossierId = dossier, requirementId = "fixture") {
@@ -77,7 +83,7 @@ beforeAll(async () => {
 afterAll(() => client.close());
 
 describe("private certification dossier", () => {
-  let token: string;
+  const legacyToken = "a".repeat(64);
 
   it("keeps the auditor's company list and roles across dossier selections", async () => {
     identity(auditor);
@@ -107,12 +113,15 @@ describe("private certification dossier", () => {
     await expect(manageInvitation.run(invitation, ui)).resolves.toEqual({ email });
     const delivered = mocks.send.mock.lastCall?.[0];
     expect(delivered).toMatchObject({ to: email, organizationName: "Empresa A" });
-    token = new URLSearchParams(new URL(delivered.invitationUrl).hash.slice(1)).get("token")!;
-    expect(token).toMatch(/^[a-f0-9]{64}$/);
-    expect((await db.select().from(schema.dossierInvitations))[0].tokenHash).not.toBe(token);
+    const link = new URL(delivered.invitationUrl);
+    expect(link.pathname).toBe("/portal");
+    expect(link.searchParams.get("notificaciones")).toBe("1");
+    expect(link.hash).toBe("");
   });
 
-  it("requires the invited verified account to activate access, and only exposes its assigned dossier", async () => {
+  it("keeps older token links restricted to the verified invitee and grants only the matching dossier", async () => {
+    await db.update(schema.dossierInvitations).set({ tokenHash: hashInvitationToken(legacyToken) }).where(eq(schema.dossierInvitations.email, email));
+    const token = legacyToken;
     identity(null);
     const password = "Fixture-password-123!";
     expect((await post("/signup", { token, email, password }, "cross-site")).status).toBe(403);
@@ -179,18 +188,41 @@ describe("private certification dossier", () => {
       { id: pendingId, dossierId: dossier, email: invitee.userEmail, tokenHash: "pending-test-hash", expiresAt: new Date(Date.now() + 60_000).toISOString(), invitedBy: auditor.userEmail },
       { id: expiredId, dossierId: otherDossier, email: invitee.userEmail, tokenHash: "expired-test-hash", expiresAt: new Date(0).toISOString(), invitedBy: auditor.userEmail },
     ]);
+    identity(null);
+    expect((await listNotifications()).status).toBe(401);
     identity(member);
-    expect((await dashboard.run({})).pendingInvitations).toEqual([]);
+    expect(await (await listNotifications()).json()).toEqual({ email: member.userEmail, invitations: [] });
     expect((await post("/accept", { invitationId: pendingId })).status).toBe(409);
     identity(invitee, false);
+    expect((await listNotifications()).status).toBe(401);
     expect((await post("/accept", { invitationId: pendingId })).status).toBe(401);
     identity(invitee);
     expect((await post("/accept", { invitationId: expiredId })).status).toBe(409);
     expect((await post("/accept", { invitationId: pendingId }, "cross-site")).status).toBe(403);
-    expect(await dashboard.run({})).toMatchObject({ organizations: [], pendingInvitations: [{ id: pendingId, organizationName: "Empresa A" }] });
+    expect((await dashboard.run({})).organizations).toEqual([]);
+    const inbox = await listNotifications();
+    expect(inbox.headers.get("cache-control")).toBe("private, no-store");
+    expect(await inbox.json()).toEqual({ email: invitee.userEmail, invitations: [{ id: pendingId, organizationName: "Empresa A" }] });
     expect(await (await post("/accept", { invitationId: pendingId })).json()).toEqual({ organizationId: org });
-    expect(await dashboard.run({})).toMatchObject({ organizations: [{ id: org, name: "Empresa A" }], pendingInvitations: [] });
+    expect((await dashboard.run({})).organizations).toEqual([{ id: org, name: "Empresa A" }]);
+    expect(await (await listNotifications()).json()).toEqual({ email: invitee.userEmail, invitations: [] });
     expect((await post("/accept", { invitationId: pendingId })).status).toBe(409);
+  });
+
+  it("refreshes the same in-portal invitation even if the resend email fails", async () => {
+    const invitee = { authUserId: "resend-member", userEmail: "resend@example.test" };
+    const invitation = { organizationId: otherOrg, dossierId: otherDossier, email: invitee.userEmail, operation: "invite" as const };
+    identity(auditor);
+    await manageInvitation.run(invitation, ui);
+    const [old] = await db.update(schema.dossierInvitations).set({ expiresAt: new Date(0).toISOString() }).where(eq(schema.dossierInvitations.email, invitee.userEmail)).returning({ id: schema.dossierInvitations.id });
+    identity(invitee);
+    expect(await (await listNotifications()).json()).toMatchObject({ invitations: [] });
+    identity(auditor);
+    mocks.send.mockRejectedValueOnce(new Error("Fixture delivery failure"));
+    expect(await manageInvitation.run(invitation, ui)).toMatchObject({ email: invitee.userEmail, emailWarning: expect.any(String) });
+    identity(invitee);
+    expect(await (await listNotifications()).json()).toMatchObject({ invitations: [{ id: old.id, organizationName: "Empresa B" }] });
+    expect(await (await post("/accept", { invitationId: old.id })).json()).toEqual({ organizationId: otherOrg });
   });
 
   it("registers a public account without creating a session, role, or dossier membership", async () => {

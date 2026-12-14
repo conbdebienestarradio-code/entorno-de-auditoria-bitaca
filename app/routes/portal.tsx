@@ -11,8 +11,8 @@ import DossierInvitationsPanel from "@/components/dossier-invitations-panel";
 import PaymentWorkspace from "@/components/payment-workspace";
 import { uploadBitaReport } from "@/lib/bita-report";
 import { IconArrowRight, IconBell, IconBook2, IconBuilding, IconChevronDown, IconChevronRight, IconClock, IconCreditCard, IconDownload, IconFileCheck, IconFileText, IconHelpCircle, IconLayoutDashboard, IconLock, IconMenu2, IconSearch, IconShieldCheck, IconUpload, IconX } from "@tabler/icons-react";
-import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { APP_TITLE } from "@/lib/app-config";
 
@@ -26,6 +26,7 @@ const portalNavigation = {
   Administración: { slug: "administracion", icon: IconLock },
 };
 type PortalSection = keyof typeof portalNavigation;
+type InvitationNotifications = { email: string; invitations: { id: string; organizationName: string }[] };
 const portalSections = Object.keys(portalNavigation) as PortalSection[];
 
 type Area = "Todas" | "Gobernanza" | "Trabajadores" | "Comunidad" | "Medio Ambiente" | "Clientes";
@@ -52,12 +53,15 @@ export default function HomeRoute() {
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedOrganizationId = searchParams.get("empresa") ?? "";
   const selectedSection = portalSections.find((section) => portalNavigation[section].slug === searchParams.get("vista")) ?? "Inicio";
-  const updatePortalLocation = useCallback(({ organizationId, section }: { organizationId?: string | null; section?: PortalSection }) => {
+  const notificationsOpen = searchParams.get("notificaciones") === "1";
+  const updatePortalLocation = useCallback(({ organizationId, section, notifications }: { organizationId?: string | null; section?: PortalSection; notifications?: boolean }) => {
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
       if (organizationId) next.set("empresa", organizationId);
       else if (organizationId === null) next.delete("empresa");
       if (section) next.set("vista", portalNavigation[section].slug);
+      if (notifications === true) next.set("notificaciones", "1");
+      else if (notifications === false) next.delete("notificaciones");
       return next;
     }, { replace: true, preventScrollReset: true });
   }, [setSearchParams]);
@@ -76,7 +80,19 @@ export default function HomeRoute() {
   const loadingCompany = isLoading || (mismatchedDashboard && isFetching);
   const companyNotFound = Boolean(selectedOrganizationId && dashboard && !isFetching && !dashboard.organizations.some(({ id }) => id === selectedOrganizationId));
   const companyUnavailable = !data && Boolean(error || (mismatchedDashboard && !isFetching));
-  const pendingInvitations = dashboard?.pendingInvitations ?? [];
+  const { data: invitationNotifications, error: notificationsError, isFetching: notificationsLoading, refetch: refreshNotifications } = useQuery({
+    queryKey: ["dossier-invitation-notifications", accountEmail],
+    queryFn: async ({ signal }): Promise<InvitationNotifications> => {
+      const response = await fetch("/api/dossier-invitation-notifications", { signal });
+      if (!response.ok) throw Object.assign(new Error("No se pudieron consultar las notificaciones."), { status: response.status });
+      return response.json();
+    },
+    enabled: Boolean(accountEmail),
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  });
+  const pendingInvitations = invitationNotifications && invitationNotifications.email.toLowerCase() === accountEmail?.toLowerCase()
+    ? invitationNotifications.invitations : [];
   const { data: accountAccess, isFetching: rolesLoading, error: rolesError, refetch: refetchRoles } = useActionQuery("get-current-user-roles", { include: "organizations" }, {
     enabled: Boolean(accountEmail),
     queryKeyScope: [accountEmail],
@@ -124,7 +140,7 @@ export default function HomeRoute() {
   const [certificationNotice, setCertificationNotice] = useState("");
   const [expandedAuditAreas, setExpandedAuditAreas] = useState<Set<Exclude<Area, "Todas">>>(() => new Set());
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const notificationButton = useRef<HTMLButtonElement>(null);
   const [acceptingInvitationId, setAcceptingInvitationId] = useState<string>();
   const [invitationError, setInvitationError] = useState("");
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -162,6 +178,15 @@ export default function HomeRoute() {
     if (selectedSection !== "Administración" && !selectedOrganizationId && organization?.id) updatePortalLocation({ organizationId: organization.id });
   }, [organization?.id, selectedOrganizationId, selectedSection, updatePortalLocation]);
 
+  function openNotifications() {
+    setAccountMenuOpen(false);
+    setMobileOpen(false);
+    setInvitationError("");
+    updatePortalLocation({ notifications: true });
+    void refreshNotifications({ cancelRefetch: false });
+    notificationButton.current?.focus();
+  }
+
   async function acceptInvitation(invitationId: string) {
     if (acceptingInvitationId) return;
     setAcceptingInvitationId(invitationId);
@@ -174,7 +199,13 @@ export default function HomeRoute() {
       });
       const result = await response.json();
       if (!response.ok || !result.organizationId) {
-        setInvitationError(result.error || "No se pudo aceptar la invitación.");
+        setInvitationError(response.status === 409
+          ? "Esta invitación ya no está disponible. Si aún necesitas acceso, pide al auditor que la revise."
+          : result.error || "No se pudo aceptar la invitación.");
+        if (response.status === 409) {
+          notificationButton.current?.focus();
+          void refreshNotifications({ cancelRefetch: false });
+        }
         return;
       }
       window.location.assign(`/portal?empresa=${encodeURIComponent(result.organizationId)}&vista=expediente`);
@@ -322,13 +353,38 @@ export default function HomeRoute() {
           <div className="help-card"><div className="help-icon"><IconHelpCircle size={18} /></div><strong>¿Necesitas ayuda?</strong><p>El equipo CBDB puede orientarte durante tu proceso.</p><span className="help-contact">Consulta los canales de atención publicados por CBDB.</span></div>
           <div className="account-area">
             <button className="profile-row" type="button" aria-expanded={accountMenuOpen} aria-controls="portal-account-menu" onClick={() => setAccountMenuOpen(!accountMenuOpen)}><span className="profile-avatar">{accountEmail?.slice(0, 1).toUpperCase() ?? "U"}</span><span><strong>Mi cuenta</strong><small>{roleLabels.length ? roleLabels.join(" · ") : roleStatus}</small></span><IconChevronDown className="profile-chevron" size={16} /></button>
-            {accountMenuOpen && <div className="account-menu" id="portal-account-menu"><div className="account-menu-heading"><strong>Cuenta del portal</strong><span>{accountEmail ?? "Sesión iniciada"}</span></div><div className="account-menu-roles" aria-label="Roles asignados">{roleLabels.length ? roleLabels.map((role) => <span className="account-role-pill" key={role}>{role}</span>) : <span className="account-role-status">{roleStatus}</span>}</div>{pendingInvitations.length > 0 && <a className="account-menu-action" href="#pending-invitations-heading" onClick={() => { setAccountMenuOpen(false); setMobileOpen(false); }}>Invitaciones pendientes ({pendingInvitations.length})</a>}{logoutError && <p className="account-menu-error" role="alert">{logoutError}</p>}<button className="account-menu-action" type="button" onClick={handleSignOut}>Cerrar sesión</button></div>}
+            {accountMenuOpen && <div className="account-menu" id="portal-account-menu"><div className="account-menu-heading"><strong>Cuenta del portal</strong><span>{accountEmail ?? "Sesión iniciada"}</span></div><div className="account-menu-roles" aria-label="Roles asignados">{roleLabels.length ? roleLabels.map((role) => <span className="account-role-pill" key={role}>{role}</span>) : <span className="account-role-status">{roleStatus}</span>}</div><button className="account-menu-action" type="button" onClick={openNotifications}>Notificaciones{pendingInvitations.length > 0 ? ` (${pendingInvitations.length})` : ""}</button>{logoutError && <p className="account-menu-error" role="alert">{logoutError}</p>}<button className="account-menu-action" type="button" onClick={handleSignOut}>Cerrar sesión</button></div>}
           </div>
         </div>
       </aside>
 
       <main className="portal-main">
-        <header className="topbar"><button className="icon-button mobile-menu" aria-label="Abrir menú" onClick={() => setMobileOpen(true)}><IconMenu2 size={20} /></button><div className="breadcrumbs"><span>Portal privado</span><IconChevronRight size={15} /><strong>{activeNav}</strong></div><div className="topbar-actions"><span className="secure-label"><IconLock size={15} /> Espacio seguro</span><div className="notification-wrap"><button className="notification-button" aria-label="Notificaciones" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><IconBell size={19} /></button>{notificationsOpen && <div className="notification-popover"><strong>Notificaciones</strong><p>Aún no tienes avisos en tu portal.</p></div>}</div><button className="topbar-account" onClick={handleSignOut}>Cerrar sesión</button></div></header>
+        <header className="topbar"><button className="icon-button mobile-menu" aria-label="Abrir menú" onClick={() => setMobileOpen(true)}><IconMenu2 size={20} /></button><div className="breadcrumbs"><span>Portal privado</span><IconChevronRight size={15} /><strong>{activeNav}</strong></div><div className="topbar-actions"><span className="secure-label"><IconLock size={15} /> Espacio seguro</span><div className="notification-wrap" onKeyDown={(event) => {
+            if (event.key === "Escape" && notificationsOpen) {
+              updatePortalLocation({ notifications: false });
+              notificationButton.current?.focus();
+            }
+          }}>
+            <button ref={notificationButton} className="notification-button" type="button" aria-label={pendingInvitations.length ? `Notificaciones (${pendingInvitations.length})` : "Notificaciones"} aria-expanded={notificationsOpen} aria-controls={notificationsOpen ? "portal-notifications" : undefined} onClick={() => notificationsOpen ? updatePortalLocation({ notifications: false }) : openNotifications()}>
+              <IconBell size={19} />
+              {pendingInvitations.length > 0 && <span className="notification-count" aria-hidden="true">{pendingInvitations.length}</span>}
+            </button>
+            {notificationsOpen && <section id="portal-notifications" className="notification-popover" aria-labelledby="portal-notifications-heading">
+              <h2 id="portal-notifications-heading">Notificaciones</h2>
+              {pendingInvitations.length > 0 && <>
+                <p>Invitaciones pendientes a expedientes</p>
+                <ul className="notification-invitations">{pendingInvitations.map(({ id, organizationName }) => <li key={id}>
+                  <strong>{organizationName}</strong>
+                  <button className="primary-button small" type="button" disabled={Boolean(acceptingInvitationId)} aria-label={`Aceptar invitación de ${organizationName}`} onClick={() => void acceptInvitation(id)}>{acceptingInvitationId === id ? "Aceptando…" : "Aceptar invitación"}</button>
+                </li>)}</ul>
+              </>}
+              {notificationsError ? <div className="notification-feedback" role="alert">
+                <p>No se pudieron actualizar las notificaciones.</p>
+                <button className="outline-button small" type="button" disabled={notificationsLoading} onClick={() => void refreshNotifications()}>Reintentar</button>
+              </div> : pendingInvitations.length === 0 && (notificationsLoading ? <p role="status">Consultando tus notificaciones…</p> : <p>No tienes invitaciones pendientes para esta cuenta.</p>)}
+              {invitationError && <p className="notification-error" role="alert">{invitationError}</p>}
+            </section>}
+          </div><button className="topbar-account" onClick={handleSignOut}>Cerrar sesión</button></div></header>
 
         {accountEmail && <div className="portal-session-summary" aria-label="Cuenta activa">
           <span>Sesión iniciada como <strong>{accountEmail}</strong></span>
@@ -336,14 +392,6 @@ export default function HomeRoute() {
         </div>}
 
         <div className="page-content">
-          {pendingInvitations.length > 0 && <section className="panel dossier-mail-panel" aria-labelledby="pending-invitations-heading">
-            <header className="panel-heading"><div><div className="eyebrow">ACCESO AL EXPEDIENTE</div><h2 id="pending-invitations-heading">Invitaciones pendientes</h2><p>Acepta una invitación para consultar el expediente de esa empresa.</p></div></header>
-            <ul className="dossier-access-list">{pendingInvitations.map(({ id, organizationName }) => <li key={id}>
-              <span><strong>{organizationName}</strong></span>
-              <button className="primary-button small" type="button" disabled={Boolean(acceptingInvitationId)} aria-label={`Aceptar invitación de ${organizationName}`} onClick={() => void acceptInvitation(id)}>{acceptingInvitationId === id ? "Aceptando…" : "Aceptar invitación"}</button>
-            </li>)}</ul>
-            {invitationError && <p className="form-error" role="alert">{invitationError}</p>}
-          </section>}
           {!loadingCompany && !companyUnavailable && <>
           {activeNav === "Inicio" && <>
             <div className="welcome-row"><div><div className="eyebrow">TU PROCESO, PASO A PASO</div><h1>Bienvenido/a a tu espacio<span className="title-period">.</span></h1><p className="page-intro">Aquí podrás gestionar el proceso de reconocimiento Empresa Con B de Bienestar.</p></div><div className="updated-pill"><span className="live-dot" /> Portal privado</div></div>

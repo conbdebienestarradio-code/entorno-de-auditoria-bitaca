@@ -44,7 +44,7 @@ export default function InvitationRoute() {
         window.location.replace(`/portal?empresa=${encodeURIComponent(body.organizationId)}&vista=expediente`);
       } else {
         setCreating(false);
-        setMessage("Revisa tu correo y confirma tu cuenta. Luego inicia sesión con el correo invitado y acepta desde Invitaciones pendientes.");
+        setMessage("Revisa tu correo y confirma tu cuenta. Luego inicia sesión con el correo invitado y acepta desde la campanita de Notificaciones.");
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo completar la solicitud.");
@@ -58,12 +58,12 @@ export default function InvitationRoute() {
       <div className="eyebrow">PORTAL DE CERTIFICACIÓN</div>
       <h1>Invitación al expediente</h1>
       {!ready || status === "loading" ? <p role="status">Consultando tu acceso…</p> : !token ? <>
-        <p>Abre el enlace que recibiste por correo para aceptar la invitación. Si ya la aceptaste, puedes entrar al portal.</p>
-        <a className="primary-button small" href="/login">Ir al acceso</a>
+        <p>Inicia sesión con el correo invitado y abre la campanita de Notificaciones para aceptar. Si aún no tienes cuenta, regístrate con ese mismo correo.</p>
+        <div className="organization-form-actions"><a className="primary-button small" href="/portal?notificaciones=1">Ir a Notificaciones</a><a href="/registro">Crear cuenta</a></div>
       </> : status === "unavailable" ? <p role="alert">No se pudo comprobar tu sesión. Vuelve a cargar esta página.</p> : session ? <>
         <p>El correo de tu cuenta debe coincidir con el correo al que se envió la invitación.</p>
         <div className="organization-form-actions"><button type="button" className="primary-button small" disabled={pending} onClick={() => void submit("/api/dossier-invitation-accept")}>{pending ? "Aceptando…" : "Aceptar la invitación del auditor"}</button><a href={signInPath}>Usar otra cuenta</a></div>
-        <a href="/portal#pending-invitations-heading">Ver invitaciones pendientes en el portal</a>
+        <a href="/portal?notificaciones=1">Ver invitaciones en la campanita</a>
       </> : <>
         <p>Inicia sesión con el correo al que se envió la invitación o crea una cuenta si es tu primera vez.</p>
         <div className="organization-form-actions"><a className="primary-button small" href={signInPath}>Iniciar sesión</a>{!creating && <button type="button" className="outline-button small" onClick={() => setCreating(true)}>Crear cuenta</button>}</div>

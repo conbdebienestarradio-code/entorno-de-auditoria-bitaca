@@ -10,7 +10,7 @@ import { getPaymentMailConfiguration, ResendDeliveryError, ResendKeyUnavailableE
 import { getPortalRoles } from "../server/portal-roles.js";
 
 export default defineAction({
-  description: "Send or revoke an email invitation for the selected certification dossier.",
+  description: "Create or revoke an in-portal invitation for the selected certification dossier.",
   uiOnly: true,
   agentTool: false,
   mcpTool: false,
@@ -33,11 +33,7 @@ export default defineAction({
       return { email };
     }
     if (organization.ownerEmail.toLowerCase() === email) throw new NoWriteError("El titular ya tiene acceso a este expediente.", { statusCode: 409 });
-    const { senderEmail } = await getPaymentMailConfiguration();
-    if (!senderEmail) throw new NoWriteError("Configura el remitente de correo en Administración antes de invitar.", { statusCode: 409 });
-
-    const token = randomBytes(32).toString("hex");
-    const tokenHash = hashInvitationToken(token);
+    const tokenHash = hashInvitationToken(randomBytes(32).toString("hex"));
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
     const [invite] = await db.insert(invites)
       .values({ id: crypto.randomUUID(), dossierId, email, tokenHash, expiresAt, invitedBy: actor.userEmail })
@@ -46,12 +42,15 @@ export default defineAction({
     if (!invite) throw new NoWriteError("Este usuario ya tiene acceso al expediente.", { statusCode: 409 });
 
     try {
+      const { senderEmail } = await getPaymentMailConfiguration();
+      if (!senderEmail) return { email, emailWarning: "Configura el remitente en Administración para enviar el aviso por correo." };
       await sendDossierInvitationEmail({ from: senderEmail, to: email, organizationName: organization.name,
-        invitationUrl: `https://entorno-de-control-b-taca.vercel.app/invitacion#token=${token}`, invitationId: tokenHash });
+        invitationUrl: "https://entorno-de-control-b-taca.vercel.app/portal?notificaciones=1", invitationId: tokenHash });
     } catch (error) {
-      if (error instanceof ResendKeyUnavailableError) throw new NoWriteError("Pide a un administrador que configure la clave de Resend antes de invitar.", { statusCode: 409 });
-      if (error instanceof ResendDeliveryError) throw new NoWriteError(error.message, { statusCode: 502 });
-      throw new NoWriteError("No se pudo confirmar el envío de la invitación.", { statusCode: 502 });
+      const emailWarning = error instanceof ResendKeyUnavailableError
+        ? "Pide a un administrador que configure la clave de Resend para enviar el aviso por correo."
+        : error instanceof ResendDeliveryError ? error.message : "No se pudo confirmar el envío del aviso por correo.";
+      return { email, emailWarning };
     }
     return { email };
   },

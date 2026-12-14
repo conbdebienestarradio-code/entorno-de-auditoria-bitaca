@@ -69,9 +69,10 @@ export async function sendDossierInvitationEmail(options: { from: string; to: st
     subject: "Invitación al expediente de auditoría de CBDB",
     text: [
       `Te invitaron al expediente de ${options.organizationName}.`,
-      "Con tu correo invitado podrás consultar los requisitos solicitados y cargar las evidencias para revisión.",
+      "Entra al portal con el correo al que te enviamos este aviso y acepta la invitación desde la campanita de Notificaciones.",
       options.invitationUrl,
-      "El enlace vence en 7 días. Si no esperabas este correo, puedes ignorarlo.",
+      "Si es tu primera vez, crea una cuenta con ese mismo correo y confírmalo antes de iniciar sesión. La invitación está disponible durante 7 días.",
+      "Si no esperabas este correo, puedes ignorarlo.",
     ].join("\n\n"),
   }, `dossier-invite/${options.invitationId}`);
 }
