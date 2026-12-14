@@ -853,8 +853,12 @@
 .public-landing-hero .public-info-eyebrow{color:#f8b333}
 .public-landing-hero h1{max-width:760px;margin:18px 0;color:#fff;font-size:clamp(36px,6vw,64px);line-height:1.04;letter-spacing:-.05em}
 .public-landing-hero p{max-width:640px;margin:0;color:#dce7f4;font-size:16px;line-height:1.7}
-.public-landing-primary{display:inline-flex;align-items:center;justify-content:center;min-height:48px;margin-top:28px;padding:0 20px;border-radius:8px;background:#f8b333;color:#0e2c55;font-size:12px;font-weight:750;text-decoration:none}
+.public-landing-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+.public-landing-primary,.public-landing-secondary{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;border:1px solid transparent;border-radius:8px;font-size:13px;font-weight:750;text-decoration:none}
+.public-landing-primary{background:#f8b333;color:#0e2c55}
 .public-landing-primary:hover{background:#ffc454}
+.public-landing-secondary{border-color:#dce7f9;color:#fff}
+.public-landing-secondary:hover{background:#dce7f91a}
 .public-landing-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:22px}
 .public-landing-card{display:grid;align-content:start;gap:16px;min-height:178px;padding:22px;border:1px solid #e1e7ef;border-radius:14px;background:#fff;color:#0e2c55;text-decoration:none;transition:transform .16s ease,box-shadow .16s ease}
 .public-landing-card:hover{transform:translateY(-2px);box-shadow:0 12px 30px #0e2c5512}

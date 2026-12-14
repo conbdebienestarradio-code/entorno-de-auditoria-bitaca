@@ -8,7 +8,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import dashboard from "../actions/get-certification-dashboard";
 import manageInvitation from "../actions/manage-dossier-invitation";
 import * as schema from "../drizzle/schema";
-import signup from "./routes/api/auth/supabase/invited-signup.post";
+import invitedSignup from "./routes/api/auth/supabase/invited-signup.post";
+import publicSignup from "./routes/api/auth/supabase/signup.post";
 import accept from "./routes/api/dossier-invitation-accept.post";
 import download from "./routes/api/dossier-evidence.get";
 import upload from "./routes/api/dossier-evidence.post";
@@ -16,7 +17,7 @@ import upload from "./routes/api/dossier-evidence.post";
 const mocks = vi.hoisted(() => ({ db: vi.fn(), session: vi.fn(), actor: vi.fn(), signup: vi.fn(), send: vi.fn() }));
 vi.mock("./db", async () => ({ getDb: mocks.db, schema: await import("../drizzle/schema") }));
 vi.mock("@agent-native/core/server/request-context", () => ({ getRequestContext: mocks.actor }));
-vi.mock("./supabase-auth", () => ({ getSupabaseSession: mocks.session, signUpInvitedUser: mocks.signup, isSameOriginAuthRequest: (event: { req: Request }) => event.req.headers.get("sec-fetch-site") === "same-origin" }));
+vi.mock("./supabase-auth", async (original) => ({ ...await original<typeof import("./supabase-auth")>(), getSupabaseSession: mocks.session, signUpWithSupabase: mocks.signup }));
 vi.mock("./payment-mail", async (original) => ({ ...await original<typeof import("./payment-mail")>(), getPaymentMailConfiguration: async () => ({ senderEmail: "sender@example.test" }), sendDossierInvitationEmail: mocks.send }));
 
 const org = "d2d9a5dd-fd45-47d7-8e31-f49c5877b08e";
@@ -31,7 +32,7 @@ const ui = { caller: "frontend" as const };
 
 const client = new PGlite();
 const db = drizzle(client, { schema });
-const api = new H3().post("/signup", signup).post("/accept", accept).post("/file", upload).get("/file", download);
+const api = new H3().post("/signup", invitedSignup).post("/register", publicSignup).post("/accept", accept).post("/file", upload).get("/file", download);
 
 function identity(actor: typeof member | null, emailVerified = true) {
   mocks.actor.mockReturnValue(actor);
@@ -54,7 +55,7 @@ function pdf(content = fixture) {
 beforeAll(async () => {
   mocks.db.mockReturnValue(db);
   mocks.send.mockResolvedValue(undefined);
-  mocks.signup.mockResolvedValue({ ok: true, status: 200 });
+  mocks.signup.mockResolvedValue({ ok: true });
   const journal = JSON.parse(readFileSync("drizzle/migrations/meta/_journal.json", "utf8")) as { entries: { tag: string }[] };
   for (const { tag } of journal.entries) await client.exec(readFileSync(`drizzle/migrations/${tag}.sql`, "utf8"));
   await db.insert(schema.organizations).values([{ id: org, name: "Empresa A", ownerEmail: "owner-a@example.test", annualRevenue: "100000" }, { id: otherOrg, name: "Empresa B", ownerEmail: "owner-b@example.test" }]);
@@ -96,6 +97,7 @@ describe("private certification dossier", () => {
     expect((await post("/signup", { token, email: "different@example.test", password })).status).toBe(409);
     expect(mocks.signup).not.toHaveBeenCalled();
     expect((await post("/signup", { token, email, password })).status).toBe(200);
+    expect(mocks.signup).toHaveBeenCalledWith(email, password, "/invitacion");
     identity(member, false);
     expect((await post("/accept", { token })).status).toBe(401);
     identity({ authUserId: "other-user", userEmail: "different@example.test" });
@@ -142,5 +144,34 @@ describe("private certification dossier", () => {
     identity(member);
     expect((await dashboard.run({})).organizations).toEqual([]);
     expect((await post(evidencePath(), pdf())).status).toBe(404);
+  });
+
+  it("registers a public account without creating a session, role, or dossier membership", async () => {
+    const email = "new-account@example.test";
+    const password = "Aa0!bcdE";
+    identity(null);
+    mocks.signup.mockClear();
+    expect((await post("/register", { email, password }, "cross-site")).status).toBe(403);
+    expect((await post("/register", { email: "correoinvalido", password })).status).toBe(400);
+    for (const invalid of ["Aa0!bcd", "aa0!bcde", "AA0!BCDE", "Aaa!bcdE", "Aa00bcdE"]) {
+      expect((await post("/register", { email, password: invalid })).status).toBe(400);
+    }
+    expect(mocks.signup).not.toHaveBeenCalled();
+    const response = await post("/register", { email: " NEW-ACCOUNT@example.test ", password, role: "admin" });
+    expect(response.status).toBe(200);
+    expect(response.headers.has("set-cookie")).toBe(false);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({ ok: true });
+    expect(mocks.signup).toHaveBeenCalledWith(email, password, "/sign-in");
+    identity({ authUserId: "new-account", userEmail: email });
+    expect(await dashboard.run({})).toMatchObject({ organizations: [], canManageRequirements: false });
+
+    mocks.signup.mockResolvedValueOnce({ ok: false, status: 422, errorCode: "user_already_exists" });
+    const existing = await post("/register", { email, password });
+    expect(existing.status).toBe(200);
+    expect(await existing.json()).toEqual({ ok: true });
+
+    mocks.signup.mockResolvedValueOnce({ ok: false, status: 429 });
+    expect((await post("/register", { email, password })).status).toBe(429);
   });
 });

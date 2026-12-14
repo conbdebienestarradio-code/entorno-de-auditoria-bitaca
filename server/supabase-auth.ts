@@ -3,6 +3,12 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import { deleteCookie, getCookie, getRequestHeader, setCookie } from "h3";
 import type { H3Event } from "h3";
 import { getForwardedRequestOrigin, readDeployCredentialEnv } from "@agent-native/core/server";
+import { z } from "zod";
+
+export const accountSignupFields = z.object({
+  email: z.string().trim().toLowerCase().max(254).email(),
+  password: z.string().min(8).max(128).regex(/\p{Lu}/u).regex(/\p{Ll}/u).regex(/\p{N}/u).regex(/[^\p{L}\p{N}\s]/u),
+});
 
 const SESSION_COOKIE = "cbdb_supabase_session";
 const SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
@@ -45,7 +51,6 @@ type SupabaseUser = {
   id: string;
   email: string;
   email_confirmed_at?: string | null;
-  confirmed_at?: string | null;
   user_metadata?: Record<string, unknown>;
 };
 
@@ -210,14 +215,16 @@ export async function signInWithSupabase(event: H3Event, email: string, password
   return { ok: true as const };
 }
 
-export async function signUpInvitedUser(email: string, password: string) {
+export async function signUpWithSupabase(email: string, password: string, destination: "/invitacion" | "/sign-in") {
   const config = await getSupabaseAuthConfig();
   if (!config) throw new Error("Supabase Auth is not configured.");
-  const redirect = encodeURIComponent("https://entorno-de-control-b-taca.vercel.app/invitacion");
+  const redirect = encodeURIComponent(`https://entorno-de-control-b-taca.vercel.app${destination}`);
   const response = await requestSupabase(config, `signup?redirect_to=${redirect}`, {
     method: "POST", body: JSON.stringify({ email, password }),
   });
-  return { ok: response.ok, status: response.status };
+  if (response.ok) return { ok: true as const };
+  const error = await response.json().catch(() => null);
+  return { ok: false as const, status: response.status, errorCode: error?.code ?? error?.error_code };
 }
 
 export async function requestSupabasePasswordRecovery(email: string) {
@@ -321,7 +328,7 @@ export async function getSupabaseSession(event: H3Event) {
     userId: user.id,
     authUserId: user.id,
     ...(typeof metadataName === "string" ? { name: metadataName } : {}),
-    emailVerified: Boolean(user.email_confirmed_at || user.confirmed_at),
+    emailVerified: Boolean(user.email_confirmed_at),
   };
 }
 

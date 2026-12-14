@@ -1,5 +1,7 @@
 import { useSession } from "@agent-native/core/client/hooks";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
+
+import AccountSignupForm from "@/components/account-signup-form";
 
 const invitationKey = "cbdb-dossier-invitation";
 const signInPath = "/sign-in?return=%2Finvitacion";
@@ -51,17 +53,6 @@ export default function InvitationRoute() {
     }
   }
 
-  function createAccount(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const password = String(form.get("password"));
-    if (password !== form.get("confirmation")) {
-      setError("Las contraseñas deben coincidir.");
-      return;
-    }
-    void submit("/api/auth/supabase/invited-signup", { email: String(form.get("email")), password });
-  }
-
   return <main className="public-info-shell invitation-landing">
     <section className="panel invitation-card">
       <div className="eyebrow">PORTAL DE CERTIFICACIÓN</div>
@@ -75,22 +66,7 @@ export default function InvitationRoute() {
       </> : <>
         <p>Inicia sesión con el correo al que se envió la invitación o crea una cuenta si es tu primera vez.</p>
         <div className="organization-form-actions"><a className="primary-button small" href={signInPath}>Iniciar sesión</a>{!creating && <button type="button" className="outline-button small" onClick={() => setCreating(true)}>Crear cuenta</button>}</div>
-        {creating && <form className="organization-form invitation-form" onSubmit={createAccount}>
-          <div className="invitation-field">
-            <label htmlFor="invite-email">Correo invitado</label>
-            <input id="invite-email" name="email" type="email" maxLength={254} autoComplete="email" required />
-          </div>
-          <div className="invitation-field">
-            <label htmlFor="invite-password">Contraseña</label>
-            <input id="invite-password" name="password" type="password" minLength={12} maxLength={128} autoComplete="new-password" aria-describedby="invite-password-rules" required />
-            <small id="invite-password-rules">Usa al menos 12 caracteres con mayúscula, minúscula, número y símbolo.</small>
-          </div>
-          <div className="invitation-field">
-            <label htmlFor="invite-confirmation">Confirmar contraseña</label>
-            <input id="invite-confirmation" name="confirmation" type="password" minLength={12} maxLength={128} autoComplete="new-password" required />
-          </div>
-          <button className="primary-button small" type="submit" disabled={pending}>{pending ? "Enviando…" : "Crear cuenta y verificar correo"}</button>
-        </form>}
+        {creating && <AccountSignupForm emailLabel="Correo invitado" pending={pending} onSubmit={(email, password) => submit("/api/auth/supabase/invited-signup", { email, password })} />}
       </>}
       {message && <p className="registration-notice" role="status">{message}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}

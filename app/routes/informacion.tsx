@@ -22,7 +22,10 @@ export default function PublicLandingRoute() {
           <span className="public-info-eyebrow">RECONOCIMIENTO EMPRESARIAL</span>
           <h1>El bienestar también transforma la manera de hacer empresa.</h1>
           <p>Encuentra la información pública del reconocimiento Empresa Con B de Bienestar o ingresa a tu espacio privado para continuar con tu proceso.</p>
-          <a className="public-landing-primary" href="/sign-in">Ingresar al Portal</a>
+          <div className="public-landing-actions">
+            <a className="public-landing-primary" href="/sign-in">Ingresar al Portal</a>
+            <a className="public-landing-secondary" href="/registro">Crear cuenta</a>
+          </div>
         </section>
         <section className="public-landing-links" aria-label="Información pública">
           <a className="public-landing-card" href="/baremos">
