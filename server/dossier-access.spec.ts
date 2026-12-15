@@ -13,6 +13,10 @@ import reviewBitaReport from "../actions/review-bita-report";
 import saveCertificationTariffs from "../actions/save-certification-tariffs";
 import publishCertificationTariffs from "../actions/publish-certification-tariffs";
 import getPublishedCertificationTariffs from "../actions/get-published-certification-tariffs";
+import getPublishedCertifiedCompanies from "../actions/get-published-certified-companies";
+import directoryProfile from "./routes/api/organizations/[organizationId]/directory-profile";
+import certificationStatus from "./routes/api/organizations/[organizationId]/certification-status.put";
+import directoryLogo from "./routes/api/directory-logo.get";
 import * as schema from "../drizzle/schema";
 import invitedSignup from "./routes/api/auth/supabase/invited-signup.post";
 import publicSignup from "./routes/api/auth/supabase/signup.post";
@@ -61,7 +65,9 @@ const api = new H3().post("/signup", invitedSignup).post("/register", publicSign
   .get("/bita/:organizationId", openBitaReport).post("/bita/:organizationId", submitBitaReport)
   .get("/rif/:organizationId", openRifDocument).post("/rif/:organizationId", submitRifDocument)
   .get("/evidence-notifications", evidenceNotifications).post("/evidence-notifications", markEvidenceSeen)
-  .post("/evidence-review", reviewEvidence);
+  .post("/evidence-review", reviewEvidence)
+  .get("/profile/:organizationId", directoryProfile).put("/profile/:organizationId", directoryProfile)
+  .put("/certify/:organizationId", certificationStatus).get("/directory-logo", directoryLogo);
 
 function identity(actor: typeof member | null, emailVerified = true) {
   mocks.actor.mockReturnValue(actor);
@@ -676,6 +682,69 @@ describe("private certification dossier", () => {
 
     mocks.signup.mockResolvedValueOnce({ ok: false, status: 429 });
     expect((await post("/register", { email, password })).status).toBe(429);
+  });
+
+  it("publishes only approved institutional data after payment and audit, and withdraws it on revocation", async () => {
+    const id = crypto.randomUUID();
+    const dossierId = crypto.randomUUID();
+    const reportId = crypto.randomUUID();
+    const owner = { userEmail: "directory-owner@example.test", authUserId: "directory-owner" };
+    const profilePath = `/profile/${id}`;
+    const logoPath = `/directory-logo?id=${id}`;
+    const logo = { contentType: "image/png", base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l60AAAAASUVORK5CYII=" };
+    const profile = { website: "https://example.test", mission: "Crear oportunidades", vision: "Crecer con impacto", socials: [{ network: "instagram", url: "https://www.instagram.com/empresa" }], logo };
+    const put = (path: string, data: unknown, site = "same-origin") => api.fetch(new Request(`http://portal.example.test${path}`, { method: "PUT", body: JSON.stringify(data), headers: { "content-type": "application/json", "sec-fetch-site": site } }));
+    const certify = (approved = true) => put(`/certify/${id}`, { approved });
+    await db.insert(schema.organizations).values({ id, name: "Empresa Pública", ownerEmail: owner.userEmail, entityType: "empresa", sector: "Educación", rif: "J-123456789", annualRevenue: "45000" });
+    await db.insert(schema.dossiers).values({ id: dossierId, organizationId: id, applicationPaymentStatus: "validado" });
+    await db.insert(schema.dossierRequirements).values({ dossierId, requirementId: "fixture", required: true, updatedBy: auditor.userEmail });
+    await db.insert(schema.bitaReports).values({ id: reportId, organizationId: id, fileName: "resultado-privado.pdf", pdfBase64: "cGRm", extractedScore: "95", uploadedBy: owner.userEmail });
+
+    identity(member);
+    expect((await get(profilePath)).status).toBe(403);
+    expect((await put(profilePath, profile)).status).toBe(403);
+    expect((await certify()).status).toBe(403);
+    identity(owner);
+    expect((await put(profilePath, profile, "cross-site")).status).toBe(403);
+    expect((await put(profilePath, { ...profile, website: "javascript:alert(0)" })).status).toBe(400);
+    expect((await put(profilePath, { ...profile, socials: [{ network: "instagram", url: "https://example.test/not-instagram" }] })).status).toBe(400);
+    expect((await put(profilePath, { ...profile, logo: { ...logo, contentType: "image/jpeg" } })).status).toBe(400);
+    expect(await (await put(profilePath, profile)).json()).toEqual({ profile });
+    expect(await (await get(profilePath)).json()).toEqual({ profile });
+    identity(null);
+    expect(await getPublishedCertifiedCompanies.run({})).toEqual([]);
+    expect((await get(logoPath)).status).toBe(404);
+
+    identity(auditor);
+    expect((await get(profilePath)).status).toBe(200);
+    expect((await put(profilePath, profile)).status).toBe(403);
+    expect(await (await certify()).json()).toMatchObject({ status: 409, message: expect.stringContaining("arancel") });
+    await db.update(schema.dossiers).set({ certificationPaymentStatus: "validado" }).where(eq(schema.dossiers.id, dossierId));
+    expect(await (await certify()).json()).toMatchObject({ status: 409, message: expect.stringContaining("puntaje final") });
+    await reviewBitaReport.run({ reportId, finalScore: 64 });
+    expect(await (await certify()).json()).toMatchObject({ status: 409, message: expect.stringContaining("requisitos pendientes") });
+    await db.insert(schema.dossierEvidenceReviews).values({ dossierId, requirementId: "fixture", status: "aprobado" });
+    const approved = await (await certify()).json();
+    expect(approved).toMatchObject({ certificationStatus: "aprobada" });
+    identity(null);
+    const { logo: _logo, ...publicFields } = profile;
+    expect(await getPublishedCertifiedCompanies.run({})).toEqual([{ id, profile: { ...publicFields, name: "Empresa Pública", sector: "Educación", entityType: "empresa", score: "64" }, hasLogo: true }]);
+    const publishedLogo = await get(logoPath);
+    expect(publishedLogo.headers.get("content-type")).toBe("image/png");
+    expect(Buffer.from(await publishedLogo.arrayBuffer()).toString("base64")).toBe(logo.base64);
+
+    identity(owner);
+    expect((await put(profilePath, { ...profile, mission: "Cambios en revisión", logo: null })).status).toBe(200);
+    expect(await getPublishedCertifiedCompanies.run({})).toMatchObject([{ profile: { mission: profile.mission }, hasLogo: true }]);
+    identity(auditor);
+    expect(await (await certify()).json()).toEqual(approved);
+    expect(await getPublishedCertifiedCompanies.run({})).toMatchObject([{ profile: { mission: "Cambios en revisión" }, hasLogo: false }]);
+    expect((await certify(false)).status).toBe(403);
+    identity(administrator);
+    expect(await (await certify(false)).json()).toMatchObject({ certificationStatus: "revocada" });
+    identity(null);
+    expect(await getPublishedCertifiedCompanies.run({})).toEqual([]);
+    expect((await get(logoPath)).status).toBe(404);
   });
 
   it("saves the open-ended tariff with a starting price without changing published costs", async () => {

@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex } from "drizzle-orm/pg-core";
 
+import type { DirectoryProfile, PublishedDirectoryProfile } from "../app/lib/directory-profile";
+
 export const organizations = pgTable(
   "cbdb_certification_organizations",
   {
@@ -27,6 +29,12 @@ export const organizations = pgTable(
     check("cbdb_certification_organizations_certification_status_check", sql`${table.certificationStatus} in ('pendiente', 'aprobada', 'revocada')`),
   ],
 );
+
+export const directoryProfiles = pgTable("cbdb_certification_directory_profiles", {
+  organizationId: text("organization_id").primaryKey().references(() => organizations.id, { onDelete: "cascade" }),
+  draft: jsonb("draft").$type<DirectoryProfile>().notNull(),
+  published: jsonb("published").$type<PublishedDirectoryProfile>(),
+}).enableRLS();
 
 export const requirements = pgTable(
   "cbdb_certification_requirements",

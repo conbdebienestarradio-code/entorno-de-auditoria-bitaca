@@ -1,14 +1,10 @@
 import { useState } from "react";
 
-type CertifiedCompany = {
-  id: string;
-  name: string;
-  region: string;
-  industry: string;
-  score: string | number;
-};
+import { useActionQuery } from "@agent-native/core/client/hooks";
+import { IconBuilding, IconExternalLink, IconShieldCheck } from "@tabler/icons-react";
+import DirectorySocialLinks from "@/components/directory-social-links";
 
-const publishedCompanies: CertifiedCompany[] = [];
+const normalize = (value: string) => value.trim().toLocaleLowerCase("es").normalize("NFD").replace(/\p{Diacritic}/gu, "");
 
 export function meta() {
   return [
@@ -19,26 +15,24 @@ export function meta() {
 
 export default function CertifiedCompaniesRoute() {
   const [search, setSearch] = useState("");
-  const [region, setRegion] = useState("");
+  const [entityType, setEntityType] = useState("");
   const [industry, setIndustry] = useState("");
   const [score, setScore] = useState("");
 
-  const normalizedSearch = search.trim().toLocaleLowerCase();
-  const normalizedRegion = region.trim().toLocaleLowerCase();
-  const normalizedIndustry = industry.trim().toLocaleLowerCase();
-  const normalizedScore = score.trim().toLocaleLowerCase();
-  const hasFilters = Boolean(normalizedSearch || normalizedRegion || normalizedIndustry || normalizedScore);
-  const filteredCompanies = publishedCompanies.filter((company) => {
-    const matchesSearch = !normalizedSearch || [company.name, company.region, company.industry].some((value) => value.toLocaleLowerCase().includes(normalizedSearch));
-    const matchesRegion = !normalizedRegion || company.region.toLocaleLowerCase().includes(normalizedRegion);
-    const matchesIndustry = !normalizedIndustry || company.industry.toLocaleLowerCase().includes(normalizedIndustry);
-    const matchesScore = !normalizedScore || String(company.score).toLocaleLowerCase().includes(normalizedScore);
-    return matchesSearch && matchesRegion && matchesIndustry && matchesScore;
+  const { data, isLoading, error, refetch } = useActionQuery("get-published-certified-companies", {});
+  const normalizedSearch = normalize(search);
+  const normalizedIndustry = normalize(industry);
+  const normalizedScore = normalize(score);
+  const hasFilters = Boolean(normalizedSearch || entityType || normalizedIndustry || normalizedScore);
+  const filteredCompanies = (data ?? []).filter(({ profile }) => {
+    const sector = normalize(profile.sector ?? "");
+    return (normalize(profile.name).includes(normalizedSearch) || sector.includes(normalizedSearch)) &&
+      (!entityType || profile.entityType === entityType) && sector.includes(normalizedIndustry) && profile.score.includes(normalizedScore);
   });
 
   function clearFilters() {
     setSearch("");
-    setRegion("");
+    setEntityType("");
     setIndustry("");
     setScore("");
   }
@@ -64,34 +58,44 @@ export default function CertifiedCompaniesRoute() {
             <div className="public-directory-fields">
               <label className="public-directory-field public-directory-field-search">
                 Buscar empresa
-                <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nombre, región o industria" />
+                <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nombre o sector" />
               </label>
               <label className="public-directory-field">
-                Región
-                <input type="search" value={region} onChange={(event) => setRegion(event.target.value)} placeholder="Escribe una región" />
+                Tipo de organización
+                <select value={entityType} onChange={(event) => setEntityType(event.target.value)}><option value="">Todos</option><option value="empresa">Empresa</option><option value="emprendimiento">Emprendimiento</option></select>
               </label>
               <label className="public-directory-field">
-                Industria
-                <input type="search" value={industry} onChange={(event) => setIndustry(event.target.value)} placeholder="Escribe una industria" />
+                Sector
+                <input type="search" value={industry} onChange={(event) => setIndustry(event.target.value)} placeholder="Escribe un sector" />
               </label>
               <label className="public-directory-field">
-                Puntaje
-                <input type="search" value={score} onChange={(event) => setScore(event.target.value)} placeholder="Valor o nivel" />
+                Puntaje final
+                <input type="search" value={score} onChange={(event) => setScore(event.target.value)} placeholder="Ej. 64" />
               </label>
             </div>
             <div className="public-directory-actions">
-              <span role="status">{filteredCompanies.length} empresas publicadas</span>
+              <span role="status">{isLoading ? "Consultando el directorio…" : error ? "Directorio no disponible" : `${filteredCompanies.length} ${filteredCompanies.length === 1 ? "organización publicada" : "organizaciones publicadas"}`}</span>
               <button type="button" onClick={clearFilters} disabled={!hasFilters}>Limpiar filtros</button>
             </div>
           </form>
         </section>
-        {filteredCompanies.length > 0 ? (
+        {error ? <section className="public-info-panel" role="alert"><h2>No se pudo cargar el directorio</h2><button type="button" className="outline-button small" onClick={() => void refetch()}>Reintentar</button></section> : isLoading ? null : filteredCompanies.length > 0 ? (
           <ul className="public-directory-results">
-            {filteredCompanies.map((company) => (
-              <li className="public-directory-card" key={company.id}>
-                <h2>{company.name}</h2>
-                <p>{company.region} · {company.industry}</p>
-                <span>Puntaje: {company.score}</span>
+            {filteredCompanies.map(({ id, hasLogo, profile }) => (
+              <li className="public-directory-card" key={id}>
+                <header className="directory-card-header">
+                  <div className="directory-editor-logo">{hasLogo ? <img src={`/api/directory-logo?id=${encodeURIComponent(id)}`} alt="" loading="lazy" /> : <IconBuilding size={28} aria-hidden="true" />}</div>
+                  <div><span className="directory-card-certification"><IconShieldCheck size={15} aria-hidden="true" /> {profile.entityType === "empresa" ? "Empresa certificada" : "Emprendimiento certificado"}</span><h2>{profile.name}</h2>{profile.sector && <p>{profile.sector}</p>}</div>
+                  <div className="directory-card-score"><span>Puntaje final</span><strong>{profile.score}</strong></div>
+                </header>
+                {(profile.mission || profile.vision) && <dl className="directory-card-story">
+                  {profile.mission && <div><dt>Misión</dt><dd>{profile.mission}</dd></div>}
+                  {profile.vision && <div><dt>Visión</dt><dd>{profile.vision}</dd></div>}
+                </dl>}
+                {(profile.website || profile.socials.length > 0) && <footer className="directory-card-footer">
+                  {profile.website && <a className="directory-site-link" href={profile.website} target="_blank" rel="noopener noreferrer">Sitio web <IconExternalLink size={15} aria-hidden="true" /></a>}
+                  <DirectorySocialLinks links={profile.socials} />
+                </footer>}
               </li>
             ))}
           </ul>

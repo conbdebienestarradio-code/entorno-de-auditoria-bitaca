@@ -155,6 +155,13 @@
       "when": 1797284690489,
       "tag": "0021_tariff_draft_minimum",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797340235074,
+      "tag": "0022_certified_directory_profiles",
+      "breakpoints": true
     }
   ]
 }
