@@ -2,34 +2,10 @@ import { eq } from "drizzle-orm";
 import { assertBodySize, createError, defineEventHandler, getRouterParam, readBody, setResponseHeader } from "h3";
 import { z } from "zod";
 
-import { directoryLogoMaxBytes, emptyDirectoryProfile, getDirectoryWebsiteUrl, socialNetworks } from "../../../../../app/lib/directory-profile";
+import { emptyDirectoryProfile } from "../../../../../app/lib/directory-profile";
 import { getDb, schema } from "../../../../db";
+import { directoryProfileSchema } from "../../../../directory-profile-schema";
 import { requirePaymentActor, requirePaymentOrganizationAccess } from "../../../../payment-access";
-
-const website = z.string().trim().max(2048).refine((text) => getDirectoryWebsiteUrl(text) !== null);
-const logoSchema = z.object({
-  contentType: z.enum(["image/png", "image/jpeg", "image/webp"]),
-  base64: z.string().max(Math.ceil(directoryLogoMaxBytes / 3) * 4).regex(/^[A-Za-z0-9+/]+={0,2}$/),
-}).refine(({ contentType, base64 }) => {
-  const bytes = Buffer.from(base64, "base64");
-  if (bytes.length > directoryLogoMaxBytes || bytes.toString("base64") !== base64) return false;
-  if (contentType === "image/png") return bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a";
-  if (contentType === "image/jpeg") return bytes.subarray(0, 3).toString("hex") === "ffd8ff";
-  return bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP";
-});
-const profileSchema = z.object({
-  website: website.or(z.literal("")),
-  mission: z.string().trim().max(2000),
-  vision: z.string().trim().max(2000),
-  socials: z.array(z.object({ network: z.enum(Object.keys(socialNetworks) as (keyof typeof socialNetworks)[]), url: website })).max(Object.keys(socialNetworks).length).refine((links) => {
-    const networks = new Set(links.map(({ network }) => network));
-    return networks.size === links.length && links.every(({ network, url }) => {
-      const parsed = URL.parse(url);
-      return parsed !== null && parsed.pathname.length > 1 && socialNetworks[network].hosts.some((host) => parsed.hostname === host || parsed.hostname.endsWith(`.${host}`));
-    });
-  }),
-  logo: logoSchema.nullable(),
-});
 
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, "Cache-Control", "private, no-store");
@@ -48,7 +24,7 @@ export default defineEventHandler(async (event) => {
   }
 
   await assertBodySize(event, 768 * 1024);
-  const draft = profileSchema.safeParse(await readBody(event));
+  const draft = directoryProfileSchema.safeParse(await readBody(event));
   if (!draft.success) throw createError({ statusCode: 400, statusMessage: "Revisa el logo, los textos y que cada enlace corresponda a su red social." });
   await db.insert(profiles).values({ organizationId: id.data, draft: draft.data }).onConflictDoUpdate({ target: profiles.organizationId, set: { draft: draft.data } });
   return { profile: draft.data };

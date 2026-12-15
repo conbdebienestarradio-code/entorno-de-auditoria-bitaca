@@ -1,5 +1,5 @@
 import { IconBuilding, IconExternalLink, IconPhoto, IconWorld } from "@tabler/icons-react";
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { directoryLogoMaxBytes, getDirectoryWebsiteUrl, socialNetworks, type DirectoryProfile, type SocialNetwork } from "@/lib/directory-profile";
 import DirectorySocialLinks, { socialIcons } from "./directory-social-links";
@@ -7,16 +7,87 @@ import DirectorySocialLinks, { socialIcons } from "./directory-social-links";
 type Props = { organizationId: string; name: string; finalScore: string | null; isGuest: boolean; canEdit: boolean };
 const networks = Object.keys(socialNetworks) as SocialNetwork[];
 
+type FieldsProps = {
+  profile: DirectoryProfile;
+  onChange: (changes: Partial<DirectoryProfile>) => void;
+  onLogoReadingChange: (reading: boolean) => void;
+  disabled: boolean;
+  showLogoPreview?: boolean;
+};
+
+export function DirectoryProfileFields({ profile, onChange, onLogoReadingChange, disabled, showLogoPreview }: FieldsProps) {
+  const logoId = useId();
+  const logoInput = useRef<HTMLInputElement>(null);
+  const logoReader = useRef<FileReader | null>(null);
+  const inactiveLinks = useRef<Partial<Record<SocialNetwork, string>>>({});
+  const [logoError, setLogoError] = useState("");
+
+  useEffect(() => () => logoReader.current?.abort(), []);
+
+  function changeLogo(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setLogoError("");
+    const contentType = file.type;
+    if ((contentType !== "image/png" && contentType !== "image/jpeg" && contentType !== "image/webp") || file.size > directoryLogoMaxBytes) {
+      setLogoError("Selecciona una imagen PNG, JPG o WebP de hasta 512 KB.");
+      event.target.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    logoReader.current = reader;
+    onLogoReadingChange(true);
+    reader.onload = () => {
+      const base64 = String(reader.result).split(",")[1];
+      onChange({ logo: { contentType, base64 } });
+    };
+    reader.onerror = () => setLogoError("No se pudo leer el logo seleccionado.");
+    reader.onloadend = () => {
+      logoReader.current = null;
+      onLogoReadingChange(false);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  return <fieldset className="directory-editor-fields" disabled={disabled}>
+    <legend className="sr-only">Datos de la ficha pública</legend>
+    {showLogoPreview && profile.logo && <div className="directory-editor-logo"><img alt="Vista previa del logo" src={`data:${profile.logo.contentType};base64,${profile.logo.base64}`} /></div>}
+    <div className="directory-logo-upload">
+      <label htmlFor={logoId}><IconPhoto size={17} aria-hidden="true" /> Logo de la organización</label>
+      <input id={logoId} ref={logoInput} type="file" accept="image/png,image/jpeg,image/webp" onChange={changeLogo} />
+      <small>PNG, JPG o WebP · Hasta 512 KB</small>
+      {profile.logo && <button className="outline-button small" type="button" onClick={() => { onChange({ logo: null }); if (logoInput.current) logoInput.current.value = ""; setLogoError(""); }}>Quitar logo</button>}
+    </div>
+    {logoError && <p className="form-error" role="alert">{logoError}</p>}
+    <label>Sitio web<input type="url" maxLength={2048} placeholder="https://" value={profile.website} onChange={(event) => onChange({ website: event.target.value })} /></label>
+    <div className="directory-editor-story">
+      <label>Misión<textarea rows={4} maxLength={2000} value={profile.mission} onChange={(event) => onChange({ mission: event.target.value })} placeholder="¿Qué hace la organización y para quién?" /></label>
+      <label>Visión<textarea rows={4} maxLength={2000} value={profile.vision} onChange={(event) => onChange({ vision: event.target.value })} placeholder="¿Qué quiere lograr a futuro?" /></label>
+    </div>
+    <fieldset className="directory-editor-socials"><legend>Redes sociales</legend><p>Activa solo las redes que quieres mostrar y agrega el enlace completo de cada perfil.</p>
+      <div className="directory-editor-social-grid">{networks.map((network) => {
+        const Icon = socialIcons[network];
+        const label = socialNetworks[network].label;
+        const link = profile.socials.find((item) => item.network === network);
+        return <div className="directory-editor-social" key={network}>
+          <label><Icon size={19} aria-hidden="true" /><span>{label}</span><input type="checkbox" checked={Boolean(link)} aria-label={`Mostrar ${label}`} onChange={() => {
+            if (link) inactiveLinks.current[network] = link.url;
+            onChange({ socials: link ? profile.socials.filter((item) => item.network !== network) : [...profile.socials, { network, url: inactiveLinks.current[network] ?? "" }] });
+          }} /></label>
+          {link && <input type="url" required aria-label={`Enlace de ${label}`} placeholder="https://" maxLength={2048} value={link.url} onChange={(event) => onChange({ socials: profile.socials.map((item) => item.network === network ? { network, url: event.target.value } : item) })} />}
+        </div>;
+      })}</div>
+    </fieldset>
+  </fieldset>;
+}
+
 export default function DirectoryProfileEditor({ organizationId, name, finalScore, isGuest, canEdit }: Props) {
   const [profile, setProfile] = useState<DirectoryProfile | null>(null);
-  const [links, setLinks] = useState<Partial<Record<SocialNetwork, string>>>({});
-  const [enabled, setEnabled] = useState<SocialNetwork[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [readingLogo, setReadingLogo] = useState(false);
   const [reload, setReload] = useState(0);
-  const logoInput = useRef<HTMLInputElement>(null);
   const endpoint = `/api/organizations/${encodeURIComponent(organizationId)}/directory-profile`;
 
   useEffect(() => {
@@ -32,10 +103,6 @@ export default function DirectoryProfileEditor({ organizationId, name, finalScor
         if (request.signal.aborted) return;
         setProfile(result.profile);
         setError("");
-        if (canEdit) {
-          setEnabled(result.profile.socials.map(({ network }) => network));
-          setLinks(Object.fromEntries(result.profile.socials.map(({ network, url }) => [network, url])));
-        }
       } catch {
         if (!request.signal.aborted) {
           setProfile(null);
@@ -51,28 +118,6 @@ export default function DirectoryProfileEditor({ organizationId, name, finalScor
     };
   }, [endpoint, reload, canEdit]);
 
-  function changeLogo(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    setError("");
-    setNotice("");
-    const contentType = file.type;
-    if ((contentType !== "image/png" && contentType !== "image/jpeg" && contentType !== "image/webp") || file.size > directoryLogoMaxBytes) {
-      setError("Selecciona una imagen PNG, JPG o WebP de hasta 512 KB.");
-      event.target.value = "";
-      return;
-    }
-    setReadingLogo(true);
-    const reader = new FileReader();
-    reader.onload = () => {
-      const base64 = String(reader.result).split(",")[1];
-      setProfile((current) => current && { ...current, logo: { contentType, base64 } });
-    };
-    reader.onerror = () => setError("No se pudo leer el logo seleccionado.");
-    reader.onloadend = () => setReadingLogo(false);
-    reader.readAsDataURL(file);
-  }
-
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!profile || !canEdit || readingLogo) return;
@@ -82,7 +127,7 @@ export default function DirectoryProfileEditor({ organizationId, name, finalScor
     try {
       const response = await fetch(endpoint, {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...profile, website: profile.website.trim(), socials: enabled.map((network) => ({ network, url: links[network]?.trim() ?? "" })) }),
+        body: JSON.stringify(profile),
       });
       const result = await response.json().catch(() => null) as { profile: DirectoryProfile; message?: string } | null;
       if (!response.ok || !result) throw new Error(result?.message ?? "No se pudo guardar la ficha.");
@@ -108,24 +153,11 @@ export default function DirectoryProfileEditor({ organizationId, name, finalScor
           {canEdit && <small>El nombre registrado y el puntaje validado se incorporan automáticamente.</small>}
         </div>
       </div>
-      {canEdit ? <><fieldset className="directory-editor-fields" disabled={saving || readingLogo}>
-        <legend className="sr-only">Datos de la ficha pública</legend>
-        <div className="directory-logo-upload"><label htmlFor="directory-logo-file"><IconPhoto size={17} aria-hidden="true" /> Logo de la organización</label><input id="directory-logo-file" ref={logoInput} type="file" accept="image/png,image/jpeg,image/webp" onChange={changeLogo} /><small>PNG, JPG o WebP · Hasta 512 KB</small>{profile.logo && <button className="outline-button small" type="button" onClick={() => { setProfile({ ...profile, logo: null }); if (logoInput.current) logoInput.current.value = ""; setNotice(""); }}>Quitar logo</button>}</div>
-        <label>Sitio web<input type="url" maxLength={2048} placeholder="https://" value={profile.website} onChange={(event) => { setProfile({ ...profile, website: event.target.value }); setNotice(""); }} /></label>
-        <div className="directory-editor-story">
-          <label>Misión<textarea rows={4} maxLength={2000} value={profile.mission} onChange={(event) => { setProfile({ ...profile, mission: event.target.value }); setNotice(""); }} placeholder="¿Qué hace la organización y para quién?" /></label>
-          <label>Visión<textarea rows={4} maxLength={2000} value={profile.vision} onChange={(event) => { setProfile({ ...profile, vision: event.target.value }); setNotice(""); }} placeholder="¿Qué quiere lograr a futuro?" /></label>
-        </div>
-        <fieldset className="directory-editor-socials"><legend>Redes sociales</legend><p>Activa solo las redes que quieres mostrar y agrega el enlace completo de cada perfil.</p>
-          <div className="directory-editor-social-grid">{networks.map((network) => {
-            const Icon = socialIcons[network];
-            const label = socialNetworks[network].label;
-            const active = enabled.includes(network);
-            return <div className="directory-editor-social" key={network}><label><Icon size={19} aria-hidden="true" /><span>{label}</span><input type="checkbox" checked={active} aria-label={`Mostrar ${label}`} onChange={() => { setEnabled(active ? enabled.filter((item) => item !== network) : [...enabled, network]); setNotice(""); }} /></label>
-              {active && <input type="url" required aria-label={`Enlace de ${label}`} placeholder="https://" maxLength={2048} value={links[network] ?? ""} onChange={(event) => { setLinks({ ...links, [network]: event.target.value }); setNotice(""); }} />}</div>;
-          })}</div>
-        </fieldset>
-      </fieldset>
+      {canEdit ? <><DirectoryProfileFields profile={profile} disabled={saving || readingLogo} onLogoReadingChange={setReadingLogo} onChange={(changes) => {
+        setProfile((current) => current && { ...current, ...changes });
+        setNotice("");
+        setError("");
+      }} />
       <button className="primary-button small" type="submit" disabled={saving || readingLogo}>{saving ? "Guardando…" : "Guardar ficha institucional"}</button></> : <>
         {(profile.mission || profile.vision) && <dl className="directory-card-story">
           {profile.mission && <div><dt>Misión</dt><dd>{profile.mission}</dd></div>}

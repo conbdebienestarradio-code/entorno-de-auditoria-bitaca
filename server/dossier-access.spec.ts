@@ -21,6 +21,7 @@ import * as schema from "../drizzle/schema";
 import invitedSignup from "./routes/api/auth/supabase/invited-signup.post";
 import publicSignup from "./routes/api/auth/supabase/signup.post";
 import { hashInvitationToken } from "./dossier-invitations";
+import { directoryProfileSchema } from "./directory-profile-schema";
 import accept from "./routes/api/dossier-invitation-accept.post";
 import notifications from "./routes/api/dossier-invitation-notifications.get";
 import evidenceNotifications from "./routes/api/dossier-evidence-notifications.get";
@@ -645,6 +646,7 @@ describe("private certification dossier", () => {
     identity({ authUserId: "new-profile-owner", userEmail: "new-profile-owner@example.test" });
     const { organizationId, status } = await createOrganization.run({ name: "Empresa nueva", entityType: "empresa", hasRif: true, rif: "J-345678901", workerCount: 3, annualRevenue: 100 });
     expect(status).toBe("en_curso");
+    expect(await db.select().from(schema.directoryProfiles).where(eq(schema.directoryProfiles.organizationId, organizationId))).toEqual([]);
     const path = `/dossier?organizationId=${organizationId}`;
     expect(await (await get(path)).json()).toMatchObject({ organization: { id: organizationId, hasRif: true }, dossier: { status: "en_curso" }, bitaReport: null, bitaScore: null, hasRifDocument: false });
     expect((await submitProfilePdf(organizationId, "report", bitaPdf("85"))).status).toBe(200);
@@ -653,6 +655,24 @@ describe("private certification dossier", () => {
     expect(await (await get(path)).json()).toMatchObject({ bitaScore: { extractedScore: "85" }, hasRifDocument: true });
     identity(auditor);
     expect(await (await get(`/dossier?organizationId=${org}`)).json()).toMatchObject({ bitaScore: { extractedScore: "128.5" } });
+  });
+
+  it("registers a company with its institutional draft without publishing it", async () => {
+    identity({ authUserId: "new-institutional-owner", userEmail: "new-institutional-owner@example.test" });
+    const draft = {
+      website: "https://example.test",
+      mission: "Apoyar a la comunidad",
+      vision: "Ampliar el acceso",
+      socials: [{ network: "instagram", url: "https://www.instagram.com/empresa" }],
+      logo: { contentType: "image/png", base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l60AAAAASUVORK5CYII=" },
+    };
+    expect(directoryProfileSchema.safeParse({ ...draft, socials: [{ network: "instagram", url: "https://example.test/empresa" }] }).success).toBe(false);
+    const { organizationId, dossierId, status } = await createOrganization.run({ name: "Empresa con ficha", entityType: "empresa", hasRif: false, workerCount: 4, annualRevenue: 200, directoryProfile: directoryProfileSchema.parse(draft) });
+    expect(status).toBe("en_curso");
+    expect(await (await get(`/profile/${organizationId}`)).json()).toEqual({ profile: draft });
+    expect(await db.select().from(schema.directoryProfiles).where(eq(schema.directoryProfiles.organizationId, organizationId))).toEqual([{ organizationId, draft, published: null }]);
+    expect((await (await get(`/dossier?organizationId=${organizationId}`)).json()).dossier.id).toBe(dossierId);
+    expect(await getPublishedCertifiedCompanies.run({})).toEqual([]);
   });
 
   it("registers a public account without creating a session, role, or dossier membership", async () => {
