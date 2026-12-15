@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useActionQuery } from "@agent-native/core/client/hooks";
 import { IconBuilding, IconExternalLink, IconShieldCheck } from "@tabler/icons-react";
 import DirectorySocialLinks from "@/components/directory-social-links";
+import { getDirectoryWebsiteUrl } from "@/lib/directory-profile";
 
 const normalize = (value: string) => value.trim().toLocaleLowerCase("es").normalize("NFD").replace(/\p{Diacritic}/gu, "");
 
@@ -81,10 +82,12 @@ export default function CertifiedCompaniesRoute() {
         </section>
         {error ? <section className="public-info-panel" role="alert"><h2>No se pudo cargar el directorio</h2><button type="button" className="outline-button small" onClick={() => void refetch()}>Reintentar</button></section> : isLoading ? null : filteredCompanies.length > 0 ? (
           <ul className="public-directory-results">
-            {filteredCompanies.map(({ id, hasLogo, profile }) => (
-              <li className="public-directory-card" key={id}>
+            {filteredCompanies.map(({ id, hasLogo, profile }) => {
+              const website = getDirectoryWebsiteUrl(profile.website);
+              const logo = hasLogo ? <img src={`/api/directory-logo?id=${encodeURIComponent(id)}`} alt="" loading="lazy" /> : <IconBuilding size={28} aria-hidden="true" />;
+              return <li className="public-directory-card" key={id}>
                 <header className="directory-card-header">
-                  <div className="directory-editor-logo">{hasLogo ? <img src={`/api/directory-logo?id=${encodeURIComponent(id)}`} alt="" loading="lazy" /> : <IconBuilding size={28} aria-hidden="true" />}</div>
+                  {hasLogo && website ? <a className="directory-editor-logo" href={website} target="_blank" rel="noopener noreferrer" aria-label={`Visitar el sitio web de ${profile.name}`}>{logo}</a> : <div className="directory-editor-logo">{logo}</div>}
                   <div><span className="directory-card-certification"><IconShieldCheck size={15} aria-hidden="true" /> {profile.entityType === "empresa" ? "Empresa certificada" : "Emprendimiento certificado"}</span><h2>{profile.name}</h2>{profile.sector && <p>{profile.sector}</p>}</div>
                   <div className="directory-card-score"><span>Puntaje final</span><strong>{profile.score}</strong></div>
                 </header>
@@ -92,12 +95,12 @@ export default function CertifiedCompaniesRoute() {
                   {profile.mission && <div><dt>Misión</dt><dd>{profile.mission}</dd></div>}
                   {profile.vision && <div><dt>Visión</dt><dd>{profile.vision}</dd></div>}
                 </dl>}
-                {(profile.website || profile.socials.length > 0) && <footer className="directory-card-footer">
-                  {profile.website && <a className="directory-site-link" href={profile.website} target="_blank" rel="noopener noreferrer">Sitio web <IconExternalLink size={15} aria-hidden="true" /></a>}
+                {(website || profile.socials.length > 0) && <footer className="directory-card-footer">
+                  {website && <a className="directory-site-link" href={website} target="_blank" rel="noopener noreferrer"><span>{website}</span><IconExternalLink size={15} aria-hidden="true" /></a>}
                   <DirectorySocialLinks links={profile.socials} />
                 </footer>}
-              </li>
-            ))}
+              </li>;
+            })}
           </ul>
         ) : (
           <section className="public-info-panel" aria-live="polite">

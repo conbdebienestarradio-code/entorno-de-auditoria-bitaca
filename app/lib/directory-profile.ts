@@ -23,5 +23,16 @@ export type PublishedDirectoryProfile = DirectoryProfile & {
   score: string;
 };
 
+export function getDirectoryWebsiteUrl(value: string) {
+  const text = value.trim();
+  if (!/^https?:\/\/[^/\\\s]/i.test(text)) return null;
+  try {
+    const url = new URL(text);
+    return !url.username && !url.password ? text : null;
+  } catch {
+    return null;
+  }
+}
+
 export const directoryLogoMaxBytes = 512 * 1024;
 export const emptyDirectoryProfile: DirectoryProfile = { website: "", mission: "", vision: "", socials: [], logo: null };

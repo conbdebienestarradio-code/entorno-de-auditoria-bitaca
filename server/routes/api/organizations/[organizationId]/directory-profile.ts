@@ -2,14 +2,11 @@ import { eq } from "drizzle-orm";
 import { assertBodySize, createError, defineEventHandler, getRouterParam, readBody, setResponseHeader } from "h3";
 import { z } from "zod";
 
-import { directoryLogoMaxBytes, emptyDirectoryProfile, socialNetworks } from "../../../../../app/lib/directory-profile";
+import { directoryLogoMaxBytes, emptyDirectoryProfile, getDirectoryWebsiteUrl, socialNetworks } from "../../../../../app/lib/directory-profile";
 import { getDb, schema } from "../../../../db";
 import { requirePaymentActor } from "../../../../payment-access";
 
-const website = z.string().trim().max(2048).refine((text) => {
-  const url = URL.parse(text);
-  return url && /^https?:\/\/[^/\\\s]/i.test(text) && !url.username && !url.password;
-});
+const website = z.string().trim().max(2048).refine((text) => getDirectoryWebsiteUrl(text) !== null);
 const logoSchema = z.object({
   contentType: z.enum(["image/png", "image/jpeg", "image/webp"]),
   base64: z.string().max(Math.ceil(directoryLogoMaxBytes / 3) * 4).regex(/^[A-Za-z0-9+/]+={0,2}$/),

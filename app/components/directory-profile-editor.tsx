@@ -1,7 +1,7 @@
-import { IconBuilding, IconPhoto, IconWorld } from "@tabler/icons-react";
+import { IconBuilding, IconExternalLink, IconPhoto, IconWorld } from "@tabler/icons-react";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
-import { directoryLogoMaxBytes, socialNetworks, type DirectoryProfile, type SocialNetwork } from "@/lib/directory-profile";
+import { directoryLogoMaxBytes, getDirectoryWebsiteUrl, socialNetworks, type DirectoryProfile, type SocialNetwork } from "@/lib/directory-profile";
 import { socialIcons } from "./directory-social-links";
 
 type Props = { organizationId: string; name: string; finalScore: string | null; canEdit: boolean };
@@ -75,12 +75,18 @@ export default function DirectoryProfileEditor({ organizationId, name, finalScor
     }
   }
 
+  const website = getDirectoryWebsiteUrl(profile?.website ?? "");
+  const logo = profile?.logo ? <img alt={`Logo de ${name}`} src={`data:${profile.logo.contentType};base64,${profile.logo.base64}`} /> : <IconBuilding size={30} aria-hidden="true" />;
+
   return <section className="panel directory-profile-editor" aria-labelledby="directory-profile-title">
     <div className="panel-heading"><div><div className="eyebrow">DIRECTORIO PÚBLICO</div><h2 id="directory-profile-title">Ficha institucional</h2><p>Estos son los datos que podrán aparecer en Empresas certificadas. No incluyas información privada.</p></div><IconWorld size={22} aria-hidden="true" /></div>
     {!profile ? error ? <div role="alert"><p className="form-error">{error}</p><button type="button" className="outline-button small" onClick={() => { setError(""); setReload((value) => value + 1); }}>Reintentar</button></div> : <p role="status">Cargando la ficha institucional…</p> : <form onSubmit={saveProfile}>
       <div className="directory-editor-identity">
-        <div className="directory-editor-logo">{profile.logo ? <img alt={`Logo de ${name}`} src={`data:${profile.logo.contentType};base64,${profile.logo.base64}`} /> : <IconBuilding size={30} aria-hidden="true" />}</div>
-        <div><strong>{name}</strong><span>{finalScore === null ? "Puntaje final pendiente de Auditoría" : `Puntaje final: ${finalScore}`}</span><small>El nombre registrado y el puntaje validado se incorporan automáticamente.</small></div>
+        {profile.logo && website ? <a className="directory-editor-logo" href={website} target="_blank" rel="noopener noreferrer" aria-label={`Visitar el sitio web de ${name}`}>{logo}</a> : <div className="directory-editor-logo">{logo}</div>}
+        <div><strong>{name}</strong><span>{finalScore === null ? "Puntaje final pendiente de Auditoría" : `Puntaje final: ${finalScore}`}</span>
+          {website && <a className="directory-site-link" href={website} target="_blank" rel="noopener noreferrer"><span>{website}</span><IconExternalLink size={15} aria-hidden="true" /></a>}
+          <small>El nombre registrado y el puntaje validado se incorporan automáticamente.</small>
+        </div>
       </div>
       <fieldset className="directory-editor-fields" disabled={!canEdit || saving || readingLogo}>
         <legend className="sr-only">Datos de la ficha pública</legend>
