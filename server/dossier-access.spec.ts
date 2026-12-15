@@ -689,6 +689,8 @@ describe("private certification dossier", () => {
     const dossierId = crypto.randomUUID();
     const reportId = crypto.randomUUID();
     const owner = { userEmail: "directory-owner@example.test", authUserId: "directory-owner" };
+    const guest = { userEmail: "directory-guest@example.test", authUserId: "directory-guest" };
+    const invitationId = crypto.randomUUID();
     const profilePath = `/profile/${id}`;
     const logoPath = `/directory-logo?id=${id}`;
     const logo = { contentType: "image/png", base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l60AAAAASUVORK5CYII=" };
@@ -699,6 +701,7 @@ describe("private certification dossier", () => {
     await db.insert(schema.dossiers).values({ id: dossierId, organizationId: id, applicationPaymentStatus: "validado" });
     await db.insert(schema.dossierRequirements).values({ dossierId, requirementId: "fixture", required: true, updatedBy: auditor.userEmail });
     await db.insert(schema.bitaReports).values({ id: reportId, organizationId: id, fileName: "resultado-privado.pdf", pdfBase64: "cGRm", extractedScore: "95", uploadedBy: owner.userEmail });
+    await db.insert(schema.dossierInvitations).values({ id: invitationId, dossierId, email: guest.userEmail, tokenHash: "directory-profile-test-hash", expiresAt: new Date(Date.now() + 60_000).toISOString(), invitedBy: auditor.userEmail });
 
     identity(member);
     expect((await get(profilePath)).status).toBe(403);
@@ -711,7 +714,19 @@ describe("private certification dossier", () => {
     expect((await put(profilePath, { ...profile, logo: { ...logo, contentType: "image/jpeg" } })).status).toBe(400);
     expect(await (await put(profilePath, profile)).json()).toEqual({ profile });
     expect(await (await get(profilePath)).json()).toEqual({ profile });
+
+    identity(guest);
+    expect((await get(profilePath)).status).toBe(403);
+    expect((await post("/accept", { invitationId })).status).toBe(200);
+    const guestResponse = await get(profilePath);
+    expect(guestResponse.headers.get("cache-control")).toBe("private, no-store");
+    expect(await guestResponse.json()).toEqual({ profile });
+    expect((await put(profilePath, profile)).status).toBe(403);
+    expect((await get(`/profile/${otherOrg}`)).status).toBe(403);
+    identity({ ...guest, authUserId: "another-account" });
+    expect((await get(profilePath)).status).toBe(403);
     identity(null);
+    expect((await get(profilePath)).status).toBe(401);
     expect(await getPublishedCertifiedCompanies.run({})).toEqual([]);
     expect((await get(logoPath)).status).toBe(404);
 
@@ -733,9 +748,16 @@ describe("private certification dossier", () => {
     expect(publishedLogo.headers.get("content-type")).toBe("image/png");
     expect(Buffer.from(await publishedLogo.arrayBuffer()).toString("base64")).toBe(logo.base64);
 
+    const updatedProfile = { ...profile, mission: "Cambios en revisión", logo: null };
     identity(owner);
-    expect((await put(profilePath, { ...profile, mission: "Cambios en revisión", logo: null })).status).toBe(200);
+    expect((await put(profilePath, updatedProfile)).status).toBe(200);
     expect(await getPublishedCertifiedCompanies.run({})).toMatchObject([{ profile: { mission: profile.mission }, hasLogo: true }]);
+    identity(guest);
+    expect(await (await get(profilePath)).json()).toEqual({ profile: updatedProfile });
+    identity(auditor);
+    await manageInvitation.run({ organizationId: id, dossierId, email: guest.userEmail, operation: "revoke" }, ui);
+    identity(guest);
+    expect((await get(profilePath)).status).toBe(403);
     identity(auditor);
     expect(await (await certify()).json()).toEqual(approved);
     expect(await getPublishedCertifiedCompanies.run({})).toMatchObject([{ profile: { mission: "Cambios en revisión" }, hasLogo: false }]);

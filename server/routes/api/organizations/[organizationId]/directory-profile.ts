@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { directoryLogoMaxBytes, emptyDirectoryProfile, getDirectoryWebsiteUrl, socialNetworks } from "../../../../../app/lib/directory-profile";
 import { getDb, schema } from "../../../../db";
-import { requirePaymentActor } from "../../../../payment-access";
+import { requirePaymentActor, requirePaymentOrganizationAccess } from "../../../../payment-access";
 
 const website = z.string().trim().max(2048).refine((text) => getDirectoryWebsiteUrl(text) !== null);
 const logoSchema = z.object({
@@ -35,14 +35,11 @@ export default defineEventHandler(async (event) => {
   setResponseHeader(event, "Cache-Control", "private, no-store");
   const method = event.req.method;
   if (method !== "GET" && method !== "PUT") throw createError({ statusCode: 405, statusMessage: "Método no permitido." });
-  const { email, roles } = await requirePaymentActor(event, method === "PUT");
+  const actor = await requirePaymentActor(event, method === "PUT");
   const id = z.uuid().safeParse(getRouterParam(event, "organizationId"));
   if (!id.success) throw createError({ statusCode: 400, statusMessage: "Organización no válida." });
+  await requirePaymentOrganizationAccess(id.data, actor, method === "GET" ? "read" : "owner");
   const db = getDb();
-  const [organization] = await db.select({ ownerEmail: schema.organizations.ownerEmail }).from(schema.organizations).where(eq(schema.organizations.id, id.data));
-  if (!organization) throw createError({ statusCode: 404, statusMessage: "No se encontró la organización." });
-  const canEdit = roles.includes("admin") || email.toLowerCase() === organization.ownerEmail.toLowerCase();
-  if (!canEdit && (method === "PUT" || !roles.includes("auditor"))) throw createError({ statusCode: 403, statusMessage: "No tienes acceso a esta ficha." });
 
   const profiles = schema.directoryProfiles;
   if (method === "GET") {
