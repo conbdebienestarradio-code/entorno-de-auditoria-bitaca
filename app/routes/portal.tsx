@@ -242,7 +242,7 @@ export default function HomeRoute() {
   const pendingEvidenceCounts = new Map(pendingEvidenceCompanies.map(({ id, pending }) => [id, pending]));
   const notificationCount = pendingInvitations.length + pendingEvidenceCompanies.reduce((total, company) => total + company.pending, 0);
   const markEvidenceSeen = useMutation({
-    mutationFn: async ({ evidenceId }: { evidenceId: string; organizationId: string }) => {
+    mutationFn: async ({ evidenceId }: { evidenceId: string; organizationId: string; requirementId: string }) => {
       const response = await fetch(evidenceNotificationsPath, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -251,7 +251,12 @@ export default function HomeRoute() {
       if (response.status === 401) recheckSessionAfterUnauthorized();
       if (!response.ok) throw new Error("No se pudo marcar el aviso como visto. Inténtalo de nuevo.");
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: evidenceNotificationKey }),
+    onSuccess: async (_, { organizationId }) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: evidenceNotificationKey }),
+        refreshCompanyRequirements(organizationId),
+      ]);
+    },
   });
   const roleLabels = [isAdmin ? "Administrador" : null, isAuditor ? "Auditor" : null].filter(Boolean);
   const roleStatus = roleLabels.length ? roleLabels.join(" · ") : roleData ? null : rolesError ? "Permisos sin confirmar" : "Consultando permisos…";
@@ -291,6 +296,7 @@ export default function HomeRoute() {
   const [logoutError, setLogoutError] = useState("");
   const requirements = data?.requirements ?? [];
   const requestedRequirements = useMemo(() => requirements.filter(({ required }) => required), [requirements]);
+  const approvedRequirementsCount = requestedRequirements.filter(({ evidenceReview }) => evidenceReview?.status === "aprobado").length;
   const filteredRequirements = useMemo(() => requestedRequirements.filter((item) => {
     const matchesArea = activeArea === "Todas" || item.area === activeArea;
     const matchesSearch = `${item.title} ${item.area} ${item.code}`.toLowerCase().includes(search.toLowerCase());
@@ -604,7 +610,7 @@ export default function HomeRoute() {
             <div className="welcome-row"><div><div className="eyebrow">DOCUMENTACIÓN Y REVISIÓN</div><h1>Mi expediente<span className="title-period">.</span></h1><p className="page-intro">Consulta la documentación solicitada para la auditoría, organizada por área.</p></div><span className="status-tag">{organization ? dossierStatusLabel : "Sin organización"}</span></div>
             {!organization ? <div className="empty-panel"><div className="empty-icon"><IconBuilding size={23} /></div><h2>Aún no hay una organización registrada</h2><p>Registra tu organización en Inicio para crear el expediente privado.</p><button className="primary-button small" onClick={() => setActiveNav("Inicio")}>Ir a Inicio <IconArrowRight size={16} /></button></div> : <>
               <section className="dossier-top-summary"><div className="dossier-organization-card"><div><span className="eyebrow">ORGANIZACIÓN</span><h2>{organization.name}</h2></div>{!isDossierGuest && <div className="dossier-private-fields"><div><span>RIF</span><strong>{organization.hasRif === false ? "No declarado" : organization.rif ?? "Pendiente de registro"}</strong></div><div><span>MONTO FINAL DE FACTURACIÓN</span><strong>{organization.annualRevenue === null ? "No registrado" : new Intl.NumberFormat("es-VE", { maximumFractionDigits: 2 }).format(Number(organization.annualRevenue))}</strong></div></div>}</div>{!isDossierGuest && <div className="bita-score-grid dossier-score-grid"><div><span>PUNTAJE DETECTADO DE BÍTACA</span><strong>{data?.bitaReport ? formatBitaReportScore(data.bitaReport.extractedScore) ?? "No detectado" : "Sin reporte"}</strong><small>{data?.bitaReport ? data.bitaReport.scoreStatus === "validado" ? "Validado por Auditoría" : "Pendiente de revisión del Auditor" : "El reporte aún no se ha cargado"}</small></div><div><span>PUNTAJE FINAL</span><strong>{data?.bitaReport?.finalScore ?? "Pendiente"}</strong><small>{data?.bitaReport?.reviewedAt ? `Validado ${new Date(data.bitaReport.reviewedAt).toLocaleDateString("es")}` : "Aún no validado por Auditoría"}</small></div></div>}</section>
-              <div className="dossier-summary"><div><span className="eyebrow">ESTADO DEL EXPEDIENTE</span><strong className="neutral-status"><IconClock size={16} /> {dossierStatusLabel}</strong></div><div><span className="eyebrow">EVIDENCIAS</span><strong>{evidenceByRequirement.size} con evidencias <span className="muted">de {requestedRequirements.length} requisitos solicitados</span></strong></div></div>
+              <div className="dossier-summary"><div><span className="eyebrow">ESTADO DEL EXPEDIENTE</span><strong className="neutral-status"><IconClock size={16} /> {dossierStatusLabel}</strong></div><div><span className="eyebrow">AVANCE DE REVISIÓN</span><strong>{approvedRequirementsCount} de {requestedRequirements.length} requisitos aprobados</strong><small className="muted">{evidenceByRequirement.size} con evidencias</small></div></div>
               {!isDossierGuest && <RifDocumentPanel key={`dossier-rif-${accountId}-${organization.id}`} organizationId={organization.id} hasRif={organization.hasRif} document={data?.rifDocument ?? null} canUpload={canUploadProfileDocuments} onUpdated={() => refetch()} />}
               {canAudit && dossier && <DossierRequirementsMail key={JSON.stringify([accountId, dossier.id, organization.ownerEmail, requestedCodes])} organization={organization} dossierId={dossier.id} requestedCodes={requestedCodes} legacyRequestedCount={legacyRequestedCount} updatingRequirements={setDossierRequirement.isPending} />}
               <div className="catalog-toolbar"><div className="search-box"><IconSearch size={17} /><input aria-label="Buscar requisito" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar requisito…" /></div><div className="select-wrap"><select aria-label="Filtrar por área" value={activeArea} onChange={(event) => setActiveArea(event.target.value as Area)}>{areas.map((area) => <option key={area}>{area}</option>)}</select><IconChevronDown size={15} /></div></div>
@@ -627,7 +633,7 @@ export default function HomeRoute() {
             <div className="welcome-row"><div><div className="eyebrow">ESPACIO DE AUDITORÍA</div><h1>Revisión independiente<span className="title-period">.</span></h1><p className="page-intro">Agrega las sugerencias de Bítaca o solicita requisitos manualmente. Cuando termines, envía la lista desde el expediente.</p></div><span className="status-tag">{isAuditor ? "Auditor" : "Administrador"}</span></div>
             {organization && dossier && <section className="panel audit-evidence-notices" aria-labelledby="audit-evidence-notices-heading">
               <div className="panel-heading">
-                <div><div className="eyebrow">AVISOS DE AUDITORÍA</div><h2 id="audit-evidence-notices-heading">Evidencias para revisar</h2><p>Archivos enviados por {organization.name}. Abre el requisito para iniciar la revisión. Marcar un aviso como visto no cambia su estado.</p></div>
+                <div><div className="eyebrow">AVISOS DE AUDITORÍA</div><h2 id="audit-evidence-notices-heading">Evidencias para revisar</h2><p>Archivos enviados por {organization.name}. Al marcar como vista una evidencia recién cargada, el requisito pasa a En revisión.</p></div>
                 <div className="audit-evidence-actions">
                   {evidenceNotifications.data && <span className="status-tag">{selectedCompanyNoticeCount} {selectedCompanyNoticeCount === 1 ? "aviso" : "avisos"}</span>}
                   <button className="outline-button small" type="button" onClick={() => openDossierRequirement()}>Ver expediente <IconArrowRight size={15} /></button>
@@ -640,13 +646,16 @@ export default function HomeRoute() {
                   <div className="audit-evidence-actions">
                     <button className="outline-button small" type="button" onClick={() => openDossierRequirement(file.requirementId)}>Revisar requisito</button>
                     <DossierEvidenceDownload className="outline-button small" path={`/api/dossier-evidence?${params}`} requirementId={file.requirementId} fileName={file.fileName} label={`Descargar ${file.fileName}`}><IconDownload size={16} /> Descargar</DossierEvidenceDownload>
-                    <button className="text-action" type="button" disabled={markEvidenceSeen.isPending} aria-label={`Marcar como visto: ${file.fileName}`} onClick={() => markEvidenceSeen.mutate({ evidenceId: file.id, organizationId: organization.id })}>Marcar como visto</button>
+                    <button className="text-action" type="button" disabled={markEvidenceSeen.isPending} aria-label={`Marcar como vista: ${file.fileName}`} onClick={() => markEvidenceSeen.mutate({ evidenceId: file.id, organizationId: organization.id, requirementId: file.requirementId })}>Marcar como vista</button>
                   </div>
                 </li>;
               })}</ul>}
               {selectedCompanyNoticeCount > companyEvidenceNotices.length && !evidenceNotifications.isFetching && !evidenceNotifications.isError && <p>Se muestran {companyEvidenceNotices.length} de {selectedCompanyNoticeCount} avisos. Marca los que ya viste para consultar los demás.</p>}
               {evidenceNotifications.isError ? <div role="alert"><p>No se pudieron consultar los avisos.</p><button className="outline-button small" type="button" onClick={() => void evidenceNotifications.refetch()}>Reintentar</button></div> : companyEvidenceNotices.length === 0 && (evidenceNotifications.isFetching ? <p role="status">Consultando los avisos…</p> : <p>No hay avisos de evidencia pendientes para esta empresa.</p>)}
-              {markEvidenceSeen.error && markEvidenceSeen.variables?.organizationId === organization.id && <p className="form-error" role="alert">{markEvidenceSeen.error.message}</p>}
+              {markEvidenceSeen.variables?.organizationId === organization.id && (markEvidenceSeen.isSuccess ? <div className="audit-evidence-actions">
+                <span className="registration-notice" role="status">Evidencia marcada como vista.</span>
+                <button className="outline-button small" type="button" onClick={() => openDossierRequirement(markEvidenceSeen.variables?.requirementId)}>Abrir requisito</button>
+              </div> : markEvidenceSeen.error && <p className="form-error" role="alert">{markEvidenceSeen.error.message}</p>)}
             </section>}
             {organization && dossier && <DossierInvitationsPanel key={`invitations-${dossier.id}`} organization={organization} dossierId={dossier.id} invitations={data?.invitations ?? []} onUpdated={() => refreshCompanyRequirements(organization.id)} />}
             {organization && dossier && <BitaRequirementsPanel key={dossier.id} dossierId={dossier.id} organization={organization} requirements={requirements} legacyRequestedCount={legacyRequestedCount} onRequirementsChanged={refreshCompanyRequirements} onOpenDossier={() => openDossierRequirement()} />}

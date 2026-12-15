@@ -338,10 +338,15 @@ describe("private certification dossier", () => {
     expect((await post(path, { evidenceId })).status).toBe(403);
     identity(auditor);
     expect((await post(path, { evidenceId }, "cross-site")).status).toBe(403);
+    expect((await post(path, { evidenceId: crypto.randomUUID() })).status).toBe(404);
     expect((await post(path, { evidenceId })).status).toBe(200);
     expect((await post(path, { evidenceId })).status).toBe(200);
     expect(await (await get(companyPath)).json()).toMatchObject({ companies: [{ id: org, pending: 1 }, { id: otherOrg, pending: 1 }], files: [{ id: notices.files[1].id }] });
     expect((await get(`${uploadA}&id=${evidenceId}`)).status).toBe(200);
+    identity({ authUserId: "owner-a", userEmail: "owner-a@example.test" });
+    expect((await (await get(`/dossier?organizationId=${org}`)).json()).requirements).toContainEqual(
+      expect.objectContaining({ id: requirementId, evidenceReview: { status: "en_revision", round: 0, note: null } }),
+    );
     identity(administrator);
     expect(await (await get(companyPath)).json()).toMatchObject({ companies: [{ id: org, pending: 2 }, { id: otherOrg, pending: 1 }] });
     const otherInbox = await (await get(`${path}?organizationId=${otherOrg}`)).json();
@@ -393,7 +398,7 @@ describe("private certification dossier", () => {
     identity(auditor);
     expect((await next("aprobado")).status).toBe(409);
     expect((await next("en_revision", 0, { requirementId: secondRequirementId })).status).toBe(409);
-    expect((await next("en_revision")).status).toBe(200);
+    expect((await post("/evidence-notifications", { evidenceId: original.id })).status).toBe(200);
     expect(await state()).toEqual({ status: "en_revision", round: 0, note: null });
     identity(invitee);
     expect((await post(uploadPath, pdf())).status).toBe(409);
@@ -409,18 +414,28 @@ describe("private certification dossier", () => {
     expect(await state()).toEqual({ status: "cargado", round: 1, note: null });
     expect((await post(`${uploadPath}&round=1`, pdf())).status).toBe(409);
 
+    identity(administrator);
+    expect((await post("/evidence-notifications", { evidenceId: original.id })).status).toBe(200);
+    expect(await state()).toEqual({ status: "cargado", round: 1, note: null });
     identity(auditor);
     const inbox = await (await get(`/evidence-notifications?organizationId=${org}`)).json();
     expect(inbox.files).toEqual(expect.arrayContaining([expect.objectContaining({ requirementId, round: 1, fileName: "correccion-1.pdf" })]));
     expect((await next("en_revision", 0)).status).toBe(409);
-    expect((await next("en_revision", 1)).status).toBe(200);
+    const corrected = inbox.files.find((file: { requirementId: string; round: number }) => file.requirementId === requirementId && file.round === 1);
+    expect((await post("/evidence-notifications", { evidenceId: corrected.id })).status).toBe(200);
+    expect(await state()).toEqual({ status: "en_revision", round: 1, note: null });
     expect((await next("correcciones", 1)).status).toBe(200);
+    identity(administrator);
+    expect((await post("/evidence-notifications", { evidenceId: corrected.id })).status).toBe(200);
+    expect(await state()).toEqual({ status: "correcciones", round: 1, note: null });
     identity(invitee);
     expect((await post(`${uploadPath}&round=2`, new File([fixture], "correccion-2.pdf"))).status).toBe(200);
     identity(administrator);
     expect((await next("en_revision", 2)).status).toBe(200);
     expect((await next("aprobado", 1)).status).toBe(409);
     expect((await next("aprobado", 2)).status).toBe(200);
+    const approvedFile = (await (await get(dossierPath)).json()).evidenceFiles.find((file: { requirementId: string; round: number }) => file.requirementId === requirementId && file.round === 2);
+    expect((await post("/evidence-notifications", { evidenceId: approvedFile.id })).status).toBe(200);
     expect(await state(requirementId, `/dossier?organizationId=${otherOrg}`)).toBeNull();
     identity(invitee);
     expect(await state()).toEqual({ status: "aprobado", round: 2, note: null });

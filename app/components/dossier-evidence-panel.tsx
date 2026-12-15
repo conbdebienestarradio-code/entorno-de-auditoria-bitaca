@@ -143,7 +143,7 @@ export default function DossierEvidencePanel({ organizationId, dossierId, requir
       event.preventDefault();
       decide("correcciones", String(new FormData(event.currentTarget).get("note") ?? ""));
     }}>
-      <label htmlFor={`${formId}-note`}>Indicaciones de corrección (opcional)</label>
+      <label htmlFor={`${formId}-note`}>Comentario para la empresa (opcional)</label>
       <textarea id={`${formId}-note`} name="note" rows={3} maxLength={1000} disabled={pending} />
       <div className="dossier-evidence-actions">
         <button className="primary-button small" type="submit" disabled={pending}>Solicitar correcciones</button>
@@ -151,7 +151,7 @@ export default function DossierEvidencePanel({ organizationId, dossierId, requir
       </div>
     </form> : <div className="dossier-evidence-actions">
       <button className="primary-button small" type="button" disabled={pending} onClick={() => decide("aprobado")}>Aprobar requisito</button>
-      <button className="outline-button small" type="button" disabled={pending} onClick={() => setShowCorrectionForm(true)}>Aplicar correcciones</button>
+      <button className="outline-button small" type="button" disabled={pending} onClick={() => setShowCorrectionForm(true)}>No aprobar</button>
     </div>)}
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="registration-notice" role="status">{notice}</p>}

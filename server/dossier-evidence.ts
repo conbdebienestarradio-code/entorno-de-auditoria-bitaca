@@ -53,9 +53,9 @@ export async function requireEvidenceReviewer(event: H3Event, write = false) {
   return session;
 }
 
-export function reviewableEvidence(condition?: SQL) {
+export function reviewableEvidence(condition?: SQL, db: Pick<ReturnType<typeof getDb>, "select"> = getDb()) {
   const { dossierEvidence: evidence, dossierRequirements: assignments, requirements, dossiers, organizations } = schema;
-  return getDb().select({
+  return db.select({
     id: evidence.id,
     dossierId: evidence.dossierId,
     requirementId: evidence.requirementId,
