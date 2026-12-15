@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { H3 } from "h3";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { actaEvidenceLimitMb, actaRequirementId, evidenceBytesPerMb, evidencePartBytes, evidenceRequestBytes } from "../app/lib/dossier-evidence";
 import dashboard from "../actions/get-certification-dashboard";
 import createOrganization from "../actions/create-organization";
 import accountRoles from "../actions/get-current-user-roles";
@@ -833,6 +835,78 @@ describe("private certification dossier", () => {
       .rejects.toMatchObject({ code: "23514", constraint: "cbdb_certification_tariffs_published_fixed_check" });
     expect(await getPublishedCertificationTariffs.run({})).toEqual(published);
   });
+
+  it("accepts only complete actas up to 25 MB and lets auditors download every byte", async () => {
+    const organizationId = crypto.randomUUID();
+    const dossierId = crypto.randomUUID();
+    const owner = { authUserId: "acta-owner", userEmail: "acta-owner@example.test" };
+    await db.insert(schema.organizations).values({ id: organizationId, name: "Empresa de prueba del acta", ownerEmail: owner.userEmail, annualRevenue: "100000" });
+    await db.insert(schema.dossiers).values({ id: dossierId, organizationId });
+    await db.insert(schema.dossierRequirements).values([actaRequirementId, "fixture"].map((requirementId) => ({ dossierId, requirementId, required: true, updatedBy: auditor.userEmail })));
+    const path = evidencePath(organizationId, dossierId, actaRequirementId);
+    const size = actaEvidenceLimitMb * evidenceBytesPerMb;
+    const bytes = Buffer.alloc(size, 0x2a);
+    bytes.write(fixture);
+    bytes.write("fin del acta", size - 12);
+    const uploadId = crypto.randomUUID();
+    function sendPart(part: number, { target = path, total = size, id = uploadId, round = 0 } = {}) {
+      const offset = part * evidencePartBytes;
+      return post(`${target}&uploadId=${id}&part=${part}&totalBytes=${total}&round=${round}`, new File([bytes.subarray(offset, Math.min(total, offset + evidencePartBytes))], "acta.pdf", { type: "application/pdf" }));
+    }
+    identity(owner);
+    const statePath = `/dossier?organizationId=${organizationId}`;
+    const before = await (await get(statePath)).json();
+    expect(before.requirements).toContainEqual(expect.objectContaining({ id: actaRequirementId, maxFileSizeMb: 25 }));
+    expect((await sendPart(0, { total: size + 1 })).status).toBe(413);
+    expect((await sendPart(0, { target: evidencePath(organizationId, dossierId) })).status).toBe(413);
+    expect((await sendPart(1)).status).toBe(409);
+    expect((await sendPart(0)).status).toBe(200);
+    expect((await sendPart(2)).status).toBe(409);
+    expect((await (await get(statePath)).json()).evidenceFiles).toEqual([]);
+    identity(auditor);
+    const noticesPath = `/evidence-notifications?organizationId=${organizationId}`;
+    expect((await (await get(noticesPath)).json()).files).toEqual([]);
+    expect((await sendPart(1)).status).toBe(404);
+    identity(owner);
+    for (let part = 1; part * evidencePartBytes < size; part++) {
+      expect((await sendPart(part)).status, `part ${part}`).toBe(200);
+    }
+    expect(await db.select().from(schema.dossierEvidenceUploads).where(eq(schema.dossierEvidenceUploads.dossierId, dossierId))).toEqual([]);
+    const { evidenceFiles } = await (await get(statePath)).json();
+    expect(evidenceFiles).toMatchObject([{ requirementId: actaRequirementId, fileName: "acta.pdf", round: 0 }]);
+    const filePath = `${path}&id=${evidenceFiles[0].id}`;
+    identity(member);
+    expect((await get(`${filePath}&part=0`)).status).toBe(404);
+    identity(auditor);
+    expect((await (await get(noticesPath)).json()).files).toMatchObject([{ id: evidenceFiles[0].id, fileName: "acta.pdf" }]);
+    expect((await get(filePath)).status).toBe(409);
+    const digest = createHash("sha256");
+    for (let part = 0; part * evidencePartBytes < size; part++) {
+      const response = await get(`${filePath}&part=${part}`);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(response.headers.get("x-evidence-parts")).toBe(String(Math.ceil(size / evidencePartBytes)));
+      const content = Buffer.from(await response.arrayBuffer());
+      expect(content.length).toBeLessThanOrEqual(evidenceRequestBytes);
+      digest.update(content);
+    }
+    expect(digest.digest("hex")).toBe(createHash("sha256").update(bytes).digest("hex"));
+
+    const review = { organizationId, dossierId, requirementId: actaRequirementId, round: 0, fileCount: 1 };
+    expect((await post("/evidence-review", { ...review, status: "en_revision" })).status).toBe(200);
+    identity(owner);
+    expect((await sendPart(0, { total: 10_240_000 })).status).toBe(409);
+    identity(auditor);
+    expect((await post("/evidence-review", { ...review, status: "correcciones" })).status).toBe(200);
+    identity(owner);
+    const correction = { total: 10_240_000, id: crypto.randomUUID(), round: 1 };
+    for (let part = 0; part * evidencePartBytes < correction.total; part++) {
+      expect((await sendPart(part, correction)).status).toBe(200);
+    }
+    const corrected = await (await get(statePath)).json();
+    expect(corrected.evidenceFiles.map(({ round }: { round: number }) => round)).toEqual([0, 1]);
+    expect(corrected.requirements).toContainEqual(expect.objectContaining({ id: actaRequirementId, evidenceReview: { status: "cargado", round: 1, note: null } }));
+  }, 45_000);
 
   it("accepts a PDF for each active catalog requirement assigned to a company", async () => {
     const organizationId = crypto.randomUUID();

@@ -2,6 +2,8 @@ import { recheckSessionAfterUnauthorized } from "@agent-native/core/client/use-s
 import { useId, useState, type FormEvent } from "react";
 
 import type { getCertificationDashboard } from "../../actions/get-certification-dashboard";
+import { evidenceBytesPerMb, evidenceLimitMb, evidencePartBytes, evidenceRequestBytes } from "../lib/dossier-evidence";
+import DossierEvidenceDownload from "./dossier-evidence-download";
 
 type Dashboard = Awaited<ReturnType<typeof getCertificationDashboard>>;
 type Requirement = Dashboard["requirements"][number];
@@ -33,12 +35,11 @@ export default function DossierEvidencePanel({ organizationId, dossierId, requir
   const [showCorrectionForm, setShowCorrectionForm] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const formId = useId();
-  const maxMb = Math.min(4, requirement.maxFileSizeMb);
-  const bytesPerMb = 1024 * 1024;
-  const selectedSize = selectedFile && new Intl.NumberFormat("es", { maximumFractionDigits: 2 }).format(Math.ceil(selectedFile.size / bytesPerMb * 100) / 100);
+  const maxMb = evidenceLimitMb(requirement.id, requirement.maxFileSizeMb);
+  const selectedSize = selectedFile && new Intl.NumberFormat("es", { maximumFractionDigits: 2 }).format(Math.ceil(selectedFile.size / evidenceBytesPerMb * 100) / 100);
   const fileError = selectedFile?.size === 0
     ? "El archivo está vacío. Selecciona otro archivo."
-    : selectedFile && selectedFile.size > maxMb * bytesPerMb
+    : selectedFile && selectedFile.size > maxMb * evidenceBytesPerMb
       ? `El archivo supera el límite de ${maxMb} MB. Reduce su tamaño o selecciona otro archivo.`
       : "";
   const scope = { organizationId, dossierId, requirementId: requirement.id };
@@ -52,22 +53,25 @@ export default function DossierEvidencePanel({ organizationId, dossierId, requir
   const openForUpload = status === "pendiente" || status === "cargado" || needsCorrection;
   const canAttach = needsCorrection || currentFiles.length < requirement.maxFiles;
 
-  async function submit(url: string, request: RequestInit, successMessage: string, onSuccess?: () => void) {
+  async function post(url: string, request: RequestInit, isUpload = false) {
+    const response = await fetch(url, { ...request, method: "POST" });
+    if (response.status === 401) recheckSessionAfterUnauthorized();
+    if (response.ok) return;
+    if (response.status === 409) await onUpdated();
+    if (response.status === 413 && isUpload) {
+      throw new Error("El servidor rechazó el archivo por su tamaño. Reduce su tamaño e inténtalo de nuevo.");
+    }
+    const payload = response.status < 500 ? await response.json().catch(() => null) : null;
+    throw new Error(payload?.statusMessage ?? payload?.message ?? (isUpload ? "No se pudo enviar el archivo a revisión. Inténtalo de nuevo." : "No se pudo guardar el cambio."));
+  }
+
+  async function submit(save: () => Promise<void>, successMessage: string, onSuccess?: () => void) {
     if (pending) return;
     setPending(true);
     setError("");
     setNotice("");
     try {
-      const response = await fetch(url, { ...request, method: "POST" });
-      if (response.status === 401) recheckSessionAfterUnauthorized();
-      if (!response.ok) {
-        if (response.status === 409) await onUpdated();
-        if (response.status === 413 && request.body instanceof File) {
-          throw new Error("El servidor rechazó el archivo por su tamaño. Reduce su tamaño e inténtalo de nuevo.");
-        }
-        const payload = response.status < 500 ? await response.json().catch(() => null) : null;
-        throw new Error(payload?.statusMessage ?? payload?.message ?? (request.body instanceof File ? "No se pudo enviar el archivo a revisión. Inténtalo de nuevo." : "No se pudo guardar el cambio."));
-      }
+      await save();
       onSuccess?.();
       await onUpdated();
       setNotice(successMessage);
@@ -82,8 +86,18 @@ export default function DossierEvidencePanel({ organizationId, dossierId, requir
     event.preventDefault();
     if (!selectedFile || fileError) return;
     const form = event.currentTarget;
-    void submit(`${path}&round=${needsCorrection ? round + 1 : round}`, {
-      headers: { "X-Evidence-Name": encodeURIComponent(selectedFile.name) }, body: selectedFile,
+    const url = `${path}&round=${needsCorrection ? round + 1 : round}`;
+    const headers = { "X-Evidence-Name": encodeURIComponent(selectedFile.name) };
+    void submit(async () => {
+      if (selectedFile.size <= evidenceRequestBytes) {
+        await post(url, { headers, body: selectedFile }, true);
+        return;
+      }
+      const uploadId = crypto.randomUUID();
+      for (let part = 0, start = 0; start < selectedFile.size; part++, start += evidencePartBytes) {
+        const body = selectedFile.slice(start, start + evidencePartBytes);
+        await post(`${url}&uploadId=${uploadId}&part=${part}&totalBytes=${selectedFile.size}`, { headers, body }, true);
+      }
     }, needsCorrection ? "Corrección cargada. Auditoría recibió un nuevo aviso." : "Evidencia cargada. Auditoría recibió un aviso.", () => {
       form.reset();
       setSelectedFile(null);
@@ -91,17 +105,17 @@ export default function DossierEvidencePanel({ organizationId, dossierId, requir
   }
 
   function decide(status: "en_revision" | "aprobado" | "correcciones", note?: string) {
-    void submit("/api/dossier-evidence-review", {
+    void submit(() => post("/api/dossier-evidence-review", {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...scope, status, round, fileCount: currentFiles.length, note }),
-    }, {
+    }), {
       en_revision: "El requisito está en revisión.",
       aprobado: "Requisito aprobado.",
       correcciones: "Correcciones solicitadas. La empresa ya puede cargar una nueva versión.",
     }[status], () => setShowCorrectionForm(false));
   }
 
-  const fileLink = (file: Dashboard["evidenceFiles"][number]) => <a href={`${path}&id=${encodeURIComponent(file.id)}`}>{file.fileName}</a>;
+  const fileLink = (file: Dashboard["evidenceFiles"][number]) => <DossierEvidenceDownload path={`${path}&id=${encodeURIComponent(file.id)}`} requirementId={requirement.id} fileName={file.fileName} />;
 
   return <section className="evidence-slot dossier-evidence" aria-label={`Evidencias de ${requirement.code}`} aria-busy={pending}>
     {currentFiles.length ? <ul className="dossier-access-list" aria-label={needsCorrection ? "Archivos por corregir" : "Archivos del envío actual"}>

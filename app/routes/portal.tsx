@@ -12,6 +12,7 @@ import BitaReportPanel from "@/components/bita-report-panel";
 import BitaRequirementsPanel from "@/components/bita-requirements-panel";
 import RifDocumentPanel from "@/components/rif-document-panel";
 import DossierEvidencePanel, { DossierEvidenceStatus } from "@/components/dossier-evidence-panel";
+import DossierEvidenceDownload from "@/components/dossier-evidence-download";
 import DossierInvitationsPanel from "@/components/dossier-invitations-panel";
 import PaymentWorkspace, { paymentStatusLabels } from "@/components/payment-workspace";
 import { formatBitaReportScore, uploadBitaReport } from "@/lib/bita-report";
@@ -638,7 +639,7 @@ export default function HomeRoute() {
                   <div><strong>{file.fileName}</strong><small>{file.area} · {file.requirementCode} · {file.requirementTitle}{file.round > 0 ? ` · Corrección ${file.round}` : ""}</small></div>
                   <div className="audit-evidence-actions">
                     <button className="outline-button small" type="button" onClick={() => openDossierRequirement(file.requirementId)}>Revisar requisito</button>
-                    <a className="outline-button small" href={`/api/dossier-evidence?${params}`} aria-label={`Descargar ${file.fileName}`}><IconDownload size={16} /> Descargar</a>
+                    <DossierEvidenceDownload className="outline-button small" path={`/api/dossier-evidence?${params}`} requirementId={file.requirementId} fileName={file.fileName} label={`Descargar ${file.fileName}`}><IconDownload size={16} /> Descargar</DossierEvidenceDownload>
                     <button className="text-action" type="button" disabled={markEvidenceSeen.isPending} aria-label={`Marcar como visto: ${file.fileName}`} onClick={() => markEvidenceSeen.mutate({ evidenceId: file.id, organizationId: organization.id })}>Marcar como visto</button>
                   </div>
                 </li>;

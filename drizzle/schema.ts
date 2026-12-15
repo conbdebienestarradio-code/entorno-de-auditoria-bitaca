@@ -225,6 +225,26 @@ export const dossierEvidence = pgTable(
   ],
 ).enableRLS();
 
+export const dossierEvidenceUploads = pgTable(
+  "cbdb_dossier_evidence_uploads",
+  {
+    dossierId: text("dossier_id").notNull(),
+    requirementId: text("requirement_id").notNull(),
+    accountId: text("account_id").notNull(),
+    uploadId: text("upload_id").notNull(),
+    round: integer("round").notNull(),
+    fileName: text("file_name").notNull(),
+    fileSize: integer("file_size").notNull(),
+    nextPart: integer("next_part").notNull(),
+    fileBase64: text("file_base64").notNull(),
+    expiresAt: text("expires_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.dossierId, table.requirementId, table.accountId] }),
+    foreignKey({ columns: [table.dossierId, table.requirementId], foreignColumns: [dossierRequirements.dossierId, dossierRequirements.requirementId], name: "cbdb_dossier_evidence_uploads_assignment_fk" }).onDelete("cascade"),
+  ],
+).enableRLS();
+
 export const dossierEvidenceNotificationReads = pgTable(
   "cbdb_dossier_evidence_notification_reads",
   {

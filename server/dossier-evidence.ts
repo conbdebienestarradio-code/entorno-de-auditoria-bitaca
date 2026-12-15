@@ -7,7 +7,6 @@ import { acceptedInvitationsForAccount } from "./dossier-invitations";
 import { getPortalRoles } from "./portal-roles";
 import { getSupabaseSession, isSameOriginAuthRequest } from "./supabase-auth";
 
-export const maxEvidenceBytes = 4 * 1024 * 1024;
 export const evidenceScope = z.object({ organizationId: z.uuid(), dossierId: z.uuid(), requirementId: z.string().min(1).max(160) });
 
 export function evidenceRound(dossierId: string, requirementId: string, round: number) {
@@ -26,10 +25,10 @@ export async function requireEvidenceAccess(event: H3Event, scope: z.infer<typeo
     .from(dossiers).innerJoin(organizations, eq(organizations.id, dossiers.organizationId))
     .leftJoin(dossierInvitations, and(eq(dossierInvitations.dossierId, dossiers.id), acceptedInvitationsForAccount(session.email, session.authUserId)))
     .where(and(eq(dossiers.id, scope.dossierId), eq(dossiers.organizationId, scope.organizationId))).limit(1);
-  if (dossier && (dossier.ownerEmail.toLowerCase() === session.email.toLowerCase() || dossier.member)) return session.email;
+  if (dossier && (dossier.ownerEmail.toLowerCase() === session.email.toLowerCase() || dossier.member)) return session;
   if (dossier && !write) {
     const roles = await getPortalRoles(session);
-    if (roles.includes("auditor") || roles.includes("admin")) return session.email;
+    if (roles.includes("auditor") || roles.includes("admin")) return session;
   }
   throw createError({ statusCode: 404, statusMessage: "No se encontró un expediente accesible." });
 }
