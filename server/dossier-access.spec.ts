@@ -270,6 +270,34 @@ describe("private certification dossier", () => {
     expect((await post(evidencePath(), pdf())).status).toBe(404);
   });
 
+  it("accepts evidence at the size limit and rejects empty PDFs and files over either limit", async () => {
+    const requirementId = "evidence-size-fixture";
+    const smallerRequirementId = "evidence-size-small-fixture";
+    await db.insert(schema.requirements).values([requirementId, smallerRequirementId].map((id) => ({
+      id, code: id, area: "Gobernanza", title: "Acta constitutiva", instructions: "Adjunta el acta", requestedEvidence: "PDF", maxFileSizeMb: id === requirementId ? 20 : 1,
+    })));
+    await db.insert(schema.dossierRequirements).values([requirementId, smallerRequirementId].map((id) => ({
+      dossierId: dossier, requirementId: id, required: true, updatedBy: auditor.userEmail,
+    })));
+    const fourMb = 4 * 1024 * 1024;
+    const sizedPdf = (size: number) => new File([fixture, new Uint8Array(size - fixture.length)], "acta.pdf", { type: "application/pdf" });
+    const path = evidencePath(org, dossier, requirementId);
+    identity({ authUserId: "owner-a", userEmail: "owner-a@example.test" });
+    expect((await post(path, pdf(""))).status).toBe(400);
+    expect((await post(path, sizedPdf(fourMb + 1))).status).toBe(413);
+    expect((await post(evidencePath(org, dossier, smallerRequirementId), sizedPdf(1024 * 1024 + 1))).status).toBe(413);
+    expect((await post(path, sizedPdf(fourMb))).status).toBe(200);
+    const { evidenceFiles } = await (await get(`/dossier?organizationId=${org}`)).json();
+    expect(evidenceFiles.filter((file: { requirementId: string }) => [requirementId, smallerRequirementId].includes(file.requirementId))).toMatchObject([
+      { requirementId, fileName: "acta.pdf" },
+    ]);
+    identity(auditor);
+    const notices = await (await get(`/evidence-notifications?organizationId=${org}`)).json();
+    expect(notices.files).toEqual(expect.arrayContaining([expect.objectContaining({ requirementId, fileName: "acta.pdf" })]));
+    await db.delete(schema.dossierRequirements).where(inArray(schema.dossierRequirements.requirementId, [requirementId, smallerRequirementId]));
+    await db.delete(schema.requirements).where(inArray(schema.requirements.id, [requirementId, smallerRequirementId]));
+  });
+
   it("counts each accepted evidence upload per company and marks it seen only for the reviewing account", async () => {
     const path = "/evidence-notifications";
     const companyPath = `${path}?organizationId=${org}`;
@@ -805,4 +833,26 @@ describe("private certification dossier", () => {
       .rejects.toMatchObject({ code: "23514", constraint: "cbdb_certification_tariffs_published_fixed_check" });
     expect(await getPublishedCertificationTariffs.run({})).toEqual(published);
   });
+
+  it("accepts a PDF for each active catalog requirement assigned to a company", async () => {
+    const organizationId = crypto.randomUUID();
+    const dossierId = crypto.randomUUID();
+    const owner = { authUserId: "catalog-owner", userEmail: "catalog-owner@example.test" };
+    const catalog = (await db.select({ id: schema.requirements.id, code: schema.requirements.code }).from(schema.requirements)
+      .where(eq(schema.requirements.active, true))).filter(({ code }) => /^(GOB|TRA|CLI|COM|AMB)-\d+$/.test(code));
+    expect(catalog.length).toBeGreaterThan(0);
+    await db.insert(schema.organizations).values({ id: organizationId, name: "Empresa de prueba del catálogo", ownerEmail: owner.userEmail, annualRevenue: "100000" });
+    await db.insert(schema.dossiers).values({ id: dossierId, organizationId });
+    await db.insert(schema.dossierRequirements).values(catalog.map(({ id }) => ({ dossierId, requirementId: id, required: true, updatedBy: auditor.userEmail })));
+    identity(owner);
+    for (const { id, code } of catalog) {
+      const response = await post(evidencePath(organizationId, dossierId, id), bitaPdf("64"));
+      expect(response.status, code).toBe(200);
+    }
+    const { evidenceFiles } = await (await get(`/dossier?organizationId=${organizationId}`)).json();
+    expect(evidenceFiles.map(({ requirementId }: { requirementId: string }) => requirementId).sort()).toEqual(catalog.map(({ id }) => id).sort());
+    identity(auditor);
+    const { companies } = await (await get(`/evidence-notifications?organizationId=${organizationId}`)).json();
+    expect(companies).toContainEqual({ id: organizationId, name: "Empresa de prueba del catálogo", pending: catalog.length });
+  }, 20_000);
 });

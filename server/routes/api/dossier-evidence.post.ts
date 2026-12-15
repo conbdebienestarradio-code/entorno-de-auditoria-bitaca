@@ -33,8 +33,8 @@ export default defineEventHandler(async (event) => {
     if (!assignment) throw createError({ statusCode: 404, statusMessage: "Este requisito no está solicitado en el expediente." });
     const formats = assignment.formats.toLowerCase().split(/[^a-z0-9]+/);
     const allowed = formats.includes(extension) || (extension === "jpeg" && formats.includes("jpg")) || (extension === "jpg" && formats.includes("jpeg"));
-    const cap = Math.min(4, assignment.maxSize);
-    if (!allowed || bytes.length > cap * 1024 * 1024) throw createError({ statusCode: 400, statusMessage: `Usa uno de estos formatos: ${assignment.formats}. Máximo ${cap} MB.` });
+    if (bytes.length > assignment.maxSize * 1024 * 1024) throw createError({ statusCode: 413, statusMessage: `El archivo supera el límite de ${assignment.maxSize} MB para este requisito.` });
+    if (!allowed) throw createError({ statusCode: 400, statusMessage: `Usa uno de estos formatos: ${assignment.formats}.` });
     const reviewKey = and(eq(dossierEvidenceReviews.dossierId, dossierId), eq(dossierEvidenceReviews.requirementId, requirementId));
     const [review] = await tx.select().from(dossierEvidenceReviews).where(reviewKey);
     if (review?.status === "en_revision" || review?.status === "aprobado") {

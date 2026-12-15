@@ -31,8 +31,16 @@ export default function DossierEvidencePanel({ organizationId, dossierId, requir
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [showCorrectionForm, setShowCorrectionForm] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const formId = useId();
   const maxMb = Math.min(4, requirement.maxFileSizeMb);
+  const bytesPerMb = 1024 * 1024;
+  const selectedSize = selectedFile && new Intl.NumberFormat("es", { maximumFractionDigits: 2 }).format(Math.ceil(selectedFile.size / bytesPerMb * 100) / 100);
+  const fileError = selectedFile?.size === 0
+    ? "El archivo está vacío. Selecciona otro archivo."
+    : selectedFile && selectedFile.size > maxMb * bytesPerMb
+      ? `El archivo supera el límite de ${maxMb} MB. Reduce su tamaño o selecciona otro archivo.`
+      : "";
   const scope = { organizationId, dossierId, requirementId: requirement.id };
   const path = `/api/dossier-evidence?${new URLSearchParams(scope)}`;
   const review = requirement.evidenceReview;
@@ -54,8 +62,11 @@ export default function DossierEvidencePanel({ organizationId, dossierId, requir
       if (response.status === 401) recheckSessionAfterUnauthorized();
       if (!response.ok) {
         if (response.status === 409) await onUpdated();
-        const payload = await response.json().catch(() => null);
-        throw new Error(payload?.statusMessage ?? (response.status === 413 ? `El archivo supera ${maxMb} MB.` : "No se pudo guardar el cambio."));
+        if (response.status === 413 && request.body instanceof File) {
+          throw new Error("El servidor rechazó el archivo por su tamaño. Reduce su tamaño e inténtalo de nuevo.");
+        }
+        const payload = response.status < 500 ? await response.json().catch(() => null) : null;
+        throw new Error(payload?.statusMessage ?? payload?.message ?? (request.body instanceof File ? "No se pudo enviar el archivo a revisión. Inténtalo de nuevo." : "No se pudo guardar el cambio."));
       }
       onSuccess?.();
       await onUpdated();
@@ -69,16 +80,14 @@ export default function DossierEvidencePanel({ organizationId, dossierId, requir
 
   function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!selectedFile || fileError) return;
     const form = event.currentTarget;
-    const file = new FormData(form).get("evidence");
-    if (!(file instanceof File) || !file.size || file.size > maxMb * 1024 * 1024) {
-      setNotice("");
-      setError(`Selecciona un archivo de hasta ${maxMb} MB.`);
-      return;
-    }
     void submit(`${path}&round=${needsCorrection ? round + 1 : round}`, {
-      headers: { "X-Evidence-Name": encodeURIComponent(file.name) }, body: file,
-    }, needsCorrection ? "Corrección cargada. Auditoría recibió un nuevo aviso." : "Evidencia cargada. Auditoría recibió un aviso.", () => form.reset());
+      headers: { "X-Evidence-Name": encodeURIComponent(selectedFile.name) }, body: selectedFile,
+    }, needsCorrection ? "Corrección cargada. Auditoría recibió un nuevo aviso." : "Evidencia cargada. Auditoría recibió un aviso.", () => {
+      form.reset();
+      setSelectedFile(null);
+    });
   }
 
   function decide(status: "en_revision" | "aprobado" | "correcciones", note?: string) {
@@ -104,9 +113,16 @@ export default function DossierEvidencePanel({ organizationId, dossierId, requir
     {needsCorrection && <div className="dossier-evidence-correction"><strong>Correcciones solicitadas</strong>{review?.note && <p>{review.note}</p>}<p>{canUpload ? "Adjunta una nueva versión para que Auditoría vuelva a revisarla." : "En espera de que la empresa cargue una nueva versión."}</p></div>}
     {canUpload && openForUpload && (canAttach ? <form className="dossier-evidence-form" onSubmit={upload}>
       <label htmlFor={`${formId}-evidence`}>{needsCorrection ? "Cargar archivo corregido" : "Adjuntar evidencia"}</label>
-      <input id={`${formId}-evidence`} name="evidence" type="file" accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png" required disabled={pending} />
-      <small>{requirement.acceptedFormats} · Hasta {maxMb} MB por archivo</small>
-      <button className="primary-button small" type="submit" disabled={pending}>{pending ? "Cargando…" : needsCorrection ? "Enviar corrección" : "Enviar para revisión"}</button>
+      <input id={`${formId}-evidence`} name="evidence" type="file" accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png" required disabled={pending}
+        aria-invalid={Boolean(fileError)} aria-describedby={`${formId}-file-help${fileError ? ` ${formId}-file-error` : ""}`}
+        onChange={(event) => {
+          setSelectedFile(event.currentTarget.files?.[0] ?? null);
+          setNotice("");
+          setError("");
+        }} />
+      <small id={`${formId}-file-help`}>{requirement.acceptedFormats} · Hasta {maxMb} MB por archivo{selectedSize && <> · Tamaño seleccionado: {selectedSize} MB</>}</small>
+      {fileError && <p id={`${formId}-file-error`} className="form-error" role="alert">{fileError}</p>}
+      <button className="primary-button small" type="submit" disabled={pending || !selectedFile || Boolean(fileError)}>{pending ? "Cargando…" : needsCorrection ? "Enviar corrección" : "Enviar para revisión"}</button>
     </form> : <p>Se alcanzó el límite de archivos para este envío.</p>)}
     {canReview && status === "cargado" && <div className="dossier-evidence-actions"><button className="outline-button small" type="button" disabled={pending} onClick={() => decide("en_revision")}>Iniciar revisión</button></div>}
     {canReview && status === "en_revision" && (showCorrectionForm ? <form className="dossier-evidence-form" onSubmit={(event) => {
