@@ -9,7 +9,15 @@ export type BitaReportSummary = {
 };
 
 export function formatBitaReportScore(score: string | null) {
-  return score === "64" ? "64 / Desarrollada" : score;
+  const parts = score?.trim().match(/^(\d+)(?:[.,](\d+))?$/);
+  if (!parts) return score;
+  const integerPart = Number(parts[1]);
+  if (integerPart > 100 || (integerPart === 100 && /[1-9]/.test(parts[2] ?? ""))) return score;
+  const level = integerPart < 50 ? "Iniciante"
+    : integerPart < 70 ? "Desarrollada"
+    : integerPart < 85 ? "Avanzada"
+    : "Líder";
+  return `${score} / ${level}`;
 }
 
 export async function uploadBitaReport(organizationId: string, file: File) {
