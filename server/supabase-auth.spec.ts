@@ -2,6 +2,7 @@ import { H3, type H3Event } from "h3";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import portalAuth from "./middleware/auth";
+import portalLogin from "./routes/api/auth/supabase/login.post";
 import { getSupabaseSession, signInWithSupabase } from "./supabase-auth";
 
 vi.mock("@agent-native/core/server", () => ({
@@ -17,6 +18,7 @@ const email = "test@example.test";
 const user = { id: "test-user", email, email_confirmed_at: "2026-01-01T00:00:00Z" };
 const api = new H3()
   .post("/login", (event) => signInWithSupabase(event, email, "fixture"))
+  .post("/portal-login", portalLogin)
   .get("/portal", portalAuth)
   .get("/session", async (event) => {
     const [session] = await Promise.all([getSupabaseSession(event), getSupabaseSession(event)]);
@@ -40,6 +42,49 @@ const upstream = vi.fn<typeof fetch>();
 afterEach(() => {
   upstream.mockReset();
   vi.unstubAllGlobals();
+});
+
+function submitLogin(password: string, fetchSite = "same-origin") {
+  return api.fetch(new Request("https://portal.example.test/portal-login", {
+    method: "POST",
+    headers: { "content-type": "application/json", "sec-fetch-site": fetchSite },
+    body: JSON.stringify({ email: ` ${email.toUpperCase()} `, password }),
+  }));
+}
+
+describe("Supabase portal login", () => {
+  it("passes an existing password unchanged and issues a session on success", async () => {
+    vi.stubGlobal("fetch", upstream);
+    upstream.mockResolvedValueOnce(refreshedTokens());
+    const password = " Paß1! ";
+    const response = await submitLogin(password);
+    expect(await response.json()).toEqual({ ok: true });
+    expect(response.headers.get("set-cookie")).toContain("cbdb_supabase_session=");
+    expect(JSON.parse(String(upstream.mock.calls[0][1]?.body))).toEqual({ email, password });
+  });
+
+  it.each([
+    [400, { code: "invalid_credentials" }, 401, "invalid_credentials", "No se pudo iniciar sesión con esas credenciales."],
+    [400, { error_code: "email_not_confirmed" }, 403, "email_not_confirmed", "Confirma tu correo con el enlace de registro antes de iniciar sesión."],
+    [400, { code: "user_banned" }, 401, "invalid_credentials", "No se pudo iniciar sesión con esas credenciales."],
+    [429, {}, 429, "rate_limited", "Intenta nuevamente en unos minutos."],
+    [502, {}, 503, "supabase_service_error", "El servicio de acceso no está disponible temporalmente."],
+    [401, { message: "Invalid API key" }, 503, "supabase_service_error", "El servicio de acceso no está disponible temporalmente."],
+    [400, { code: "email_provider_disabled" }, 503, "supabase_service_error", "El servicio de acceso no está disponible temporalmente."],
+  ])("maps Supabase rejection %i %o to %i %s", async (providerStatus, payload, status, code, error) => {
+    vi.stubGlobal("fetch", upstream);
+    upstream.mockResolvedValueOnce(Response.json(payload, { status: providerStatus }));
+    const response = await submitLogin("fixture");
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ code, error });
+    expect(response.headers.has("set-cookie")).toBe(false);
+  });
+
+  it("blocks cross-origin requests before contacting Supabase", async () => {
+    vi.stubGlobal("fetch", upstream);
+    expect((await submitLogin("fixture", "cross-site")).status).toBe(403);
+    expect(upstream).not.toHaveBeenCalled();
+  });
 });
 
 describe("Supabase portal sessions", () => {

@@ -28,11 +28,21 @@ export default defineEventHandler(async (event) => {
       return { ok: true };
     }
     console.warn("[supabase-auth] Sign-in rejected", { status: result.status, errorCode: result.errorCode });
-    setResponseStatus(event, result.status === 429 ? 429 : result.status >= 500 ? 503 : 401);
-    return {
-      error: result.status === 429 ? "Intenta nuevamente en unos minutos." : "No se pudo iniciar sesión con esas credenciales.",
-      code: result.status >= 500 ? "supabase_service_error" : result.status === 429 ? "rate_limited" : "invalid_credentials",
-    };
+    if (result.status === 429) {
+      setResponseStatus(event, 429);
+      return { error: "Intenta nuevamente en unos minutos.", code: "rate_limited" };
+    }
+    if (result.errorCode === "email_not_confirmed") {
+      setResponseStatus(event, 403);
+      return { error: "Confirma tu correo con el enlace de registro antes de iniciar sesión.", code: "email_not_confirmed" };
+    }
+    if (result.status >= 500 || result.status === 404 || result.errorCode === "email_provider_disabled" ||
+      ((result.status === 401 || result.status === 403) && result.errorCode === "unknown")) {
+      setResponseStatus(event, 503);
+      return { error: "El servicio de acceso no está disponible temporalmente.", code: "supabase_service_error" };
+    }
+    setResponseStatus(event, 401);
+    return { error: "No se pudo iniciar sesión con esas credenciales.", code: "invalid_credentials" };
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     const code = message === "Supabase Auth is not configured."
