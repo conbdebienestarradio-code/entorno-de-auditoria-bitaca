@@ -245,6 +245,26 @@ export const dossierEvidenceUploads = pgTable(
   ],
 ).enableRLS();
 
+export const dossierComments = pgTable(
+  "cbdb_dossier_comments",
+  {
+    id: text("id").primaryKey(),
+    dossierId: text("dossier_id").notNull(),
+    requirementId: text("requirement_id").notNull(),
+    authorId: text("author_id").notNull(),
+    authorRole: text("author_role", { enum: ["empresa", "auditoria"] }).notNull(),
+    message: text("message").notNull(),
+    fileName: text("file_name"),
+    fileBase64: text("file_base64"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    foreignKey({ columns: [table.dossierId, table.requirementId], foreignColumns: [dossierRequirements.dossierId, dossierRequirements.requirementId], name: "cbdb_dossier_comments_assignment_fk" }).onDelete("cascade"),
+    index("cbdb_dossier_comments_history_idx").on(table.dossierId, table.requirementId, table.createdAt, table.id),
+    check("cbdb_dossier_comments_author_role_check", sql`${table.authorRole} in ('empresa', 'auditoria')`),
+  ],
+).enableRLS();
+
 export const dossierEvidenceNotificationReads = pgTable(
   "cbdb_dossier_evidence_notification_reads",
   {

@@ -29,6 +29,8 @@ import notifications from "./routes/api/dossier-invitation-notifications.get";
 import evidenceNotifications from "./routes/api/dossier-evidence-notifications.get";
 import markEvidenceSeen from "./routes/api/dossier-evidence-notifications.post";
 import reviewEvidence from "./routes/api/dossier-evidence-review.post";
+import listComments from "./routes/api/dossier-comments.get";
+import sendComment from "./routes/api/dossier-comments.post";
 import portalAccount from "./routes/api/portal-account.get";
 import portalDossier from "./routes/api/portal-dossier.get";
 import download from "./routes/api/dossier-evidence.get";
@@ -69,6 +71,7 @@ const api = new H3().post("/signup", invitedSignup).post("/register", publicSign
   .get("/rif/:organizationId", openRifDocument).post("/rif/:organizationId", submitRifDocument)
   .get("/evidence-notifications", evidenceNotifications).post("/evidence-notifications", markEvidenceSeen)
   .post("/evidence-review", reviewEvidence)
+  .get("/comments", listComments).post("/comments", sendComment)
   .get("/profile/:organizationId", directoryProfile).put("/profile/:organizationId", directoryProfile)
   .put("/certify/:organizationId", certificationStatus).get("/directory-logo", directoryLogo);
 
@@ -353,6 +356,91 @@ describe("private certification dossier", () => {
     expect(otherInbox.files).toMatchObject([{ dossierId: otherDossier }]);
     await db.update(schema.dossierRequirements).set({ required: false }).where(and(eq(schema.dossierRequirements.requirementId, requirementId), eq(schema.dossierRequirements.dossierId, otherDossier)));
     expect(await (await get(`${path}?organizationId=${otherOrg}`)).json()).toMatchObject({ companies: [{ id: org, pending: 2 }], files: [] });
+  });
+
+  it("shares unlimited paginated comments and attachments only with authorized participants without affecting review or score", async () => {
+    const requirementId = "comment-fixture";
+    const invitee = { authUserId: "comment-member", userEmail: "comment@example.test" };
+    const invitationId = crypto.randomUUID();
+    await db.insert(schema.dossierInvitations).values({ id: invitationId, dossierId: dossier, email: invitee.userEmail, tokenHash: "comment-test", expiresAt: new Date(Date.now() + 60_000).toISOString(), invitedBy: auditor.userEmail });
+    await db.insert(schema.requirements).values({ id: requirementId, code: "G-CHAT", title: "Conversación", area: "Gobernanza", instructions: "Adjunta", requestedEvidence: "Documento", maxFiles: 1 });
+    await db.insert(schema.dossierRequirements).values([dossier, otherDossier].map((dossierId) => ({ dossierId, requirementId, required: true, updatedBy: auditor.userEmail })));
+    await db.insert(schema.dossierEvidenceReviews).values({ dossierId: dossier, requirementId, round: 2, status: "aprobado" });
+    const paths = (organizationId = org, dossierId = dossier, id = requirementId) => `/comments?${new URLSearchParams({ organizationId, dossierId, requirementId: id })}`;
+    const path = paths();
+    const send = (message: string, attachment?: File, route = path, site = "same-origin") => {
+      const body = new FormData();
+      body.set("message", message);
+      if (attachment) body.set("attachment", attachment);
+      return api.fetch(new Request(`http://portal.example.test${route}`, { method: "POST", body, headers: { "sec-fetch-site": site } }));
+    };
+    const dossierPath = `/dossier?organizationId=${org}`;
+    const inboxPath = `/evidence-notifications?organizationId=${org}`;
+    identity(null);
+    expect((await get(path)).status).toBe(401);
+    identity(invitee, false);
+    expect((await send("Sin verificar")).status).toBe(401);
+    identity(invitee);
+    expect((await get(path)).status).toBe(404);
+    expect((await send("Invitación pendiente")).status).toBe(404);
+    expect((await post("/accept", { invitationId })).status).toBe(200);
+    expect((await send("Cruce", undefined, path, "cross-site")).status).toBe(403);
+    expect((await send("   ")).status).toBe(400);
+    expect((await send("a".repeat(4001))).status).toBe(400);
+    expect((await send("Adjunto inválido", new File(["no es pdf"], "falso.pdf"))).status).toBe(400);
+    expect((await send("Adjunto excesivo", new File([new Uint8Array(evidenceRequestBytes + 1)], "grande.pdf"))).status).toBe(413);
+    expect((await send("Sin solicitar", undefined, paths(org, dossier, "not-requested"))).status).toBe(404);
+    expect((await send("Heredado", undefined, paths(org, dossier, "legacy"))).status).toBe(404);
+    identity(auditor);
+    const before = await (await get(dossierPath)).json();
+    const beforeInbox = await (await get(inboxPath)).json();
+    expect((await send(" Adjunta una aclaración complementaria. ")).status).toBe(200);
+    identity(invitee);
+    const history = await get(path);
+    expect(history.headers.get("cache-control")).toBe("private, no-store");
+    expect(await history.json()).toMatchObject({ comments: [{ authorRole: "auditoria", mine: false, message: "Adjunta una aclaración complementaria." }] });
+    expect((await send("", pdf())).status).toBe(200);
+    for (let i = 0; i < 16; i++) expect((await send(`Seguimiento ${i}`)).status).toBe(200);
+    identity(administrator);
+    const first = await (await get(path)).json();
+    expect(first.comments).toHaveLength(15);
+    expect(first.nextCursor).toEqual(expect.any(String));
+    const older = await (await get(`${path}&cursor=${encodeURIComponent(first.nextCursor)}`)).json();
+    const all = [...first.comments, ...older.comments];
+    expect(new Set(all.map(({ id }) => id)).size).toBe(18);
+    expect(older.nextCursor).toBeNull();
+    const complement = all.find(({ fileName }) => fileName === "documento.pdf");
+    expect(complement).toMatchObject({ authorRole: "empresa", mine: false, message: "" });
+    expect(complement).not.toHaveProperty("fileBase64");
+    expect(complement).not.toHaveProperty("authorId");
+    const downloadPath = `${path}&attachment=${complement.id}`;
+    const file = await get(downloadPath);
+    expect(file.headers.get("content-disposition")).toContain("attachment;");
+    expect(file.headers.get("cache-control")).toBe("private, no-store");
+    expect(await file.text()).toBe(fixture);
+    expect((await get(`${paths(org, dossier, "fixture")}&attachment=${complement.id}`)).status).toBe(404);
+    expect((await get(`${paths(otherOrg, otherDossier)}&attachment=${complement.id}`)).status).toBe(404);
+    identity(invitee);
+    const own = await (await get(`${path}&cursor=${encodeURIComponent(first.nextCursor)}`)).json();
+    expect(own.comments).toContainEqual(expect.objectContaining({ id: complement.id, mine: true }));
+    identity({ authUserId: "owner-b", userEmail: "owner-b@example.test" });
+    expect((await get(path)).status).toBe(404);
+    expect((await get(downloadPath)).status).toBe(404);
+    expect((await send("Otra empresa")).status).toBe(404);
+    identity({ authUserId: "owner-a", userEmail: "owner-a@example.test" });
+    expect((await get(downloadPath)).status).toBe(200);
+    expect((await send("Gracias por la aclaración.")).status).toBe(200);
+    identity(auditor);
+    const after = await (await get(dossierPath)).json();
+    expect(after.evidenceFiles).toEqual(before.evidenceFiles);
+    expect(after.bitaReport).toEqual(before.bitaReport);
+    expect(after.requirements.find(({ id }: { id: string }) => id === requirementId).evidenceReview).toEqual({ status: "aprobado", round: 2, note: null });
+    expect(await (await get(inboxPath)).json()).toEqual(beforeInbox);
+    await db.update(schema.dossierRequirements).set({ required: false }).where(and(eq(schema.dossierRequirements.dossierId, dossier), eq(schema.dossierRequirements.requirementId, requirementId)));
+    expect((await get(downloadPath)).status).toBe(404);
+    expect((await send("Ya no está solicitado")).status).toBe(404);
+    await db.delete(schema.dossierInvitations).where(eq(schema.dossierInvitations.id, invitationId));
+    await db.delete(schema.requirements).where(eq(schema.requirements.id, requirementId));
   });
 
   it("reviews each requirement independently and accepts new correction rounds until approval", async () => {

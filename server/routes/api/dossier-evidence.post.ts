@@ -14,7 +14,7 @@ const inputs = z.union([
 
 export default defineEventHandler(async (event) => {
   const scope = await getValidatedQuery(event, inputs);
-  const uploader = await requireEvidenceAccess(event, scope, true);
+  const uploader = await requireEvidenceAccess(event, scope, "upload");
   const encodedName = event.req.headers.get("x-evidence-name") ?? "";
   if (!encodedName || encodedName.length > 2160) throw createError({ statusCode: 400, statusMessage: "Falta el nombre del archivo." });
   let fileName: string;

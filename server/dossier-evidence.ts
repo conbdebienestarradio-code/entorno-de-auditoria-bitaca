@@ -14,9 +14,9 @@ export function evidenceRound(dossierId: string, requirementId: string, round: n
   return and(eq(evidence.dossierId, dossierId), eq(evidence.requirementId, requirementId), eq(evidence.round, round));
 }
 
-export async function requireEvidenceAccess(event: H3Event, scope: z.infer<typeof evidenceScope>, write = false) {
+export async function requireEvidenceAccess(event: H3Event, scope: z.infer<typeof evidenceScope>, mode: "read" | "upload" | "comment" = "read") {
   setResponseHeader(event, "Cache-Control", "private, no-store");
-  if (write && !isSameOriginAuthRequest(event)) throw createError({ statusCode: 403, statusMessage: "Solicitud no válida." });
+  if (mode !== "read" && !isSameOriginAuthRequest(event)) throw createError({ statusCode: 403, statusMessage: "Solicitud no válida." });
   const session = await getSupabaseSession(event);
   if (!session?.emailVerified) throw createError({ statusCode: 401, statusMessage: "Inicia sesión para acceder a las evidencias." });
   const { dossiers, organizations, dossierInvitations } = schema;
@@ -25,10 +25,14 @@ export async function requireEvidenceAccess(event: H3Event, scope: z.infer<typeo
     .from(dossiers).innerJoin(organizations, eq(organizations.id, dossiers.organizationId))
     .leftJoin(dossierInvitations, and(eq(dossierInvitations.dossierId, dossiers.id), acceptedInvitationsForAccount(session.email, session.authUserId)))
     .where(and(eq(dossiers.id, scope.dossierId), eq(dossiers.organizationId, scope.organizationId))).limit(1);
-  if (dossier && (dossier.ownerEmail.toLowerCase() === session.email.toLowerCase() || dossier.member)) return session;
-  if (dossier && !write) {
-    const roles = await getPortalRoles(session);
-    if (roles.includes("auditor") || roles.includes("admin")) return session;
+  if (dossier) {
+    const isCompany = dossier.ownerEmail.toLowerCase() === session.email.toLowerCase() || Boolean(dossier.member);
+    if (isCompany && mode !== "comment") return { ...session, authorRole: "empresa" as const };
+    if (mode !== "upload") {
+      const roles = await getPortalRoles(session);
+      if (roles.includes("auditor") || roles.includes("admin")) return { ...session, authorRole: "auditoria" as const };
+    }
+    if (isCompany) return { ...session, authorRole: "empresa" as const };
   }
   throw createError({ statusCode: 404, statusMessage: "No se encontró un expediente accesible." });
 }

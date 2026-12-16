@@ -480,6 +480,21 @@
 .dossier-evidence-status[data-status="correcciones"]{background:#fff1da;color:#714700}
 .dossier-evidence-status[data-status="aprobado"]{background:#e4f3e9;color:#1b6544}
 .dossier-evidence-form label{font-size:13px;font-weight:700;color:#0e2c55}
+.dossier-comments{min-width:0;padding-top:16px;border-top:1px solid #dfe6ee}
+.dossier-comments>summary{width:fit-content;cursor:pointer;color:#0e2c55;font-size:14px;font-weight:750}
+.dossier-comments>summary svg{display:inline-block;margin:0 5px 0 3px;vertical-align:middle}
+.dossier-comments-content{display:grid;justify-items:start;gap:12px;margin-top:12px}
+.requirement-details .dossier-comments-content>p{margin:0;color:#536b84;font-size:13px}
+.dossier-comments-history{display:grid;gap:8px;width:100%;max-height:340px;overflow:auto;list-style:none;margin:0;padding:2px;scrollbar-gutter:stable}
+.dossier-comments-history li{display:grid;gap:6px;justify-self:start;width:fit-content;max-width:min(100%,560px);padding:10px 14px;border:1px solid #dfe6ee;border-radius:12px;background:#fff;overflow-wrap:anywhere}
+.dossier-comments-history li[data-mine="true"]{justify-self:end;border-color:#cbdcf0;background:#eef5fc}
+.dossier-comment-meta{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;color:#0e2c55;font-size:12px}
+.dossier-comment-meta time{color:#536b84;font-size:11px}
+.requirement-details .dossier-comments-history p{margin:0;color:#283d53;font-size:13px;white-space:pre-wrap}
+.dossier-comment-attachment{display:flex;gap:6px;align-items:flex-start;color:#0e2c55;font-size:13px;font-weight:700;text-decoration:underline}
+.dossier-comment-attachment svg{flex-shrink:0}
+.dossier-comment-attachment small{display:block;color:#536b84;font-weight:500}
+.dossier-comments-form{width:100%}
 .audit-area-list{display:grid;gap:12px}
 .audit-area-group{overflow:hidden;border:1px solid #dfe6ee;border-radius:12px;background:#fff}
 .audit-area-toggle{width:100%;display:flex;align-items:center;gap:10px;padding:13px 15px;border:0;background:#f8fafc;color:#0e2c55;text-align:left;cursor:pointer}

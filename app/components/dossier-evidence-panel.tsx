@@ -4,6 +4,7 @@ import { useId, useState, type FormEvent } from "react";
 import type { getCertificationDashboard } from "../../actions/get-certification-dashboard";
 import { evidenceBytesPerMb, evidenceLimitMb, evidencePartBytes, evidenceRequestBytes } from "../lib/dossier-evidence";
 import DossierEvidenceDownload from "./dossier-evidence-download";
+import DossierComments from "./dossier-comments";
 
 type Dashboard = Awaited<ReturnType<typeof getCertificationDashboard>>;
 type Requirement = Dashboard["requirements"][number];
@@ -20,7 +21,8 @@ export function DossierEvidenceStatus({ review, hasFiles }: { review: Requiremen
   return <span className="dossier-evidence-status" data-status={status}>{statusLabels[status]}</span>;
 }
 
-export default function DossierEvidencePanel({ organizationId, dossierId, requirement, files, canUpload, canReview, onUpdated }: {
+export default function DossierEvidencePanel({ accountId, organizationId, dossierId, requirement, files, canUpload, canReview, onUpdated }: {
+  accountId: string;
   organizationId: string;
   dossierId: string;
   requirement: Requirement;
@@ -155,5 +157,6 @@ export default function DossierEvidencePanel({ organizationId, dossierId, requir
     </div>)}
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="registration-notice" role="status">{notice}</p>}
+    <DossierComments accountId={accountId} organizationId={organizationId} dossierId={dossierId} requirementId={requirement.id} />
   </section>;
 }
