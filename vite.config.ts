@@ -23,6 +23,11 @@ export default defineConfig({
     ],
   },
   plugins: [
+    {
+      name: "preview-module-cache-control",
+      apply: "serve",
+      config: () => ({ server: { headers: { "Cache-Control": "no-store" } } }),
+    },
     ...reactRouterPlugins(),
     ...agentNativePlugins({
       ssrStubs: ["shiki"],

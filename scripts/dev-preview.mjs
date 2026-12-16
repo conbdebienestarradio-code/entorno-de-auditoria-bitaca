@@ -2,7 +2,7 @@ import "dotenv/config";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const env = { ...process.env };
+const env = { ...process.env, AGENT_NATIVE_SSR_CACHE: "off" };
 const databaseUrl = env.DATABASE_URL?.trim();
 if (databaseUrl && URL.canParse(databaseUrl)) {
   const pooler = new URL(databaseUrl);
