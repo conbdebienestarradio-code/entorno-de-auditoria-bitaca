@@ -10,6 +10,7 @@ import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLocation } from "re
 import type { LinksFunction } from "react-router";
 
 import { Layout as AppLayout } from "@/components/layout/Layout";
+import { SessionIdleWarning } from "@/components/session-idle-warning";
 import { AppToolkitProvider } from "@/components/ui/toolkit-provider";
 import { useNavigationState } from "@/hooks/use-navigation-state";
 import { APP_NAME, APP_TITLE } from "@/lib/app-config";
@@ -83,6 +84,7 @@ export default function Root() {
     <AppToolkitProvider>
       <AppProviders queryClient={queryClient} isPublicPath={isPublicRoute}>
         {!isPublicRoute && <DbSyncSetup />}
+        <SessionIdleWarning />
         <AppLayout>
           <Outlet />
         </AppLayout>
